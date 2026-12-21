@@ -54,7 +54,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ### File Explorer
 
-- [File Explorer](redactor/files/fbrowser/README.md) now uses elFinder `2.1.664` with an updated toolbar and tooltips. You can search for folders by name and check their size, including files in subfolders. **Copy path** copies the current folder’s URL. The page editor opens in a new browser tab (#58882).
+- [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
 
 ## Bug fixes
 

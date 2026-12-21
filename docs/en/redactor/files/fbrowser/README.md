@@ -1,29 +1,31 @@
 # Explorer
 
-Open **Files** → **Browser** to upload, find and manage files and folders. Explorer has four main areas.
+Explorer is used to upload, search, and manage files and folders.
 
-- The toolbar contains file actions and the file search field.
-- The tree on the left shows how folders are organized.
-- The main area shows the contents of the current folder.
-- The footer shows the current folder path, item count and size information.
+It consists of several parts:
 
-![Explorer showing the Photo gallery folder](page.png)
+- toolbar
+- folder tree
+- main area
+- footer with the path to the open folder and data about the items
 
-## Searching for folders
+![](page.png)
 
-Use the **Folder name** field above the tree to find folders, even in collapsed branches. Choose **Contains**, **Starting at**, **Ends on** or **Equals**, enter a name or part of a name, then press Enter or click the magnifying glass. The search ignores case and accents.
+## Folder search
 
-The tree is temporarily disabled while the search runs. Matching folders appear in bold, with their parent folders expanded so you can see where each match belongs. If Explorer cannot search a branch, it displays a warning and keeps the matches from the other branches.
+Above the folder tree is the **Folder Name** field, which works similarly to the gallery. Select the comparison method **Contains**, **Starts with**, **Ends with**, or **Equals**, enter the name, and press Enter or the magnifying glass button. The search will also search unexpanded folders in available branches and is not case-sensitive.
 
-Click a folder name to open it. To clear the filter, click the circled × next to the field or press Escape while the field has focus. This filter works independently of the file search in the toolbar.
+The folder tree is inactive during a search. Explorer highlights found folders in bold and expands their parent folders. If a branch cannot be searched, a warning is displayed and results from other branches remain available.
 
-![Matching folders and their parents in the folder tree](folder_search.png)
+Click on the name to open the folder. To clear the filter, click the cross button or press Escape in the search field. The file search in the toolbar works independently of this filter.
+
+![Searching folders with preserved hierarchy](folder_search.png)
 
 ## Toolbar
 
-The available actions depend on your selection and permissions. Hover over a button to see its name. Tooltips also appear on files, folders in the tree and controls in dialogs.
+The availability of buttons depends on the selected items and the permissions to work with them. The name of the action is displayed in a tooltip when you hold the cursor over the button. The same tooltip is also used by files, the folder tree, and dialogs.
 
-The toolbar has three tabs.
+The tools are divided into three tabs:
 
 - File
 - Tools
@@ -31,131 +33,162 @@ The toolbar has three tabs.
 
 ### File tab
 
-Use the **File** tab to upload files, create folders, move or copy items, and change the view.
+The File tab offers basic options for working such as:
 
-- <button class="btn btn-sm btn-success"><span><i class="ti ti-upload"></i></span></button> **Upload files** adds files to the current folder.
-- <button class="btn btn-sm btn-success"><span><i class="ti ti-folder-plus"></i></span></button> **New folder** creates a folder in the current location.
-- <button class="btn btn-sm btn-danger"><span><i class="ti ti-cut"></i></span></button> **Cut** prepares the selected items for moving. Explorer removes them from the original folder when you paste them into the destination.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-copy"></i></span></button> **Copy** copies the selected items to the clipboard.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-clipboard"></i></span></button> **Paste** places the items you cut or copied into the current folder.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-list"></i></span></button> **List view** displays files and folders in a table.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-layout-grid"></i></span></button> **Icons view** displays files and folders as icons.
+-<button class="btn btn-sm btn-success"><span><i class="ti ti-upload"></i></span></button> , **Upload files**, uploads files to the open folder.
+-<button class="btn btn-sm btn-success"><span><i class="ti ti-folder-plus"></i></span></button> , **New Folder**, creates a folder in the current location.
+-<button class="btn btn-sm btn-danger"><span><i class="ti ti-cut"></i></span></button> **Cut** prepares the marked items for moving. Once pasted into the destination folder, they are removed from their original location.
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-copy"></i></span></button> , **Copy**, prepares the marked items for copying.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-clipboard"></i></span></button> , **Paste**, inserts copied or cut items into the open folder.
 
-List view | Icons view
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-list"></i></span></button> , **List**, changes the display of files/folders in the work area to a table view.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-layout-grid"></i></span></button> , **Icons**, changes the display of files/folders in the work area to an icon view.
+
+List | Icons
 :-------------------------:|:-------------------------:
-![Folder contents in a table](page_sorted_B.png) | ![Folder contents as icons](page_sorted_A.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-arrows-up-down"></i></span></button> **Sort** orders items by name, size, kind, date, permission or priority. Choose **Folders first** to group folders above files. Enable **Also Treeview** to apply the sort order to the folder tree.
+![](page_sorted_B.png)
 
-![Sort options](sort_menu.png)
+ | ![](page_sorted_A.png)
+
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-arrows-up-down"></i></span></button> , **Sort**, allows you to sort files/folders according to the selected criteria.
+
+![](sort_menu.png)
 
 ### Tools tab
 
-Use **Tools** to preview or inspect items, download and edit files, rename or duplicate items, work with archives and delete files or folders. You can also switch views, sort items and search from this tab.
+The **Tools** tab contains preview, item information, download, rename, edit, duplicate, work with archives, and delete. The view switcher, sorting, and search are also available on this tab.
 
-![Toolbar on the Tools tab](toolbar_tools.png)
+![Tools tab bar](toolbar_tools.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-file-download"></i></span></button> **Download** saves the selected file to your device. This action is available for files only.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-eye"></i></span></button> **Preview** opens a resizable window. Select another item or use the arrows to update the same window.
-  - For folders and files without a preview, the window shows the name and last modification date.
-  - For text files, you can read the contents without editing them. Supported types include `text/plain`, `text/html`, `text/jsp`, `text/javascript`, `text/css`, `text/xml`, `text/x-js` and `text/markdown`.
-  - For images, the window displays the picture.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-file-download"></i></span></button> , **Download**, allows you to download the selected file (ONLY the file).
 
-Folder or file | Text file | Image
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-eye"></i></span></button> , **Preview**, provides different functionality depending on the selected element, the basis is always a dialog window that can be enlarged/reduced. **Only one window** can be open at a time. When selecting another file/folder, the window is updated (a new one is not opened). You can use the arrows to change the selected file/folder in the currently selected location.
+  - A folder or regular file, will provide information about the name and last modification.
+  - A text file like `text/plain`, `text/html`, `text/jsp`, `text/javascript`, `text/css`, `text/xml`, `text/x-js`, `text/markdown`, will open the file in a dialog box (however, the file **cannot be edited**).
+  - The image will be displayed as a preview in the dialog box.
+
+Folder/file            |  Text files           | Image
 :-------------------------:|:-------------------------:|:-------------------------:
-![Folder details](quicklook_folder.png) | ![HTML source in the preview](quicklook_file.png) | ![Image preview](quicklook_image.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Get info** opens the **Selection Info** window for a file or folder. You can open several of these windows to compare items. Select multiple files to see their count and combined size. Explorer omits the combined size if the selection includes folders.
+![](quicklook_folder.png)
+
+  |  ![](quicklook_file.png)  | ![](quicklook_image.png)
+
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Get Info** opens a window with details about the selected file or folder. You can open multiple such windows at once. When you select multiple files, you will see their number and their combined size. If the selection also includes folders, the combined size will not be displayed.
 
 Folder | File
 :-------------------------:|:-------------------------:
-![Folder information with calculated size](info_folder.png) | ![File information with a link and technical details](info_file.png)
 
-When you open **Get info** for a single folder, Explorer calculates its size in the background, including files in subfolders you can access. The window shows the running total and the number of folders checked. Closing the window stops the calculation. If it fails, click **Try again**. This calculation is available for file system folders only. Explorer skips symbolic links, virtual roots and web pages.
+![](info_folder.png)
 
-Click **Copy link** next to a file link to copy it. Expand **Technical details** to view the file's checksums when available.
+ | ![](info_file.png)
 
-- <button class="btn btn-sm btn-warning"><span><i class="ti ti-edit"></i></span></button> **Edit** opens the selected file in the appropriate editor. See [Editing files](../fbrowser/file-edit/README.md).
-- <button class="btn btn-sm btn-duplicate"><span><i class="ti ti-copy"></i></span></button> **Duplicate** creates copies of the selected files or folders in the same location.
-- <button class="btn btn-sm btn-danger"><span><i class="ti ti-trash"></i></span></button> **Delete** permanently removes the selected files or folders.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-abc"></i></span></button> **Rename** changes the name of a single file or folder.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive"></i></span></button> **Create archive** saves the selected files and folders in a single ZIP archive in the current folder. ZIP is the only supported archive format.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive-off"></i></span></button> **Extract files from archive** unpacks the selected ZIP archives in the folder that contains them.
+The size of the folder is calculated in the background after opening the **Get Info** window, including files in subfolders that you have access to. During the calculation, the current size and the number of folders checked are displayed. Closing the window stops the ongoing calculation. If an error occurs, you can repeat it with the **Try Again** button.
+
+The calculation is available for file system folders. If you can see the folder name but cannot access its contents, the **Get Info** window will not display its size. Explorer will also omit symbolic links, virtual roots, and web page entries.
+
+Use the **Copy link** button to copy the file address. If file checksums are available, you can find them in the **Technical data** drop-down section.
+
+<br><br>
+
+-<button class="btn btn-sm btn-warning"><span><i class="ti ti-edit"></i></span></button> , **Edit**, allows editing files and ONLY files. For more information, see [Editing Files](../fbrowser/file-edit/README.md).
+-<button class="btn btn-sm btn-duplicate"><span><i class="ti ti-copy"></i></span></button> **Duplicate**, allows you to duplicate the selected folders/files. The cloned folders/files will be saved to the same location from which they were duplicated.
+-<button class="btn btn-sm btn-danger"><span><i class="ti ti-trash"></i></span></button> **Delete**, allows you to permanently delete the selected folders/files.
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-abc"></i></span></button> **Rename**, allows you to rename a folder/file. Only ONE folder/file can be selected at a time.
+<br><br>
+
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive"></i></span></button>**Create archive**, allows you to archive all selected folders/files into a single ZIP archive (ZIP is the only supported). The archive will be saved in the same location as the selected folders/files.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive-off"></i></span></button> **Extract files from archive**, allows you to extract data from selected ZIP archives. The extraction will be performed in the same location where the archive is located.
 
 ### Export - Import tab
 
-Open **Export - Import** to export or import files or roll back an import.
+Clicking on the Export - Import tab will open a dialog box for exporting/importing/rollbacking files.
 
-![File export, import and rollback options](import-export.png)
+![](import-export.png)
 
 ### Search
 
-Type a file name, part of a name or an extension into **Search this folder…** and press Enter. The default option, **Here**, searches the current folder. To include all nested folders, choose **In Subfolders** from the menu below the field.
+In the **Search in folder…** field, enter the file name or part of it, including the extension, and press Enter. By default, the current folder is searched. In the menu below the field, you can also select to search **In subfolders**.
 
-![Choosing where to search for files](search.png)
+![Select search scope](search.png)
 
-If there are no matches in the current folder, the main area displays **No files found.** Click **Search subfolders too** to repeat the search in all subfolders. This button appears only when the original search was limited to the current folder.
+If no files are found, the main interface displays a message and the buttons **Cancel search** and **Search also in subfolders**. The second button expands the search for the same term to nested folders; it is not displayed if recursive search is already enabled.
 
-Current folder only | Including subfolders
-:-------------------------:|:-------------------------:
-![No matching files in the current folder](search_normal.png) | ![The same search finds monitor.jpg in a subfolder](search_recursive.png)
+Search in current folder | Search also in subfolders
+:----------------------------:|:---------------------------:
 
-To end the search, click the × in the search field or **Clear search** in the empty results area. This leaves the folder name filter above the tree unchanged.
+![](search_normal.png)
+
+ | ![](search_recursive.png)
+
+You can cancel the search by clicking the cross in the field or by clicking the **Cancel search** button on the main screen. The file search is independent of the folder name filter above the tree.
 
 ## Navigation bar
 
-The current folder path appears on the left side of the footer. Click any parent folder in the path to open it. Click the home icon to choose a starting location. Depending on your permissions, you may see **Media of all sites**, **All files** and **List of web pages**.
+On the left in the footer, you can see the path to the open folder. Click on the name of the parent folder to go there. The house icon opens a menu of roots, such as **Media of all sites**, **All files**, and **Websites**, depending on your permissions.
 
-Click **Copy path** next to the folder name to copy the current folder’s URL, even if a file is selected. For example, if you open **Media of all sites / Photo gallery / o-spolocnosti**, the button copies `/images/gallery/o-spolocnosti` without the domain.
+The **Copy path** button next to the folder name will copy its URL address, even if you have a file selected. For example, if you open **Media of all pages / Photo gallery / about-company**, the path without the domain `/images/gallery/o-spolocnosti` will be copied to the clipboard.
 
-If a folder under **List of web pages** has no URL of its own, the button copies the path shown in the navigation bar.
+If a folder in **Websites** does not have its own URL, the path from the navigation bar will be copied.
 
-In the folder tree on the left, click an arrow to expand or collapse a branch. Click a folder name to display its contents in the main area. You can resize the navigation bar and drag folders to move them.
+On the left is a folder tree. Use the arrow next to the name to expand or collapse subfolders; click on the name to open the folder on the main screen.
 
-- <span><i class="ti ti-home"></i></span> A root folder has no parent.
-- <span><i class="ti ti-lock"></i></span> A locked folder is read-only.
-- <span><i class="ti ti-caret-right-filled"></i></span> The subfolders are collapsed.
-- <span><i class="ti ti-caret-down-filled"></i></span> The subfolders are expanded.
+The width of the navigation bar is not fixed, and can be changed as needed. The tree structure also supports `Drag and Drop`, which allows moving folders. Each row with a folder can contain icons:
 
-![Navigation tree with the Photo gallery folder expanded](navbar.png)
+-<span><i class="ti ti-home"></i></span> , a root folder that no longer has a parent folder above it
+-<span><i class="ti ti-lock"></i></span> , locked folder, read only allowed
+-<span><i class="ti ti-caret-right-filled"></i></span> , a folder that contains subfolders, but the list is collapsed
+-<span><i class="ti ti-caret-down-filled"></i></span> , a folder that contains subfolders, and the list is expanded
+
+![](navbar.png)
 
 ## Main area
 
-The main area shows the files and folders directly inside the current folder. To see files in a subfolder, open it or include subfolders in your search.
+The main area shows the direct contents of the open folder. You will only see nested files when you open a subfolder or when searching within subfolders.
 
-An empty folder displays a message. If you have permission to upload files, you can drag files into the empty area or click **Upload files**.
+A notification will appear in the empty folder. If you have permission to upload files, you will also see a prompt to move them and an upload button.
 
-You can also move a file or folder by dragging it from the main area onto a folder in the navigation tree.
+Like the "Navigation Bar", the "Home" also supports the `Drag and Drop` action.
+!>**Note:** the `Drag and Drop` action also works between the "Home" and "Navigation bar", so you can move a folder/file from the home screen directly to the navigation bar folder.
 
-**Click** a file or folder to select it.
+**Left click**, used to select folders and files.
 
-**Double-click** a folder to open it or a supported text file to edit it. Supported text types include `text/plain`, `text/html`, `text/jsp`, `text/javascript`, `text/css`, `text/xml`, `text/x-js` and `text/markdown`. Double-clicking an unsupported file such as a `.tld` file has no effect.
+**Double left click**, on:
 
-**Right-click** to open a context menu. The available actions depend on whether you clicked an empty area, a folder or a file. For a file or folder, the name appears at the top of the menu.
+- folder, opens it
+- on a text file of types `text/plain`, `text/html`, `text/jsp`, `text/javascript`, `text/css`, `text/xml`, `text/x-js`, `text/markdown`, run the edit action
+- on other unsupported files like `.tld`, it will do nothing
 
-Empty area | Folder | File
+**Right-click** is mainly used to display the most commonly used tools from the [Toolbar](#toolbar). A small window will appear with the available tools, which may vary depending on which item you clicked on. For a file or folder, its name is in the menu header.
+
+Right click on the desktop       |  Right click on the folder  | Right click on the file
 :-------------------------:|:-------------------------:|:-------------------------:
-![Actions in an empty area](rc_workspace.png) | ![Folder actions](rc_folder.png) | ![File actions](rc_file.png)
 
-The context menu includes common [toolbar](#toolbar) actions and additional commands.
+![](rc_workspace.png)
 
-- <span><i class="ti ti-reload"></i></span> **Reload** refreshes the contents of the current folder.
-- <span><i class="ti ti-file-plus"></i></span> **New file** creates a text, CSS or HTML file in the current folder.
-- <span><i class="ti ti-folder-cog"></i></span> Choose **Folder properties** to review the [folder settings](../fbrowser/folder-settings/README.md).
-- <span><i class="ti ti-maximize"></i></span> **Show file** opens the file in a new browser tab.
-- <span><i class="ti ti-file-upload"></i></span> **Update file** replaces the selected file with a new upload.
-- <span><i class="ti ti-file-settings"></i></span> Choose **File properties** to review the [file settings](../fbrowser/file-settings/README.md).
+      |  ![](rc_folder.png)       | ![](rc_file.png)
 
-## Footer
+As you can see from the previous series of images, the tools displayed vary depending on the element selected. For example, for a file we have the **Download** option displayed, but not for a folder, as ONLY downloading files is allowed.
+You may also have noticed tools that we didn't mention in the [Toolbar](#toolbar) section because they don't have their own button in the panel. These are the tools:
 
-The footer shows the item count and size information for the current folder. When you select items, it also shows details about your selection. To check a folder's total size including its subfolders, select the folder and choose **Get info**.
+-<span><i class="ti ti-reload"></i></span> **Refresh** is an action above the main interface that reloads the data of the current folder.
+-<span><i class="ti ti-file-plus"></i></span> **New file**, this is an action above the main area, allows you to immediately create a text file of these types `TEXT, CSS, HTML` in the current folder.
+-<span><i class="ti ti-folder-cog"></i></span> **Folder settings**, this is an action on a folder, more information in the [Directory settings] section (../fbrowser/folder-settings/README.md).
+-<span><i class="ti ti-maximize"></i></span> **View file** opens the file in a new tab.
+-<span><i class="ti ti-file-upload"></i></span> **Update file**, this is an action on a file, it allows you to upload a new file that will replace the selected file (on which we called this action).
+-<span><i class="ti ti-file-settings"></i></span> **File settings**, this is an action on a file, more information in the [File settings] section (../fbrowser/file-settings/README.md).
+
+## Foot
+
+When you browse folders, you see the number of items and the size of the open folder in the footer. When you select items, the selection information is also displayed. To see the total size of a folder, including subfolders, select it and click **Get Info**.
 
 ## Configuration
 
-If the administration runs on multiple servers, configure session affinity for folder size calculations. The server that starts the calculation also handles progress checks and cancellation, even when servers share sessions through Redis.
+If the administration runs on multiple servers, set the routing of requests from one session to the same server (`sticky sessions`). You can monitor the progress of the folder size calculation and cancel the calculation only on the server that started it. This also applies when sharing sessions via Redis.
 
-- `elfinderMoveConfirm` controls whether Explorer asks for confirmation when you move a file or folder by dragging it or using the context menu. Confirmation is enabled by default. Set this variable to `false` to turn it off.
+- `elfinderMoveConfirm` - ​​by default, a confirmation of moving a file or folder is displayed when using the "drag & drop" function or copy/paste via the context menu. If you want to disable confirmation of moving a file or folder, change the value of the configuration variable `elfinderMoveConfirm` to `false`.
 
-![Confirming a move](move-confirm.png)
+![](move-confirm.png)
 
-- Set `iwfs_useVersioning` to `true` to keep a history of file changes. WebJET archives each file after upload and before overwriting it. Open **File properties** from the context menu to compare versions, view a previous version or restore it. The default archive folder is `/WEB-INF/libfilehistory`. Set `fileHistoryPath` to use another location, such as a network drive.
+- After setting the config. variable `iwfs_useVersioning` to `true`, the history of changes in files will start to be recorded (each file is archived to the folder `/WEB-INF/libfilehistory` after uploading and before overwriting). The list is available in the explorer in the File settings context menu with the option to compare, view historical versions and revert changes. You can edit the path `/WEB-INF/libfilehistory` in the configuration variable `fileHistoryPath` if you need to save files, for example, to a network drive.

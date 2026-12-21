@@ -54,7 +54,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ### Průzkumník souborů
 
-- [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravený panel nástrojů a bublinovou nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě prohlížeče (#58882).
+- [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenou lištu a nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě (#420).
 
 ## Oprava chyb
 

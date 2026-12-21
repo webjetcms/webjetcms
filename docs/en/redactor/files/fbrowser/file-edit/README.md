@@ -1,19 +1,21 @@
 # Editing files
 
-In [Explorer](../../fbrowser/README.md), select a file and choose **Edit** on the **Tools** tab or in the context menu. The editor that opens depends on the file type and location.
+The way to edit a file in [Explorer](../../fbrowser/README.md) depends on its type and location. Select the file and use **Edit** on the **Tools** tab or in the context menu.
 
-Each text file, such as a `.txt`, `.json` or `.properties` file, opens in its own editor dialog. Drag an edge to resize the dialog or click the maximize button in the title bar. The editor fills the available space.
+Each text file, such as `.txt`, `.json`, or `.properties`, opens in a separate editor window. You can edit multiple files at once. You can enlarge the window by dragging the edge or maximize it with the button in its title bar. The editor will resize to fit the window.
 
-Use **Preview** to read the file or **Edit** to change it. You can edit several files at once. Click **Save** to keep editing or **Save & Close** to save your changes and close that file's dialog.
+To continue editing after saving, click **Save**. The **Save & Close** button saves your changes and closes the file window.
 
-![Editing an HTML file in a resizable dialog](edit_file.png)
+![](edit_file.png)
 
-When you edit an HTML page under **List of web pages**, the page editor opens in a new browser tab.
+When editing an HTML item from the **Websites** branch, the editor for that page opens in a new browser tab.
 
-If the image is in a `gallery` folder or one of its subfolders, [Image Gallery](../../../../redactor/apps/gallery/README.md) opens in a new browser tab with the selected image ready to edit.
+When it comes to images, their placement is crucial.
 
-![Image metadata in Image Gallery](edit_image_gallery.png)
+If the image is in the `gallery` folder or its subfolders, the [Gallery] application (../../../../redactor/apps/gallery/README.md) will open in a new browser tab with the editor for the selected image.
 
-Images outside a `gallery` folder open in a separate window that uses the same editor as [Image Gallery](../../../../redactor/apps/gallery/README.md).
+![](edit_image_gallery.png)
 
-![Editing an image outside the gallery folder](edit_image_tui.png)
+For images outside the `gallery` folder, a separate window with an image editor will open. It uses the same editor as the [gallery] application (../../../../redactor/apps/gallery/README.md).
+
+![](edit_image_tui.png)
