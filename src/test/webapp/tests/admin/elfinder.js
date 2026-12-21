@@ -4,20 +4,25 @@ Before(({ I, login }) => {
     login('admin');
 });
 
-Scenario('folder tree search preserves hierarchy and clears empty results', async ({ I }) => {
+Scenario('folder tree search preserves hierarchy and clears empty results', ({ I }) => {
     const form = '.elfinder-tree-search';
+    const images = '#nav-iwcm_1_L2ltYWdlcw_E_E';
+    const banners = '#nav-iwcm_1_L2ltYWdlcy9iYW5uZXJ5';
+    const apps = '#nav-iwcm_1_L2ltYWdlcy9hcHBz';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_');
     I.waitForVisible(form, 15);
+    I.dontSeeElementInDOM(apps);
     I.fillField(form + ' input', 'bannery');
     I.pressKey('Enter');
     I.waitForVisible(form + '[aria-busy="false"]', 45);
     I.see('bannery', '.elfinder-tree-search-match');
     I.see('images', '.elfinder-tree');
-    I.assertTrue(await I.executeScript(() => $('.elfinder-tree-search-match').first().parents('.elfinder-navbar-subtree').length >= 2));
-    I.click(locate('.elfinder-tree-search-match').first());
-    // The selected folder is exposed by elFinder rather than a form field.
-    I.waitForFunction(() => elFinderInstance.cwd().name === 'bannery', [], 10);
+    I.seeElement(images + '.elfinder-navbar-expanded');
+    I.click(banners + '.elfinder-tree-search-match');
+    I.waitForText('bannery', 10, '.elfinder-path-cwd');
     I.seeInField(form + ' input', 'bannery');
+    I.waitForElement(apps, 10);
+    I.dontSeeElement(apps);
     I.fillField(form + ' input', 'autotest-no-such-folder-938274');
     I.pressKey('Enter');
     I.waitForVisible(form + '[aria-busy="false"]', 45);
@@ -25,7 +30,13 @@ Scenario('folder tree search preserves hierarchy and clears empty results', asyn
     I.seeElement('.elfinder-tree-search-status');
     I.clickCss(form + ' .btn-clear');
     I.seeInField(form + ' input', '');
-    I.seeElement('.elfinder-tree .elfinder-navbar-dir');
+    I.waitForVisible(apps, 10);
+    I.seeElement(banners);
+    I.click(images + ' .elfinder-navbar-arrow');
+    I.waitToHide(apps, 5);
+    I.click(images + ' .elfinder-navbar-arrow');
+    I.waitForVisible(apps, 5);
+    I.seeElement(banners);
 });
 
 Scenario('folder tree is disabled while searching and recovers after clear or failure', async ({ I }) => {

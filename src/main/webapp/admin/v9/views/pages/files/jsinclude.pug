@@ -507,6 +507,30 @@ script.
             });
         }
 
+        function addTreeFolders(dirs) {
+            finder.cache(dirs, 'tree');
+            finder.trigger('wjTreeAdd', { added: dirs });
+        }
+
+        // Run before elFinder marks every ancestor of the opened folder as fully loaded.
+        finder.bind('open', function() {
+            const target = finder.cwd().hash;
+            const partial = finder.navHash2Elm(target).parents('.elfinder-navbar-subtree')
+                .prev('.elfinder-tree-search-partial:not(.elfinder-subtree-loaded)');
+            if (!partial.length) return;
+
+            // The siblings are still needed if the user clears the filter during the request.
+            finder.request({ data: { cmd: 'parents', target }, preventDefault: true })
+                .done(function(data) {
+                    addTreeFolders(data.tree);
+                    partial.removeClass('elfinder-tree-search-partial');
+                })
+                .fail(function() {
+                    // Allow a subsequent expansion to retry the normal tree request.
+                    partial.removeClass('elfinder-subtree-loaded');
+                });
+        }, true);
+
         function restoreTree() {
             visibleHashes = null;
             matchingHashes.clear();
@@ -578,15 +602,14 @@ script.
                 } else {
                     status.text(matches.size ? '' : finder.i18n('emptySearch')).prop('hidden', matches.size > 0);
                 }
-                const dirs = Array.from(folders.values());
-                finder.cache(dirs, 'tree');
-                finder.trigger('wjTreeAdd', { added: dirs });
+                addTreeFolders(Array.from(folders.values()));
                 visibleHashes = new Set(folders.keys());
                 matchingHashes = matches;
                 filterTree();
                 matchingHashes.forEach(function(hash) {
                     finder.navHash2Elm(hash).parents('.elfinder-navbar-subtree').show()
-                        .prev('.elfinder-navbar-dir').addClass('elfinder-navbar-expanded');
+                        .prev('.elfinder-navbar-dir').addClass('elfinder-navbar-expanded')
+                        .not('.elfinder-subtree-loaded').addClass('elfinder-tree-search-partial');
                 });
             } catch (error) {
                 if (current === generation) {
