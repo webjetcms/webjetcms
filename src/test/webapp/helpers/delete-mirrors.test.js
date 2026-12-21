@@ -5,7 +5,15 @@ const path = require("node:path");
 const vm = require("node:vm");
 const {JSDOM} = require("jsdom");
 
-/** Uses real Editor events and Ajax handling, replacing only the modal display and HTTP transport. */
+/**
+ * Sets up a real Editor with two rows so tests can return a file preview
+ * for just one page and check that the other row never inherits its cleanup choice.
+ * Tests control when the mirror and file requests finish.
+ *
+ * @param {import("node:test").TestContext} t Registers cleanup of the simulated browser window.
+ * @param {"pages"|"groups"} [itemType="pages"] Kind of deletion to preview.
+ * @returns {object} Editor, modal controls, pending requests and captured submissions.
+ */
 function fixture(t, itemType = "pages") {
     const dom = new JSDOM('<!doctype html><table id="mirrors"><thead><tr><th>Title</th></tr></thead></table><div id="mirrors_modal"></div>', {url: "https://example.test/"});
     t.after(() => dom.window.close());
@@ -58,7 +66,11 @@ function fixture(t, itemType = "pages") {
         output: () => modal.find(".delete-mirrors-info")};
 }
 
-/** Checks the button and the Editor submit guard, including keyboard or programmatic submission. */
+/**
+ * Checks both the button and the Editor guard because a direct submit bypasses a disabled button.
+ *
+ * @param {ReturnType<typeof fixture>} f Open confirmation whose preview has yet to succeed.
+ */
 function assertBlocked(f) {
     assert.equal(f.submit().prop("disabled"), true);
     f.editor.submit();
@@ -103,14 +115,16 @@ for (const checked of [true, false]) {
         f.requests[0].respond({items: [], hiddenMirrors: false, pageFileCleanupAvailable: true, pageFileCleanupDefaultChecked: true});
         assertBlocked(f);
         if (checked) {
-            f.requests[1].respond([{fullPath: "/News", files: ["/files/story.pdf"]}]);
+            f.requests[1].respond([{docId: 101, fullPath: "/News", files: ["/files/story.pdf"]}]);
         } else {
             f.modal.find(".delete-page-files input").prop("checked", false).trigger("change");
         }
         f.editor.submit();
         const rows = f.submissions[0].data;
         assert.deepEqual(Object.keys(rows), ["101", "102"]);
-        for (const row of Object.values(rows)) assert.equal(row.editorFields?.deleteUnusedPageFiles, checked ? true : undefined);
+        assert.equal(rows[101].editorFields?.deleteUnusedPageFiles, checked ? true : undefined);
+        assert.deepEqual(rows[101].editorFields?.previewedPageFiles, checked ? ["/files/story.pdf"] : undefined);
+        assert.equal(rows[102].editorFields?.deleteUnusedPageFiles, undefined);
     });
 }
 
@@ -120,7 +134,7 @@ test("An unchecked cleanup default stays unchecked after the file preview loads"
     f.requests[0].respond({items: [], hiddenMirrors: false, pageFileCleanupAvailable: true, pageFileCleanupDefaultChecked: false});
     const input = f.modal.find(".delete-page-files input");
     assert.equal(input.prop("checked"), false);
-    f.requests[1].respond([{fullPath: "/News", files: ["/files/story.pdf"]}]);
+    f.requests[1].respond([{docId: 101, fullPath: "/News", files: ["/files/story.pdf"]}]);
     assert.equal(input.prop("disabled"), false);
     assert.equal(input.prop("checked"), false);
 

@@ -29,7 +29,7 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.rest.DeleteMirrorsResult;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Covers the core page and folder deletion preview without database access. */
+/** Tests mirror warnings, access checks and the optional file preview in the delete dialog. */
 class DeleteMirrorsServiceTest {
     private static final String DOMAIN = "autotest.example";
     private static final int SYNC_ID = 500;
@@ -126,6 +126,21 @@ class DeleteMirrorsServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
     }
 
+    /** A media lookup failure preserves the mirror warning but fails an explicit request for the file list. */
+    @Test
+    void mediaFailureStillShowsMirrorsAndAllowsPageOnlyDeletion() {
+        addItem(10, true);
+        addItem(11, true);
+        setMirrors(10, 11);
+        when(editor.canChooseFileCleanup(any())).thenThrow(new IllegalStateException("Media history unavailable"));
+
+        DeleteMirrorsResult result = preview(false, List.of(10));
+        assertFalse(result.isPageFileCleanupAvailable());
+        assertEquals(pageId(11), result.getItems().get(0).getId());
+        assertThrows(IllegalStateException.class, () -> service.getPageFiles(List.of(pageId(10)), user));
+    }
+
+    /** An inaccessible page aborts the scan. An accessible selection contributes each eligible page once. */
     @Test
     void previewsFilesOnlyForEligibleSelectedPages() throws Exception {
         addItem(10, true);
@@ -140,6 +155,7 @@ class DeleteMirrorsServiceTest {
         verify(cleanup).preview(List.of(eligible), user);
     }
 
+    /** Eligible pages respect both values of the site's default cleanup choice. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void usesConfiguredCleanupDefaultForEligiblePages(boolean checked) {

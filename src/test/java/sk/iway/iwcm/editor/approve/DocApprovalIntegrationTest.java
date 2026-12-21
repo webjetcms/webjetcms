@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
+import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
 import sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter;
@@ -18,11 +19,16 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.test.TemporaryJpaTables;
 import sk.iway.iwcm.users.jpa.UserBasicDtoConverter;
 
-/** Exercises the conditional write with two decisions based on the same pending history row. */
+/**
+ * Tests competing approval decisions on the same pending revision.
+ * Spring Data validates every query in {@link DocHistoryRepository} at startup, so the fixture
+ * also maps {@link DocDetails} for the Trash lookup even though only history rows change here.
+ */
 class DocApprovalIntegrationTest extends BaseWebjetTest {
+    /** A stale decision can neither overwrite the first rejection nor remove the decided revision. */
     @Test
     void onlyOnePendingRejectionWins() throws Exception {
-        try (var tables = TemporaryJpaTables.open(List.of("documents_history"), DocHistory.class,
+        try (var tables = TemporaryJpaTables.open(List.of("documents", "documents_history"), DocDetails.class, DocHistory.class,
                 PageTitleAttributeConverter.class, XssAttributeConverter.class, AllowHtmlAttributeConverter.class, AllowSafeHtmlAttributeConverterWithSave.class,
                 CommaSeparatedIntegersConverter.class, UserBasicDtoConverter.class);
                 var manager = tables.createEntityManager()) {

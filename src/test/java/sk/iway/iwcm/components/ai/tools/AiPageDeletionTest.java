@@ -44,6 +44,7 @@ import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.editor.service.EditorService;
+import sk.iway.iwcm.editor.service.GroupsService;
 import sk.iway.iwcm.editor.service.PageMediaCleanup;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -52,6 +53,7 @@ import sk.iway.iwcm.users.UsersDB;
 /** Exercises page deletion and its real mirror listener with isolated storage and separate request contexts. */
 class AiPageDeletionTest {
     private final RequestBean previous = SetCharacterEncodingFilter.getCurrentRequestBean();
+    private final Identity user = mock(Identity.class);
     private final DocDetailsRepository pages = mock(DocDetailsRepository.class);
     private final DocHistoryRepository history = mock(DocHistoryRepository.class);
     private final ApproveService approval = mock(ApproveService.class);
@@ -76,7 +78,6 @@ class AiPageDeletionTest {
     void setUp() {
         constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(false);
         constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(false);
-        Identity user = mock(Identity.class);
         users.when(() -> UsersDB.getCurrentUser(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(user);
         users.when(() -> UsersDB.checkUserPerms(eq(user), any())).thenReturn(true);
         folders.when(() -> GroupsDB.isGroupEditable(eq(user), anyInt())).thenReturn(true);
@@ -176,6 +177,31 @@ class AiPageDeletionTest {
         verify(pages, never()).moveToTrash(anyBoolean(), anyInt(), anyInt());
         verify(pages, never()).deleteById(any(Long.class));
         verifyNoInteractions(history, fileCleanup);
+    }
+
+    /** Verifies that a user without {@code pageSave} cannot preview cleanup or trigger file checks. */
+    @Test
+    void hidesCleanupWithoutPageSavePermission() {
+        sk.setGroupId(99);
+        when(user.isDisabledItem("pageSave")).thenReturn(true);
+        assertFalse(newRequest(false).canChooseFileCleanup(sk));
+        verifyNoInteractions(fileCleanup);
+    }
+
+    /** Verifies that Trash is a valid destination for a similarly named live folder but never for itself or its descendants. */
+    @Test
+    void administrativeFolderDeletionUsesTrashAncestry() {
+        GroupDetails trash = groups.getTrashGroup();
+        GroupDetails archive = new GroupDetails();
+        archive.setGroupId(11);
+        archive.setFullPath("/System/Trash-archive");
+        when(groups.isInTrash(11)).thenReturn(true);
+        when(groups.getParentGroups(11, true)).thenReturn(List.of(archive));
+        assertSame(trash, GroupsService.groupTrashDestination(groups, 11));
+
+        when(groups.getParentGroups(11, true)).thenReturn(List.of(archive, trash));
+        assertNull(GroupsService.groupTrashDestination(groups, 11));
+        assertNull(GroupsService.groupTrashDestination(groups, trash.getGroupId()));
     }
 
     /** A mirrored folder deletion has no request parameter and must still stop before deleting its pages via SQL. */
