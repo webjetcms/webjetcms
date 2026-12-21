@@ -1,10 +1,10 @@
 {
     "bomFormat": "CycloneDX",
     "specVersion": "1.6",
-    "serialNumber": "urn:uuid:da713f36-bdfa-4143-a783-1704c3b795bd",
+    "serialNumber": "urn:uuid:efa5b018-3fcb-48e7-9e69-c901e6e2b92a",
     "version": 1,
     "metadata": {
-        "timestamp": "2026-12-18T07:57:49.015799Z",
+        "timestamp": "2026-12-21T11:26:11.708253Z",
         "tools": {
             "components": [
                 {
@@ -16,7 +16,7 @@
                 {
                     "type": "application",
                     "name": "npm",
-                    "version": "10.9.0"
+                    "version": "10.9.9"
                 },
                 {
                     "type": "application",
@@ -2559,7 +2559,7 @@
             "group": "com.squareup.okhttp3",
             "name": "okhttp-jvm",
             "version": "5.5.1",
-            "description": "Square\ufffd\ufffd\ufffds meticulous HTTP client for Java and Kotlin.",
+            "description": "Square\u2019s meticulous HTTP client for Java and Kotlin.",
             "hashes": [
                 {
                     "alg": "MD5",
@@ -2622,7 +2622,7 @@
             "group": "com.squareup.okhttp3",
             "name": "okhttp",
             "version": "5.5.1",
-            "description": "Square\ufffd\ufffd\ufffds meticulous HTTP client for Java and Kotlin.",
+            "description": "Square\u2019s meticulous HTTP client for Java and Kotlin.",
             "licenses": [
                 {
                     "license": {
@@ -2915,43 +2915,43 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:maven/com.webjetcms/webjet-ai@2.1.2?type=jar",
+            "bom-ref": "pkg:maven/com.webjetcms/webjet-ai@2.2.1?type=jar",
             "group": "com.webjetcms",
             "name": "webjet-ai",
-            "version": "2.1.2",
+            "version": "2.2.1",
             "description": "Framework-neutral Java client for OpenAI, Google Gemini, and OpenRouter",
             "hashes": [
                 {
                     "alg": "MD5",
-                    "content": "62c2d8bac9da5378f27b15cf2bfc9702"
+                    "content": "c8b2b1806fda8b982fe4d0847d2241bb"
                 },
                 {
                     "alg": "SHA-1",
-                    "content": "c18ac4ba155bbe4de500c1da5161552689941e4c"
+                    "content": "77cfd13cca4eecc64652f5f4f21cdabb212c0ba7"
                 },
                 {
                     "alg": "SHA-256",
-                    "content": "ef6237ced0e8fb4d8ded5105e8ae6729f7182bfb1bc223196feb012d5568e9f0"
+                    "content": "8dd133f63c4b8f200ad146555e8d33955031dd2879ce4abfe98de28a6c75a400"
                 },
                 {
                     "alg": "SHA-512",
-                    "content": "ca4d98b0bf128873075a669e6049abf82230bdc9f0e71164abc2cab758926b8f4d2ae9485d080eb12cb695a8500cb02ac381e562c202b06458765758a7cca3c6"
+                    "content": "d729fd65d452face60909e9fdd693748b78d777376286a73c01bff24884acdecb9356bdbd8101e60266ca7e50ecacfde4e396a4e18971f8f973ea6337d51b1b8"
                 },
                 {
                     "alg": "SHA3-256",
-                    "content": "bf7fac717d148011618b848c1f44558e21cefad343c7b7f37ca80d7ba805929c"
+                    "content": "8921a713baea59b91aedc33e4e92da3e782e56513915cdfe2d26358491358daa"
                 },
                 {
                     "alg": "SHA3-512",
-                    "content": "8910a1b128d20b72d6a3ba6dc2178ee0da5c19359d6b5c65527a98c45752ea439165827002cef7a6fa219fab8253b0adb160852493d8493974d4c178554daaf9"
+                    "content": "523ba1b29eef2bbf640e76ce95b997e849f9f19e11b97ccd532ec1bd62b918c4d7af03ed7d45f4e496555c710975789a71613221b737f5f969370a774438d59b"
                 },
                 {
                     "alg": "SHA-384",
-                    "content": "111539331387487c05bce9f73406061ae0cfc19a26336c2b75f5a217daeaf2aa202b5d137b0cb56261dfac8ae2e30897"
+                    "content": "baa7b1a02783c29420e62a268bc6eeb57ba4197b6eb745bd2457c497a0ad5e2a366673add8afbb5d61b5e62cc85d0204"
                 },
                 {
                     "alg": "SHA3-384",
-                    "content": "7fde30e9cb6b8b30edfec22ac3fd74a22ac68f7e9b2aa4d86d32cd795e76e3abd1a2271c986e711ca1a8203eb78ba67a"
+                    "content": "760b8b7842ef7e1910dae88c06c44e9e7038033b63ee26df80e7c77b5429e284ab6c19ba2b92b0249a2d1eba912c35b1"
                 }
             ],
             "licenses": [
@@ -2961,7 +2961,7 @@
                     }
                 }
             ],
-            "purl": "pkg:maven/com.webjetcms/webjet-ai@2.1.2?type=jar",
+            "purl": "pkg:maven/com.webjetcms/webjet-ai@2.2.1?type=jar",
             "modified": false,
             "externalReferences": [
                 {
@@ -33078,19 +33078,19 @@
         {
             "ref": "pkg:maven/ch.qos.logback/logback-core@1.6.5?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.adobe.xmp/xmpcore@6.1.11?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.carrotsearch.thirdparty/simple-xml-safe@2.7.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33102,7 +33102,7 @@
         {
             "ref": "pkg:maven/com.fasterxml.jackson.core/jackson-annotations@2.22?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33167,19 +33167,19 @@
         {
             "ref": "pkg:maven/com.fasterxml.jackson/jackson-bom@2.22.4?type=pom",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.fasterxml/classmate@1.7.3?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.github.cliftonlabs/json-simple@3.0.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33199,7 +33199,7 @@
         {
             "ref": "pkg:maven/com.github.stephenc.jcip/jcip-annotations@1.0-1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33218,13 +33218,13 @@
         {
             "ref": "pkg:maven/com.github.virtuald/curvesapi@1.08?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.google.code.findbugs/jsr305@3.0.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33245,13 +33245,13 @@
         {
             "ref": "pkg:maven/com.google.errorprone/error_prone_annotations@2.50.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.google.guava/failureaccess@1.0.3?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33267,19 +33267,19 @@
         {
             "ref": "pkg:maven/com.google.guava/listenablefuture@9999.0-empty-to-avoid-conflict-with-guava?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.google.j2objc/j2objc-annotations@3.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.google.protobuf/protobuf-java@4.36.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33291,7 +33291,7 @@
         {
             "ref": "pkg:maven/com.googlecode.owasp-java-html-sanitizer/java8-shim@20260102.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33304,19 +33304,19 @@
         {
             "ref": "pkg:maven/com.nimbusds/content-type@2.3?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.nimbusds/lang-tag@1.7?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.nimbusds/nimbus-jose-jwt@10.9.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33332,13 +33332,13 @@
         {
             "ref": "pkg:maven/com.oracle.database.jdbc/ojdbc8@23.26.3.0.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.pd4ml/pd4ml@4.0.21?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33369,13 +33369,13 @@
         {
             "ref": "pkg:maven/com.sun.istack/istack-commons-runtime@4.1.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/com.sun.xml.bind/jaxb-xjc@4.0.9?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33387,7 +33387,7 @@
             ]
         },
         {
-            "ref": "pkg:maven/com.webjetcms/webjet-ai@2.1.2?type=jar",
+            "ref": "pkg:maven/com.webjetcms/webjet-ai@2.2.1?type=jar",
             "dependsOn": [
                 "pkg:maven/org.apache.httpcomponents/httpmime@4.5.14?type=jar",
                 "pkg:maven/org.apache.commons/commons-text@1.14.0?type=jar",
@@ -33415,6 +33415,7 @@
                 "pkg:maven/org.apache.lucene/lucene-analyzers@3.6.2?type=jar",
                 "pkg:maven/org.aspectj/aspectjrt@1.9.25.1?type=jar",
                 "pkg:maven/com.github.usefulness/webp-imageio@0.11.0?type=jar",
+                "pkg:maven/com.webjetcms/webjet-ai@2.2.1?type=jar",
                 "pkg:maven/org.apache.velocity.tools/velocity-tools-generic@3.1?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-core@3.6.2?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-highlighter@3.6.2?type=jar",
@@ -33466,7 +33467,6 @@
                 "pkg:maven/org.apache.commons/commons-lang3@3.20.0?type=jar",
                 "pkg:maven/ch.qos.logback/logback-classic@1.6.5?type=jar",
                 "pkg:maven/org.springframework.boot/spring-boot-starter-security-oauth2-client@4.1.2?type=jar",
-                "pkg:maven/com.webjetcms/webjet-ai@2.1.2?type=jar",
                 "pkg:maven/sk.iway/wjcron4j@2.2.5-SNAPSHOT?type=jar",
                 "pkg:maven/org.apache.lucene/lucene-memory@3.6.2?type=jar",
                 "pkg:maven/org.apache.poi/poi@5.4.1?type=jar",
@@ -33499,7 +33499,7 @@
         {
             "ref": "pkg:maven/com.zaxxer/SparseBitSet@1.3?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33511,25 +33511,25 @@
         {
             "ref": "pkg:maven/commons-chain/commons-chain@1.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/commons-codec/commons-codec@1.23.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/commons-collections/commons-collections@3.2.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/commons-io/commons-io@2.20.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33551,13 +33551,13 @@
         {
             "ref": "pkg:maven/io.github.classgraph/classgraph@4.8.184?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/io.github.duckasteroid.cdb/sg-cdb-library@1.0.3?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33591,7 +33591,7 @@
         {
             "ref": "pkg:maven/io.swagger.core.v3/swagger-annotations-jakarta@2.2.52?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33640,31 +33640,31 @@
         {
             "ref": "pkg:maven/jakarta-regexp/jakarta-regexp@1.4?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.activation/jakarta.activation-api@2.1.4?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.annotation/jakarta.annotation-api@3.0.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.el/jakarta.el-api@6.0.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.inject/jakarta.inject-api@2.0.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33676,7 +33676,7 @@
         {
             "ref": "pkg:maven/jakarta.persistence/jakarta.persistence-api@3.2.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33689,31 +33689,31 @@
         {
             "ref": "pkg:maven/jakarta.servlet.jsp/jakarta.servlet.jsp-api@4.0.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.servlet/jakarta.servlet-api@6.1.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.transaction/jakarta.transaction-api@2.0.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.validation/jakarta.validation-api@3.1.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/jakarta.ws.rs/jakarta.ws.rs-api@4.0.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33725,7 +33725,7 @@
         {
             "ref": "pkg:maven/net.bytebuddy/byte-buddy@1.18.15?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33743,37 +33743,37 @@
         {
             "ref": "pkg:maven/net.sf.trove4j/trove4j@2.1.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/net.sourceforge.jexcelapi/jxl@2.6.10?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/net.sourceforge.jtds/jtds@1.3.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/net.sourceforge.stripes/stripes@1.6.0-JakartaEE10?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.antlr/antlr4-runtime@4.13.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.apache.commons/commons-collections4@4.4?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33806,13 +33806,13 @@
         {
             "ref": "pkg:maven/org.apache.commons/commons-lang3@3.20.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.apache.commons/commons-math3@3.6.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33837,7 +33837,7 @@
         {
             "ref": "pkg:maven/org.apache.httpcomponents/httpcore@4.4.16?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33849,7 +33849,7 @@
         {
             "ref": "pkg:maven/org.apache.logging.log4j/log4j-api@2.26.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33868,7 +33868,7 @@
         {
             "ref": "pkg:maven/org.apache.lucene/lucene-core@3.6.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33908,7 +33908,7 @@
         {
             "ref": "pkg:maven/org.apache.pdfbox/pdfbox-io@3.0.8?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33961,13 +33961,13 @@
         {
             "ref": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@11.0.27?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-el@11.0.27?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -33997,37 +33997,37 @@
         {
             "ref": "pkg:maven/org.apache.xmlbeans/xmlbeans@5.3.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.aspectj/aspectjrt@1.9.25.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.aspectj/aspectjweaver@1.9.25.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.attoparser/attoparser@2.0.10.RELEASE?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.bouncycastle/bcprov-jdk18on@1.86?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.checkerframework/checker-qual@3.55.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34055,7 +34055,7 @@
         {
             "ref": "pkg:maven/org.freemarker/freemarker@2.3.35?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34077,13 +34077,13 @@
         {
             "ref": "pkg:maven/org.glassfish.jaxb/txw2@4.0.9?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.glassfish.web/jakarta.servlet.jsp.jstl@3.0.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34110,7 +34110,7 @@
         {
             "ref": "pkg:maven/org.hibernate.orm/hibernate-platform@7.4.13.Final?type=pom",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34124,19 +34124,19 @@
         {
             "ref": "pkg:maven/org.htmlunit/neko-htmlunit@4.5.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.javassist/javassist@3.30.2-GA?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.jboss.logging/jboss-logging@3.6.3.Final?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34148,43 +34148,43 @@
         {
             "ref": "pkg:maven/org.jetbrains/annotations@13.0?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.json/json@20260719?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.jsoup/jsoup@1.23.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.jspecify/jspecify@1.0.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.mapstruct/mapstruct@1.6.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.mariadb.jdbc/mariadb-java-client@3.5.11?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.ow2.asm/asm@9.11.1?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34214,7 +34214,7 @@
         {
             "ref": "pkg:maven/org.slf4j/slf4j-api@2.0.20?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34243,7 +34243,7 @@
         {
             "ref": "pkg:maven/org.springframework.boot/spring-boot-dependencies@4.1.2?type=pom",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34501,7 +34501,7 @@
         {
             "ref": "pkg:maven/org.springframework.security/spring-security-crypto@7.1.2?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34664,37 +34664,37 @@
         {
             "ref": "pkg:maven/org.unbescape/unbescape@1.1.8.RELEASE?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.xerial.snappy/snappy-java@1.1.10.12?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/org.yaml/snakeyaml@2.6?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/sk.iway/wjcron4j@2.2.5-SNAPSHOT?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/sk.iway/wjdaisydiff@2.0-SNAPSHOT-shaded?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
             "ref": "pkg:maven/sk.iway/wjjcaptcha@1.0-SNAPSHOT?type=jar",
             "dependsOn": [
-
+                
             ]
         },
         {
@@ -34722,7 +34722,7 @@
         {
             "ref": "pkg:maven/tools.jackson/jackson-bom@3.2.4?type=pom",
             "dependsOn": [
-
+                
             ]
         },
         {
