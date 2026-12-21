@@ -3065,6 +3065,12 @@ CREATE TABLE `perex_groups` (
   `perex_group_name` varchar(255) NOT NULL,
   `related_pages` text DEFAULT NULL,
   `available_groups` varchar(255) DEFAULT NULL,
+  `field_a` varchar(255) DEFAULT NULL,
+  `field_b` varchar(255) DEFAULT NULL,
+  `field_c` varchar(255) DEFAULT NULL,
+  `field_d` varchar(255) DEFAULT NULL,
+  `field_e` varchar(255) DEFAULT NULL,
+  `field_f` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`perex_group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 

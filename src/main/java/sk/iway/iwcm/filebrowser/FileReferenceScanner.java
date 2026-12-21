@@ -199,7 +199,8 @@ public final class FileReferenceScanner {
                 if (!deleted.contains(row.getInt(1))) inspect(row.getString(2), null, null, true);
             });
             for (String source : List.of(
-                    "banner_location,banner_redirect,image_link,image_link_mobile,html_code,description_text,primary_link_url,secondary_link_url FROM banner_banners",
+                    "banner_location,banner_redirect,image_link,image_link_mobile,html_code,description_text,primary_link_url,secondary_link_url,"
+                        + "field_a,field_b,field_c,field_d,field_e,field_f FROM banner_banners",
                     "image_path,template_html,paging_html FROM news_templates",
                     "photo_link,description FROM reservation_object",
                     "image_url,question,option1,option2,option3,option4,option5,option6 FROM quiz_questions",
@@ -211,12 +212,16 @@ public final class FileReferenceScanner {
                     "new_url FROM url_redirect",
                     "script_body FROM insert_script",
                     "watermark,gallery_perex FROM gallery_dimension",
-                    "question,answer,answer_to_email FROM questions_answers",
+                    "question,answer,answer_to_email,field_a,field_b,field_c,field_d FROM questions_answers",
                     "d.value FROM dictionary d",
                     "f.label,f.hint,f.tooltip FROM form_items f",
                     "s.header,s.step_bonus_html FROM form_steps s",
-                    "photo FROM users WHERE photo IS NOT NULL",
-                    "description FROM calendar",
+                    "photo,field_a,field_b,field_c,field_d,field_e FROM users",
+                    "description,info_1,info_2,info_3,info_4,info_5 FROM calendar",
+                    "field_a,field_b,field_c,field_d,field_e,field_f FROM perex_groups",
+                    "field_a,field_b,field_c,field_d,field_e,field_f FROM basket_invoice",
+                    "field_a,field_b,field_e FROM file_archiv",
+                    "string1,string2,string3,string4,string5,string6,string7,string8,string9,string10,string11,string12 FROM enumeration_data",
                     "question FROM document_forum",
                     "tip_text FROM tips_of_the_day",
                     "seo_image FROM templates_group")) {
