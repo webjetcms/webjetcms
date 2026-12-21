@@ -153,7 +153,7 @@ async function waitForArticle(I, docId, width) {
         .filter(image => image.loading !== "lazy" && image.getClientRects().length > 0).every(image => image.complete), [contentSelector], 30);
 }
 
-Scenario("generates article heatmap clicks across viewport widths @current", async ({ I, DT }) => {
+Scenario("generates article heatmap clicks across viewport widths", async ({ I, DT }) => {
     const pages = await discoverPages(I, DT);
     I.assertAbove(pages.length, 0, `Folder ${groupId} must contain published ${templateName} pages.`);
     const now = Date.now();

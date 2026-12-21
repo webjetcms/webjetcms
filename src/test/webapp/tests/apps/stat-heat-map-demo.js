@@ -44,7 +44,7 @@ function viewportWidth() {
     return min + Math.floor(Math.random() * (max - min + 1));
 }
 
-Scenario("adds realistic demo clicks on investment page @heatmap-demo", async ({ I }) => {
+Scenario("adds realistic demo clicks on investment page", async ({ I }) => {
     // Inspect the enabled tracker rather than injecting one or changing shared CMS configuration.
     I.amOnPage(pageUrl);
     I.waitForElement("#wj-heatmap-tracker", 10);
@@ -130,17 +130,27 @@ Scenario("adds realistic demo clicks on investment page @heatmap-demo", async ({
     I.waitForFunction(() => !document.cookie.split(";").some(cookie => cookie.trim().startsWith("wj_hm_")), 10);
     I.relogin("admin");
     I.amOnPage(adminUrl);
-    // StatWriteBuffer normally flushes once a minute. Poll the real API at most once every two seconds.
-    I.waitForFunction(async ([url, expected]) => {
-        const state = window.autotestHeatMapDemoPoll || (window.autotestHeatMapDemoPoll = {nextCheck: 0});
-        if (Date.now() < state.nextCheck) return false;
+    // Playwright treats a Promise as truthy. Poll the last completed response while StatWriteBuffer flushes.
+    I.waitForFunction(([url, expected]) => {
+        const state = window.autotestHeatMapDemoPoll || (window.autotestHeatMapDemoPoll = {nextCheck: 0, pending: false});
+        if (state.error) throw new Error(state.error);
+        if (state.count >= expected) return true;
+        if (state.pending || Date.now() < state.nextCheck) return false;
         state.nextCheck = Date.now() + 2000;
-        const response = await fetch(url, {cache: "no-store", headers: {"X-CSRF-Token": window.csrfToken}});
-        if (!response.ok) throw new Error("Cannot verify stored heatmap clicks: HTTP " + response.status);
-        state.count = (await response.json()).reduce((sum, group) => sum + group.clicks, 0);
-        return state.count >= expected;
+        state.pending = true;
+        fetch(url, {cache: "no-store", headers: {"X-CSRF-Token": window.csrfToken}})
+            .then(response => {
+                if (!response.ok) throw new Error("Cannot verify stored heatmap clicks: HTTP " + response.status);
+                return response.json();
+            })
+            .then(groups => { state.count = groups.reduce((sum, group) => sum + group.clicks, 0); })
+            .catch(error => { state.error = error.message; })
+            .finally(() => { state.pending = false; });
+        return false;
     }, [api, before + selected.length], 90);
-    I.say("autotest heatmap demo: " + selected.length + " clicks recorded; demo data intentionally retained");
+    const added = await I.executeScript(() => window.autotestHeatMapDemoPoll.count) - before;
+    I.assertAbove(added, selected.length - 1, "Missing stored heatmap clicks on the investment page.");
+    console.log(`autotest heatmap demo: added ${added}, expected ${selected.length}; demo data intentionally retained`);
     await I.setCookie({name: tracking.cookieName, value: "", expires: 1, url: tracking.origin});
     await I.setCookie({name: "wjabtesting", value: "", expires: 1, url: tracking.origin});
 });

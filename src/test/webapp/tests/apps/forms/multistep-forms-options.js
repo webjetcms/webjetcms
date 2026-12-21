@@ -35,7 +35,7 @@ function openFirstStep(I) {
     I.checkOption('#f1-checkboxgroup-1-0');
 }
 
-Scenario('Reject HTML-inserted options and accept either individual radio in the Pohlavie group @current', async ({ I }) => {
+Scenario('Reject HTML-inserted options and accept either individual radio in the Pohlavie group', async ({ I }) => {
     openFirstStep(I);
     const fields = ['checkboxgroup-1', 'radiogroup-1', 'pohlavie-false'];
     await I.executeScript(({ form, fields }) => {
