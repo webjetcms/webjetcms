@@ -52,6 +52,10 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 - Doménu teraz môžete [premenovať vo všetkých priečinkoch naraz](redactor/webpages/editor/README.md#premenovanie-domény). Ak napríklad koreňové priečinky `SK`, `CZ` a `EN` používajú rovnakú doménu, stačí v jednom z nich zadať novú doménu a zapnúť voľbu **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. WebJET zachová priečinok `System` aj s obsahom a presunie externý adresár so statickými súbormi. Zmenu presmerovaní a nastavení domény si môžete zvoliť samostatne (#455).
 
+### Prieskumník súborov
+
+- [Prieskumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenú lištu a nápovedu. Priečinky môžete vyhľadať podľa názvu a zistiť ich veľkosť vrátane podpriečinkov. Tlačidlom **Kopírovať cestu** skopírujete URL adresu otvoreného priečinka. Pri úprave webovej stránky sa jej editor otvorí na novej karte (#420).
+
 ## Oprava chýb
 
 - Viackrokové formuláre pri odoslaní overujú každú vybranú hodnotu podľa [povolených možností poľa](redactor/apps/multistep-form/README.md), vrátane možností z číselníka a hodnoty v zaškrtávacom poli. Pri neplatnej hodnote môže návštevník opraviť výber priamo v príslušnom kroku (#460).

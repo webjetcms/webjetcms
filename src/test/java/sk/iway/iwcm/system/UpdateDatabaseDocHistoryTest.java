@@ -22,10 +22,10 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 /** Checks the startup backfill and its completion records against PostgreSQL session-local tables. */
 class UpdateDatabaseDocHistoryTest extends BaseWebjetTest {
     private static final String NOTE =
-            "26.03.2026 [sivan] nastavenie is_delete v documents_history pre zaznamy oznacene [DELETE]";
+            "26.03.2026 [sivan] nastavenie is_delete v documents_history pre zaznamy oznacene [DELETE] (PostgreSQL)";
     private static final String UPDATE_CACHE = "allreadyExecutedUpdates";
 
-    /** A failed backfill remains retryable and a successful one records its original migration note. */
+    /** A failed backfill remains retryable and a successful one records its PostgreSQL migration note. */
     @Test
     void retriesPostgresBackfillUntilItSucceeds() throws SQLException {
         DBPool.getInstance();

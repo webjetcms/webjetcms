@@ -52,6 +52,10 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
+### File Explorer
+
+- [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
+
 ## Bug fixes
 
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).

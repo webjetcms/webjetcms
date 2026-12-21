@@ -5,7 +5,7 @@ let originalAllowAllFiles;
 const allowAllFilesKey = 'editorImageDialogAllowAllFiles';
 const pdfName = 'archive_replace.pdf';
 const imageName = 'mxjfiles-watermelon-23023.png';
-const fileSelector = name => `.elfinder-cwd-filename[title="${name}"]`;
+const fileSelector = name => locate('.elfinder-cwd-filename').withTextEquals(name);
 
 Before(({ login }) => {
     login('admin');
@@ -59,8 +59,9 @@ Scenario('image dialog rejects documents and accepts images in Files', async ({ 
 
     openImageDialogFiles(I, DTE);
     I.clickCss('.elfinder-button-icon-mkdir');
-    I.waitForElement('.elfinder-cwd-filename textarea', 10);
-    I.fillField('.elfinder-cwd-filename textarea', folderName);
+    const nameInput = '.elfinder-cwd-filename :is(textarea, input)';
+    I.waitForElement(nameInput, 10);
+    I.fillField(nameInput, folderName);
     I.pressKey('Enter');
     I.waitForElement(fileSelector(folderName), 15);
     I.doubleClick(fileSelector(folderName));
@@ -161,7 +162,7 @@ Scenario('cleanup media picker upload fixtures', async ({ I, DTE, Document }) =>
     openLinkDialog(I, DTE);
     const folders = await I.grabNumberOfVisibleElements(fileSelector(folderName));
     if (folders > 0) {
-        I.clickCss(fileSelector(folderName));
+        I.click(fileSelector(folderName));
         I.pressKey('Delete');
         I.waitForVisible('.elfinder-confirm-accept', 10);
         I.clickCss('.elfinder-confirm-accept');

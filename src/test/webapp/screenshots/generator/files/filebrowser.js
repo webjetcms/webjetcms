@@ -7,81 +7,95 @@ Before(({ I, login }) => {
 Scenario('filebrowser - toolbar + navbar screens', ({ I, DTE, Document, i18n }) => {
     I.amAcceptingPopups();
 
-    I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_");
+    I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9nYWxsZXJ5");
+    const galleryItem = "#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L2FwcHM_E .elfinder-cwd-filename";
+    I.waitForVisible(galleryItem, 15);
+    I.executeScript(() => { if (elFinderInstance.viewType !== "icons") elFinderInstance.exec("view"); });
+    I.waitForVisible(".elfinder-cwd-view-icons " + galleryItem, 10);
+    I.waitForVisible('.elfinder-tree-search input', 10);
 
-    I.waitForElement("#iwcm_1_L2ltYWdlcy9nYWxsZXJ5");
-    I.doubleClick( locate("#iwcm_1_L2ltYWdlcy9nYWxsZXJ5" ) );
-    I.waitForElement("#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L2FwcHM_E");
-
+    I.moveCursorTo(".header-title");
     Document.screenshot("/redactor/files/fbrowser/page.png");
 
     Document.screenshotElement("div.elfinder-navbar", "/redactor/files/fbrowser/navbar.png");
 
-    I.clickCss("div.elfinder-menubutton.elfiner-button-sort");
-    I.waitForElement("div.elfinder-button-menu.elfinder-button-sort-menu");
+    I.clickCss(".elfinder-toolbar .elfinder-button-icon-sort");
+    I.waitForVisible("div.elfinder-button-menu.elfinder-button-sort-menu");
     Document.screenshotElement("div.elfinder-button-menu.elfinder-button-sort-menu", "/redactor/files/fbrowser/sort_menu.png");
-    I.clickCss("div.elfinder-menubutton.elfiner-button-sort");
+    I.clickCss(".elfinder-toolbar .elfinder-button-icon-sort");
 
-    I.resizeWindow(1000, 350);
-    I.say('Wait 5 to let elFinder resize');
-    I.wait(5);
+    I.resizeWindow(1280, 660);
+    I.moveCursorTo(".header-title");
     Document.screenshotElement("div.elfinder-cwd-wrapper", "/redactor/files/fbrowser/page_sorted_A.png");
     I.clickCss("span.elfinder-button-icon-view-list");
-    I.wait(1);
+    I.waitForVisible(".elfinder-cwd-view-list " + galleryItem, 10);
     Document.screenshotElement("div.elfinder-cwd-wrapper.elfinder-cwd-wrapper-list", "/redactor/files/fbrowser/page_sorted_B.png");
-    I.clickCss('div[title="'+i18n.get('Icons view')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-view');
+    I.waitForVisible(".elfinder-cwd-view-icons " + galleryItem, 10);
 
     I.resizeWindow(1280, 760);
     I.click( locate("a.nav-link").withText(i18n.get("Tools")) );
+    I.waitForVisible('.elfinder-toolbar .elfinder-button-icon-quicklook', 10);
+    I.moveCursorTo(".header-title");
+    Document.screenshotElement(".elfinder-toolbar", "/redactor/files/fbrowser/toolbar_tools.png");
 
     I.clickCss("div#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3QtdmVsYS1mb3Rv");
-    I.clickCss('div[title="'+i18n.get('Preview')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-quicklook');
 
     I.waitForElement("div.ui-widget.elfinder-quicklook");
-    I.wait(1);
+    I.waitForVisible(".elfinder-quicklook-info");
     Document.screenshotElement("div.ui-widget.elfinder-quicklook", "/redactor/files/fbrowser/quicklook_folder.png");
     I.click( locate("div.elfinder-quicklook").find("span.elfinder-icon-close") );
-    I.clickCss("div#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L2NocnlzYW50aGVtdW0uanBn");
     I.waitForInvisible("div.ui-widget.elfinder-quicklook");
+    I.clickCss("div#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L2NocnlzYW50aGVtdW0uanBn");
 
-    I.clickCss('div[title="'+i18n.get('Preview')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-quicklook');
 
-    I.waitForElement( locate('div.elfinder-quicklook-preview > img') )
+    I.waitForVisible('div.elfinder-quicklook-preview > img', 10);
+    I.waitForInvisible('.elfinder-quicklook-info .elfinder-spinner', 10);
     Document.screenshotElement("div.ui-widget.elfinder-quicklook", "/redactor/files/fbrowser/quicklook_image.png");
     I.click( locate("div.elfinder-quicklook").find("span.elfinder-icon-close") );
+    I.waitForInvisible("div.ui-widget.elfinder-quicklook");
 
-    I.clickCss('div[title="'+i18n.get('Get info')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-info');
 
     I.waitForElement("div.ui-dialog.elfinder-dialog-info");
     Document.screenshotElement("div.ui-dialog.elfinder-dialog-info", "/redactor/files/fbrowser/info_file.png");
-    I.click( locate("div.ui-dialog.elfinder-dialog-info").find("span.ui-dialog-titlebar-close"));
+    I.click( locate("div.ui-dialog.elfinder-dialog-info").find(".ui-dialog-titlebar-close"));
 
     I.clickCss("div#iwcm_1_L2ltYWdlcy9nYWxsZXJ5L3Rlc3QtdmVsYS1mb3Rv");
 
-    I.clickCss('div[title="'+i18n.get('Get info')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-info');
 
     I.waitForElement("div.ui-dialog.elfinder-dialog-info");
+    I.waitForVisible(".elfinder-folder-size [role=status]:is([title], [data-bs-original-title])", 30);
+    I.moveCursorTo(".header-title");
     Document.screenshotElement("div.ui-dialog.elfinder-dialog-info", "/redactor/files/fbrowser/info_folder.png");
-    I.click( locate("div.ui-dialog.elfinder-dialog-info").find("span.ui-dialog-titlebar-close"));
+    I.click( locate("div.ui-dialog.elfinder-dialog-info").find(".ui-dialog-titlebar-close"));
 
-    I.click( locate("span#nav-iwcm_1_L2ZpbGVz"), null, { position: { x: 20, y: 5 } });
-    I.clickCss("div#iwcm_1_L2ZpbGVzL3ByZWtsYWR5LnByb3BlcnRpZXM_E");
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2FwcHMvYWRtaW4_E');
+    I.refreshPage();
+    const textFile = locate('.elfinder-cwd-file').withDescendant(fileCaption('editor-component.html'));
+    I.waitForVisible(textFile, 15);
+    I.click(textFile);
+    I.click(locate('a.nav-link').withText(i18n.get('Tools')));
 
-    I.clickCss('div[title="'+i18n.get('Preview')+'"].elfinder-button');
+    I.clickCss('.elfinder-toolbar .elfinder-button-icon-quicklook');
 
-    I.waitForElement("div.ui-widget.elfinder-quicklook");
+    I.waitForText('appBeforeXhr', 10, '.elfinder-quicklook-preview');
     Document.screenshotElement("div.ui-widget.elfinder-quicklook", "/redactor/files/fbrowser/quicklook_file.png");
     I.click( locate("div.elfinder-quicklook").find("span.elfinder-icon-close") );
+    I.waitForInvisible("div.ui-widget.elfinder-quicklook");
 
     I.click( locate("div.elfinder-button").withChild("span.elfinder-button-icon-wjeditswitch") );
-    I.waitForElement("div.ui-dialog.elfinder-dialog-active");
+    I.waitForVisible("div.ui-dialog.elfinder-dialog-active .CodeMirror", 10);
     Document.screenshotElement("div.ui-dialog.elfinder-dialog-active", "/redactor/files/fbrowser/file-edit/edit_file.png");
 
     I.amOnPage("/components/sync/export_setup.jsp#");
-    I.acceptPopup();
     I.resizeWindow(800, 600);
     Document.screenshot("/redactor/files/fbrowser/import-export.png");
 
+    I.resizeWindow(1280, 760);
     I.amOnPage("/admin/v9/apps/gallery/?dir=/images/gallery/&id=164#dt-open-editor=true&dt-filter-imageName=chrysanthemum.jpg&dt-filter-imagePath=^/images/gallery$");
     DTE.waitForEditor("galleryTable");
     I.clickCss("#pills-dt-galleryTable-metadata-tab");
@@ -89,12 +103,12 @@ Scenario('filebrowser - toolbar + navbar screens', ({ I, DTE, Document, i18n }) 
     Document.screenshot("/redactor/files/fbrowser/file-edit/edit_image_gallery.png");
 
     I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy96by1zdmV0YS1maW5hbmNpaQ_E_E");
-    I.waitForElement(`.elfinder-cwd-filename[title="foto-1.jpg"]`);
-    I.rightClick(`.elfinder-cwd-filename[title="foto-1.jpg"]`);
+    I.waitForVisible(fileCaption('foto-1.jpg'), 15);
+    I.rightClick(fileCaption('foto-1.jpg'));
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjeditswitch');
 
-    I.wait(5);
+    I.waitForNumberOfTabs(2, 15);
     I.switchToNextTab();
     I.clickCss('#pills-dt-galleryTable-photoeditor-tab');
     I.waitForVisible("#galleryTable_modal");
@@ -102,22 +116,35 @@ Scenario('filebrowser - toolbar + navbar screens', ({ I, DTE, Document, i18n }) 
     Document.screenshotElement("#galleryTable_modal", "/redactor/files/fbrowser/file-edit/edit_image_tui.png");
 });
 
-Scenario('filebrowser - search screens', ({ I, Document, i18n }) => {
-    I.resizeWindow(900, 450);
-    I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_");
-    Document.screenshotElement("div.elfinder-button.elfinder-button-search", "/redactor/files/fbrowser/search.png");
-    I.clickCss("div.elfinder-button.elfinder-button-search > input");
-    I.fillField("div.elfinder-button.elfinder-button-search > input", "chry");
+Scenario('filebrowser - search screens', ({ I, Document }) => {
+    I.resizeWindow(1280, 760);
+    I.amOnPage("/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E");
+    const search = '.elfinder-button-search input[name="wjsearch"]';
+    I.waitForVisible('.elfinder-tree-search input', 15);
+    I.fillField('.elfinder-tree-search input', 'bannery');
     I.pressKey('Enter');
-    Document.screenshot("/redactor/files/fbrowser/search_normal.png");
+    I.waitForVisible('.elfinder-tree-search[aria-busy="false"]', 45);
+    I.waitForVisible(locate('.elfinder-tree-search-match').withText('bannery'), 10);
+    I.moveCursorTo(".header-title");
+    Document.screenshotElement('.elfinder-navbar', '/redactor/files/fbrowser/folder_search.png');
+    I.clickCss('.elfinder-tree-search .btn-clear');
 
-    I.clickCss("div.elfinder-button.elfinder-button-search > input");
-    I.fillField("div.elfinder-button.elfinder-button-search > input", "chry");
-
-    i18n.click("In Subfolders");
-
-    I.waitForVisible(".elfinder-button-search-menu.ui-corner-all.elfinder-frontmost > div", 10);
-    Document.screenshot("/redactor/files/fbrowser/search_recursive.png");
+    // Keep local test folders out of the screenshots. The breadcrumb shows the search path.
+    const images = '#nav-iwcm_1_L2ltYWdlcw_E_E';
+    I.clickCss(images + '.elfinder-navbar-expanded .elfinder-navbar-arrow');
+    I.waitForInvisible(images + ' + .elfinder-navbar-subtree', 10);
+    I.clickCss(search);
+    I.waitForVisible('.elfinder-button-search-menu', 10);
+    Document.screenshotElement('.elfinder-button-search-menu', '/redactor/files/fbrowser/search.png');
+    I.fillField(search, 'monitor.jpg');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-search-empty', 15);
+    I.moveCursorTo(".header-title");
+    Document.screenshot('/redactor/files/fbrowser/search_normal.png');
+    I.clickCss('.elfinder-search-empty [data-action="subfolders"]');
+    I.waitForVisible(fileCaption('monitor.jpg'), 15);
+    I.moveCursorTo(".header-title");
+    Document.screenshot('/redactor/files/fbrowser/search_recursive.png');
 });
 
 Scenario('filebrowser - workspace screens', ({ I, Document }) => {
@@ -129,12 +156,15 @@ Scenario('filebrowser - workspace screens', ({ I, Document }) => {
 
     I.rightClick( locate("div.elfinder-cwd-wrapper > div.elfinder-cwd") );
     I.waitForVisible("div.elfinder-contextmenu.elfinder-contextmenu-ltr");
+    I.moveCursorTo(".header-title");
     Document.screenshotElement("div.elfinder-contextmenu.elfinder-contextmenu-ltr", "/redactor/files/fbrowser/rc_workspace.png");
 
     I.rightClick( locate("#iwcm_1_L2ZpbGVzL3Byb3RlY3RlZA_E_E") );  //files/protected
+    I.moveCursorTo(".header-title");
     Document.screenshotElement("div.elfinder-contextmenu.elfinder-contextmenu-ltr", "/redactor/files/fbrowser/rc_folder.png");
 
     I.rightClick( locate("#iwcm_1_L2ZpbGVzL2p1cmtvLmpwZw_E_E") );
+    I.moveCursorTo(".header-title");
     Document.screenshotElement("div.elfinder-contextmenu.elfinder-contextmenu-ltr", "/redactor/files/fbrowser/rc_file.png");
 });
 
@@ -253,39 +283,37 @@ Scenario('filebrowser - file properties screens', ({ I, DTE, Document, i18n }) =
     Document.screenshot("/redactor/files/fbrowser/file-settings/file_link_B.png");
 });
 
-Scenario('Elfinder Move Confirm', ({ I, Document, i18n }) => {
+Scenario('Elfinder Move Confirm', ({ I, Document }) => {
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2ZpbGVzL3Rlc3QtbW92ZS1kaXI_E');
     I.clickCss('#nav-iwcm_2_L2ZpbGVzL3Rlc3QtbW92ZS1kaXI_E');
-    createFolder(I, i18n,'outer');
-    createFolder(I, i18n,'inner');
+    const suffix = I.getRandomTextShort();
+    const outer = createFolder(I, 'outer-autotest-' + suffix);
+    const inner = createFolder(I, 'inner-autotest-' + suffix);
 
-    const outerSelector = '.elfinder-cwd-filename[title="outer"]';
-    const innerSelector = '.elfinder-cwd-filename[title="inner"]';
-    I.dragAndDrop(innerSelector, outerSelector, { force: true });
+    I.dragAndDrop(inner, outer, { force: true });
 
     I.waitForVisible('div.ui-dialog.ui-widget.elfinder-dialog-confirm', 10);
 
     Document.screenshot('/redactor/files/fbrowser/move-confirm.png', 1200, 500);
     I.clickCss('button.elfinder-confirm-accept');
-    deleteFile(I,'outer');
+    I.waitForInvisible(inner, 10);
+    I.rightClick(outer);
+    I.waitForVisible('.elfinder-contextmenu', 10);
+    I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rm');
+    I.clickCss('.elfinder-confirm-accept');
+    I.waitForInvisible(outer, 10);
 });
 
-function createFolder(I, i18n, folderName) {
+function fileCaption(fileName) {
+    return locate('.elfinder-cwd-filename').withTextEquals(fileName);
+}
+
+function createFolder(I, folderName) {
     I.say('Creating a folder');
     I.click('.elfinder-button-icon.elfinder-button-icon-mkdir');
-    I.fillField({ css: `.elfinder-cwd-filename[title="${i18n.get('NewFolder')}"] textarea` }, folderName);
+    I.fillField('.elfinder-cwd-filename :is(textarea, input)', folderName);
     I.pressKey('Enter');
     I.waitForVisible('.elfinder-toast', 10);
     I.waitForInvisible('.elfinder-toast', 10);
-}
-
-async function deleteFile(I, fileName) {
-    const numVisible = await I.grabNumberOfVisibleElements(`.elfinder-cwd-filename[title="${fileName}"]`);
-    if (numVisible) {
-        I.rightClick(fileName, ".elfinder-cwd-wrapper");
-        I.waitForVisible('.elfinder-contextmenu', 10);
-        I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rm');
-        I.clickCss('.elfinder-confirm-accept');
-        I.waitForInvisible(fileName);
-    }
+    return fileCaption(folderName);
 }
