@@ -173,7 +173,20 @@ CKEDITOR.editorConfig = function( config )
 		config.extraPlugins = "codemirror,codesnippet<% if (extraPlugins.size() > 0) { out.print(","+Tools.join(extraPlugins, ",")); } %>";
 		config.removePlugins = 'floatingspace,sharedspace';
 	<% } %>
-	config.magicline_color="#F7CA18";
+	config.magicline_color="#f7ca18";
+	config.magicline_initTooltip = function(handle, container) {
+		// Page Builder uses the parent administration window's Bootstrap instance.
+		const cms = config.magicline_id === "pb-wjmagicline" && window.WJ && window.parent !== window ? window.parent : window;
+		if (!cms.WJ?.initTooltip || !cms.bootstrap?.Tooltip) return;
+		const control = cms.jQuery(handle);
+		control.attr("data-bs-title", handle.getAttribute("aria-label")).removeAttr("title");
+		control.attr("data-bs-placement", "bottom").attr("data-bs-animation", "false");
+		cms.WJ.initTooltip(control, "wj-magicline-tooltip", container);
+		return function() {
+			cms.bootstrap.Tooltip.getInstance(handle)?.dispose();
+			control.off(".wjTooltipA11y").removeAttr("aria-describedby");
+		};
+	};
 	config.magicline_triggers = { <%=Constants.getString("editorMagiclineElements")%> };
 	config.magicline_id="";
 	config.magicline_plusIcon='+';
