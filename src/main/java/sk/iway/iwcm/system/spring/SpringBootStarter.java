@@ -23,6 +23,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
+import org.springframework.boot.web.servlet.DelegatingFilterProxyRegistrationBean;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
@@ -171,6 +172,30 @@ public class SpringBootStarter extends SpringBootServletInitializer {
             return registration;
         }
 
+        private int orderBeforeSpringSecurity(Environment environment) {
+            int securityFilterOrder = environment.getProperty(
+                "spring.security.filter.order",
+                Integer.class,
+                SecurityFilterProperties.DEFAULT_FILTER_ORDER
+            );
+            if (securityFilterOrder == Ordered.HIGHEST_PRECEDENCE) {
+                throw new IllegalStateException(
+                    "spring.security.filter.order must leave room for WebJET filters before Spring Security"
+                );
+            }
+            return securityFilterOrder - 1;
+        }
+
+        // Translate named tool calls before Spring Security and WebJET select rules for the target URI.
+        @Bean
+        DelegatingFilterProxyRegistrationBean aiToolCallFilterRegistration(Environment environment) {
+            var registration = new DelegatingFilterProxyRegistrationBean("aiToolCallFilter");
+            registration.addUrlPatterns("/admin/rest/ai/tools/*");
+            registration.setDispatcherTypes(DispatcherType.REQUEST);
+            registration.setOrder(Math.min(Ordered.HIGHEST_PRECEDENCE + 2, orderBeforeSpringSecurity(environment)));
+            return registration;
+        }
+
         /**
          * Reject setup-only Spring Security sessions before the production
          * security filter can restore a context persisted by Tomcat.
@@ -179,22 +204,11 @@ public class SpringBootStarter extends SpringBootServletInitializer {
         public FilterRegistrationBean<PersistedSetupAuthenticationCleanupFilter>
                 persistedSetupAuthenticationCleanupFilterRegistration(
                     Environment environment) {
-            int securityFilterOrder = environment.getProperty(
-                "spring.security.filter.order",
-                Integer.class,
-                SecurityFilterProperties.DEFAULT_FILTER_ORDER
-            );
-            if (securityFilterOrder == Ordered.HIGHEST_PRECEDENCE) {
-                throw new IllegalStateException(
-                    "spring.security.filter.order must leave room for the WebJET setup-session cleanup filter"
-                );
-            }
-
             FilterRegistrationBean<PersistedSetupAuthenticationCleanupFilter> registration =
                 new FilterRegistrationBean<>();
             registration.setFilter(new PersistedSetupAuthenticationCleanupFilter());
             registration.addUrlPatterns("/*");
-            registration.setOrder(securityFilterOrder - 1);
+            registration.setOrder(orderBeforeSpringSecurity(environment));
             registration.setName("persistedSetupAuthenticationCleanupFilter");
             return registration;
         }
