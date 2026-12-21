@@ -82,7 +82,6 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [ ] +Upraviť načítanie admin časti tak, aby sa vymenilo cez volanie REST služby len vnútro stránky, nie kompletný reload HTML kódu.
 - [x] +Vylepšiť úvodnú stránku administrácie - dynamické bloky, možnosť vlastného nastavenia čo sa zobrazí, užitočné informácie a bloky (#332).
 - [x] V aplikácii Novinky možno vybrať viac stránok podľa `DOC_ID` pomocou operátora `IN` (#58914).
-filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadania viacerých hodnôt (#JT-2139).
 - [x] +AI - upraviť vytváranie `chunk` tak, aby podľa možnosti začínali a končili na hraniciach viet alebo slov (#58778).
 - [x] +Webové stránky - konfigurovateľné predvolené zobrazenie pre používateľa bez vlastného nastavenia (`webpagesTreeDefaultSettings`), predvolene usporiadať vzostupne podľa poradia; zobrazenie ID a poradia možno zapnúť v konfigurácii (#368).
 - [x] +Webové stránky - hromadné pridanie a odobratie značky aj skupiny používateľov pri zachovaní ostatných skupín cez menu Ďalšie akcie, do ktorého bol presunutý aj Import/Export (#368).

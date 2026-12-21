@@ -1043,14 +1043,15 @@ public class NewsActionBean extends NewsApp implements ActionBean, IncludeReques
 		{
 			if (Tools.isEmpty(value)) return DatabaseCriteria.in(field);
 
-			int[] parsed = Tools.getTokensInt(value, ",|");
-			String[] tokens = value.split("[,|]", -1);
-			// getTokensInt skips empty entries and returns zero for invalid integers.
-			if (parsed.length != tokens.length) return DatabaseCriteria.in(field);
-			for (int i = 0; i < parsed.length; i++)
+			try
 			{
-				if (parsed[i] == 0 && Tools.getIntValue(tokens[i], -1) != 0) return DatabaseCriteria.in(field);
-				numbers.add(parsed[i]);
+				// Keep empty tokens so a missing entry invalidates the entire list.
+				for (String token : value.split("[,|]", -1))
+					numbers.add(Integer.valueOf(token.trim()));
+			}
+			catch (NumberFormatException ex)
+			{
+				return DatabaseCriteria.in(field);
 			}
 		}
 		return DatabaseCriteria.in(field, numbers);

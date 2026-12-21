@@ -248,11 +248,12 @@
 			let field = filterRow.find("td.fieldTd select").first().val();
 			let operator = filterRow.find("td.operatorTd select").first().val();
 
-			let value;
-			let input = filterRow.find("td.valueTd .form-control");
-			value = input.val();
-
-			if(value == null || value === "" || (operator === "in" && value.trim() === "")) {
+			let value = filterRow.find("td.valueTd .form-control").val();
+			if (operator === "in" && value != null) {
+				// Pasted lists can contain spaces that Java's String.trim() does not remove.
+				value = value.trim().replace(/\s/g, " ");
+			}
+			if(value == null || value === "") {
 				continue; // nothing to filter
 			}
 
@@ -267,12 +268,24 @@
 	}
 
 	function appCodeExecute() {
+		const fields = new Set();
 		for (const input of document.querySelectorAll("#filtersTable .integer-list")) {
+			input.setCustomValidity("");
 			const value = input.value.trim();
-			if (value === "" || value.split(/[,|]/).every(token => isFilterInteger(token.trim()))) continue;
+			if (value === "") continue;
+
+			// PageParams stores one value per filter key, so a second row would overwrite the first.
+			const field = input.closest("tr").querySelector(".fieldSelect").value;
+			if (fields.has(field)) {
+				input.setCustomValidity("[[#{components.news.filter.duplicate_in}]]");
+			} else if (!value.split(/[,|]/).every(token => isFilterInteger(token.trim()))) {
+				input.setCustomValidity("[[#{components.news.filter.invalid_integer_list}]]");
+			} else {
+				fields.add(field);
+				continue;
+			}
 
 			$("#pills-dt-component-datatable-filter-tab").trigger("click");
-			input.setCustomValidity("[[#{components.news.filter.invalid_integer_list}]]");
 			input.reportValidity();
 			return false;
 		}
@@ -316,8 +329,9 @@
 					continue;
 				}
 
-				let field = fieldParts[0];
-				let operator = fieldParts[1];
+				// The server accepts field and operator names case-insensitively.
+				const field = fieldParts[0].toUpperCase();
+				const operator = fieldParts[1].toLowerCase();
 				let value = parts[1].replace("]", "");
 				//if it is "value" remove outside quotes
 				if(value.startsWith("\"") && value.endsWith("\"")) {
