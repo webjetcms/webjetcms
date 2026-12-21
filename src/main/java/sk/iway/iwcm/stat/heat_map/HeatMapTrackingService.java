@@ -43,6 +43,7 @@ public final class HeatMapTrackingService {
 
     public static boolean isEnabledForRequest(HttpServletRequest request) {
         if (isPreview(request) || Boolean.TRUE.equals(request.getAttribute("isPreview"))
+                || request.getAttribute("remapDocOriginal") != null
                 || request.getAttribute("is404") != null || request.getParameter("historyid") != null
                 || request.getParameter("isPdfVersion") != null || request.getHeader("dmail") != null
                 || "true".equals(request.getParameter("inlineEditorAdmin"))

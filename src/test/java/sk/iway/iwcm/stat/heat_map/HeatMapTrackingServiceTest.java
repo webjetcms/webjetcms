@@ -193,7 +193,7 @@ class HeatMapTrackingServiceTest {
         }
     }
 
-    /** Bootstrap stays cache-safe across IPs, while preview attributes and disabled page modes suppress it. */
+    /** Bootstrap stays cache-safe across IPs and is suppressed for remaps, previews and disabled pages. */
     @Test
     void keepsBootstrapCacheSafeAndSuppressesItInPreview() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/page.html");
@@ -213,6 +213,15 @@ class HeatMapTrackingServiceTest {
             assertTrue(script.contains("data-doc-id=\"123\""));
             assertTrue(script.contains("type=\"module\""));
             assertTrue(script.contains("data-container-selector=\"[data-name=&quot;A&amp;B&quot;]\""));
+
+            DocDetails original = new DocDetails();
+            original.setDocId(456);
+            request.setAttribute("remapDocOriginal", original);
+            assertFalse(HeatMapTrackingService.isEnabledForRequest(request));
+            assertEquals("", HeatMapTrackingService.bootstrap(request));
+            request.removeAttribute("remapDocOriginal");
+            assertEquals(script, HeatMapTrackingService.bootstrap(request));
+
             request.setAttribute(HeatMapTrackingService.TEMPLATE_SELECTOR_ATTRIBUTE, "#article");
             assertTrue(HeatMapTrackingService.bootstrap(request).contains("data-container-selector=\"#article\""));
             request.setAttribute(HeatMapTrackingService.PREVIEW_ATTRIBUTE, true);
