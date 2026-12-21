@@ -48,7 +48,10 @@ import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.elfinder.UnusedFileDTO;
 import sk.iway.iwcm.system.elfinder.UnusedFilesService;
 
-/** Collects files before permanent page deletion from Trash, then checks their usage once for the completed batch. */
+/**
+ * Captures upload paths before permanent deletion removes the page records needed to identify them.
+ * The final usage check excludes only completed deletions, so a failed row can still protect a shared file.
+ */
 @Service
 @RequestScope
 public class PageMediaCleanup {
@@ -69,7 +72,7 @@ public class PageMediaCleanup {
 
     private final UnusedFilesService unusedFiles;
     private final TrashPageMediaFolders sourceFolders;
-    private final Set<Integer> selectedIds = new HashSet<>();
+    private final Map<Integer, Set<String>> selections = new HashMap<>();
     private final Map<Integer, Set<String>> candidates = new LinkedHashMap<>();
     private final Set<Integer> deletedFolderPages = new HashSet<>();
     private final Set<String> remainingFolderFiles = new HashSet<>();
@@ -87,13 +90,17 @@ public class PageMediaCleanup {
     }
 
     /**
-     * Registers a page for cleanup before deletion starts.
+     * Records the first cleanup choice for a page so the individual delete handler
+     * cannot overwrite the paths already confirmed for the batch.
      *
      * @param id page ID requested for cleanup
+     * @param previewed confirmed paths, an empty list to keep all files, or {@code null} for a direct request without a preview
      * @return true on the first selection of this ID in the current batch
      */
-    public boolean select(int id) {
-        return selectedIds.add(id);
+    public boolean select(int id, List<String> previewed) {
+        if (selections.containsKey(id)) return false;
+        selections.put(id, previewed == null ? null : new HashSet<>(previewed));
+        return true;
     }
 
     /**
@@ -224,18 +231,23 @@ public class PageMediaCleanup {
     }
 
     /**
-     * Collects eligible files before the selected page is permanently removed. In a shared folder,
-     * only files referenced by the page or its media records become candidates.
+     * Rebuilds the eligible paths before permanent deletion and intersects them with any submitted preview.
+     * This excludes newly added paths and prevents the client from adding an unrelated file.
      *
      * @param page page in Trash
      * @param user administrator whose folder permissions apply
      */
     public void capture(DocDetails page, Identity user) {
         int id = page.getDocId();
-        if (!selectedIds.contains(id) || candidates.containsKey(id)) return;
+        if (!selections.containsKey(id) || candidates.containsKey(id)) return;
         try {
             Folder source = cleanableFolder(page, user);
-            if (source != null) candidates.put(id, collectCandidates(page, source, user));
+            if (source == null) return;
+            Set<String> paths = collectCandidates(page, source, user);
+            // A submitted preview can only narrow the server's selection. Recheck remaining references at deletion.
+            Set<String> previewed = selections.get(id);
+            if (previewed != null) paths.retainAll(previewed);
+            candidates.put(id, paths);
         } catch (Exception ex) {
             errors++;
             Logger.error(PageMediaCleanup.class, ex);
@@ -295,10 +307,19 @@ public class PageMediaCleanup {
         return own;
     }
 
-    /** Files eligible for cleanup under one selected page's full path. */
-    public record PageFiles(String fullPath, List<String> files) {}
+    /** The page ID ties confirmed paths to the correct page even when two display paths are identical. */
+    public record PageFiles(int docId, String fullPath, List<String> files) {}
 
-    /** Checks all eligible pages together so a reference from another selected page does not keep a file. */
+    /**
+     * Checks eligible pages together because a shared file may lose its last reference within this batch.
+     * A failed scan aborts the preview so the user never confirms a partial result.
+     *
+     * @param pages selected pages eligible for immediate cleanup
+     * @param user administrator whose file permissions apply
+     * @return one entry per page with its ID, display path and sorted file paths
+     * @throws IOException if storage or file references cannot be read
+     * @throws SQLException if database references cannot be read
+     */
     public List<PageFiles> preview(List<DocDetails> pages, Identity user) throws IOException, SQLException {
         List<PageFiles> result = new ArrayList<>();
         Set<Integer> ids = new HashSet<>();
@@ -306,7 +327,7 @@ public class PageMediaCleanup {
         for (DocDetails page : pages) {
             Folder source = sourceFolders.forPage(page);
             List<String> paths = new ArrayList<>(collectCandidates(page, source, user));
-            result.add(new PageFiles(source.fullPath() + "/" + page.getTitle(), paths));
+            result.add(new PageFiles(page.getDocId(), source.fullPath() + "/" + page.getTitle(), paths));
             ids.add(page.getDocId());
             files.addAll(paths);
         }
@@ -492,9 +513,9 @@ public class PageMediaCleanup {
      * @return a summary of removed files, retained files and errors, or {@code null} when there is nothing to report
      */
     public NotifyBean finish(Identity user, Prop prop, boolean interrupted) {
-        if (selectedIds.isEmpty()) return null;
-        List<Integer> completed = selectedIds.stream().filter(id -> DeleteRequestContext.isDeleted(DocDetails.class, id)).sorted().toList();
-        selectedIds.clear();
+        if (selections.isEmpty()) return null;
+        List<Integer> completed = selections.keySet().stream().filter(id -> DeleteRequestContext.isDeleted(DocDetails.class, id)).sorted().toList();
+        selections.clear();
         Set<Integer> deleted = new HashSet<>();
         Set<String> files = new LinkedHashSet<>();
         for (int id : completed) {

@@ -65,6 +65,11 @@ import sk.iway.iwcm.system.spring.DatatableExceptionHandlerV2;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
+/**
+ * Handles page editor requests, including deletion of individual pages and selections.
+ * The outermost delete request owns file cleanup so shared files can be checked
+ * against the pages that actually survived the operation.
+ */
 @Datatable
 @RestController
 @RequestMapping(value = "/admin/rest/web-pages")
@@ -189,7 +194,15 @@ public class WebpagesRestController extends WebpagesDatatable {
         return deleteMirrorsService.getPageMirrors(ids, getUser());
     }
 
-    /** Loads the file lists independently so checking file usage does not delay ordinary page deletion. */
+    /**
+     * Loads file lists separately from the required mirror warning. This lets the user
+     * decline cleanup and delete the pages while a slow scan is still running.
+     *
+     * @param ids page IDs selected in the delete dialog
+     * @return eligible pages with their IDs and the paths the user can confirm for each page
+     * @throws IOException if a storage location or site source cannot be read
+     * @throws SQLException if the database cannot supply the references needed for the preview
+     */
     @PostMapping("/deletion-preview/files")
     public List<PageFiles> getDeletionFilePreview(@RequestParam("ids") List<Integer> ids) throws IOException, SQLException {
         return deleteMirrorsService.getPageFiles(ids, getUser());
@@ -210,9 +223,17 @@ public class WebpagesRestController extends WebpagesDatatable {
         return deleteWithFileCleanup(() -> super.handleEditor(request, batch), DatatableResponse::addNotify);
     }
 
+    /**
+     * Registers the cleanup choice once per page. The Editor batch and the single-row
+     * delete handler both see the same row, so only the first caller owns cleanup.
+     *
+     * @param id page ID from the request path or Editor row key
+     * @param entity submitted row with its optional list of confirmed paths
+     * @return true only when this call registers a new cleanup request
+     */
     private boolean selectForFileCleanup(Long id, DocDetails entity) {
         return entity != null && entity.getEditorFields() != null && entity.getEditorFields().isDeleteUnusedPageFiles()
-            && editorService.selectForFileCleanup(Math.toIntExact(id));
+            && editorService.selectForFileCleanup(Math.toIntExact(id), entity.getEditorFields().getPreviewedPageFiles());
     }
 
     /**

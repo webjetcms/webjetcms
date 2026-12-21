@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -26,13 +27,21 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.spirit.model.Media;
 /**
- * Doplnkove data fieldy potrebne pre editor
+ * Holds the page editor's display data and request-specific choices.
+ *
+ * <p>When {@code deleteUnusedPageFiles} is set, {@code previewedPageFiles} limits
+ * cleanup to paths shown for this page. An empty list selects no files for the
+ * page. Direct REST clients may omit the list to use the server's eligible paths.
+ * The list is write-only so page responses cannot carry a previous confirmation
+ * into another request.</p>
  */
 @Getter
 @Setter
 public class DocEditorFields extends BaseEditorFields {
 
     private boolean deleteUnusedPageFiles;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private List<String> previewedPageFiles;
 
     @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "webpages.icons.title",
         hiddenEditor = true, hidden = false, visible = true, sortAfter = "id", className = "allow-html", orderable = false

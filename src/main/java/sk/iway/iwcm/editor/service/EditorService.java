@@ -1671,12 +1671,15 @@ public class EditorService {
 
     /**
      * Registers the page for file cleanup in the current deletion batch.
+     * A submitted preview can only narrow the server's selection. Each confirmed
+     * path must still pass the cleanup checks at deletion time.
      *
      * @param docId page selected for cleanup
+     * @param previewed paths shown for the page, or null for a direct request without a preview
      * @return true on first selection, false if cleanup is already scheduled for this page in the batch
      */
-    public boolean selectForFileCleanup(int docId) {
-        return fileCleanup.select(docId);
+    public boolean selectForFileCleanup(int docId, List<String> previewed) {
+        return fileCleanup.select(docId, previewed);
     }
 
     /**
