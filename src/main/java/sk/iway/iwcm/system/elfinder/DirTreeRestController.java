@@ -62,10 +62,7 @@ public class DirTreeRestController extends JsTreeRestController<DirTreeItem> {
         Identity user = getUser();
         boolean showOnlyWritableFolders = Constants.getBoolean("fbrowserShowOnlyWritableFolders") && CloudToolsForCore.isControllerDomain() == false;
 
-        List<String> writableFolderRoots = getFolderRoots(user.getWritableFolders());
-        if (writableFolderRoots.isEmpty() && showOnlyWritableFolders) {
-            writableFolderRoots.addAll(getFolderRoots(Constants.getStringExecuteMacro("fbrowserDefaultWritableFolders")));
-        }
+        List<String> writableFolderRoots = getWritableFolderRoots(user, showOnlyWritableFolders);
         List<String> alwaysShownFolderRoots = getFolderRoots(Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders"));
 
         List<DirTreeItem> items;
@@ -217,6 +214,14 @@ public class DirTreeRestController extends JsTreeRestController<DirTreeItem> {
             if (isSameOrSubfolder(normalizedPath, folderRoot) || isSameOrSubfolder(folderRoot, normalizedPath)) return true;
         }
         return false;
+    }
+
+    static List<String> getWritableFolderRoots(Identity user, boolean showOnlyWritableFolders) {
+        List<String> roots = getFolderRoots(user.getWritableFolders());
+        if (roots.isEmpty() && showOnlyWritableFolders) {
+            return getFolderRoots(Constants.getStringExecuteMacro("fbrowserDefaultWritableFolders"));
+        }
+        return roots;
     }
 
     static List<String> getFolderRoots(String folders) {

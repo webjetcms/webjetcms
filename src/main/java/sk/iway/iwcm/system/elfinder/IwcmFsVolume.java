@@ -27,7 +27,6 @@ import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.FileIndexerTools;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFileFilter;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -47,6 +46,7 @@ import sk.iway.iwcm.users.UsersDB;
 public class IwcmFsVolume implements FsVolume
 {
 	public static final String VOLUME_ID_ACTUAL_PAGE = "iwcm_fs_ap_volume";
+	private static final Predicate<IwcmFile> ALLOWED_PATH = file -> !FileBrowserTools.hasForbiddenSymbol(file.getVirtualPath());
 
 	protected String _name; //NOSONAR
 
@@ -336,21 +336,27 @@ public class IwcmFsVolume implements FsVolume
 		return _rootDir;
 	}
 
+	/**
+	 * Calculates the size shown in listings. For folders, only visible files directly inside the folder count.
+	 * The Info dialog requests a separate recursive total from {@link FolderSizeService}.
+	 *
+	 * @param fsi file or folder in this volume
+	 * @return size in bytes, or zero for virtual roots and when fast loading is enabled
+	 */
 	@Override
 	public long getSize(FsItem fsi)
 	{
 		if(Constants.getBoolean("elfinderUseFastLoading")) return 0;
 		IwcmFile file = asFile(fsi);
-		long size = file.getLength();
-		if (file.isDirectory())
-		{
-			size = 0;
-			//iterate over files in directory and sum their sizes
-			IwcmFile[] files = file.listFiles();
-			for (IwcmFile f : files)
-			{
-				size += f.getLength();
-			}
+		if (!file.isDirectory()) return file.getLength();
+		// A virtual root represents only its configured mounts.
+		if (!FolderSizeService.supports(this, isRoot(fsi))) return 0;
+		IwcmFile[] files = file.listFiles();
+		if (files == null) return 0;
+		Predicate<IwcmFile> visible = metadataVisibility();
+		long size = 0;
+		for (IwcmFile child : files) {
+			if (visible.test(child) && child.isFile()) size += child.getLength();
 		}
 		return size;
 	}
@@ -364,19 +370,12 @@ public class IwcmFsVolume implements FsVolume
 	@Override
 	public boolean hasChildFolder(FsItem fsi)
 	{
-		if(!Constants.getBoolean("elfinderUseFastLoading"))
-		{
-			return asFile(fsi).isDirectory() && asFile(fsi).listFiles(new IwcmFileFilter()
-			{
-				@Override
-				public boolean accept(IwcmFile arg0)
-				{
-					return arg0.isDirectory();
-				}
-			}).length > 0;
-		}
-		else
-			return true;
+		if (Constants.getBoolean("elfinderUseFastLoading")) return true;
+		if (!isFolder(fsi)) return false;
+		if (!FolderSizeService.supports(this, isRoot(fsi))) return listChildren(fsi).length > 0;
+		Predicate<IwcmFile> visible = metadataVisibility();
+		IwcmFile[] folders = asFile(fsi).listFiles(child -> child.isDirectory() && visible.test(child));
+		return folders != null && folders.length > 0;
 	}
 
 	@Override
@@ -420,49 +419,50 @@ public class IwcmFsVolume implements FsVolume
 		return list.toArray(new FsItem[0]);
 	}
 
-	/** Captures the explorer visibility settings for the current domain and user. */
-	Predicate<IwcmFile> visibleEntries(Identity user) {
-		if (user == null) return file -> false;
-		Predicate<IwcmFile> visible = file -> !FileBrowserTools.hasForbiddenSymbol(file.getVirtualPath());
-		if (!Constants.getBoolean("fbrowserShowOnlyWritableFolders") || CloudToolsForCore.isControllerDomain()) return visible;
-		List<IwcmFile> folders = user.getWritableFoldersList();
-		for (String path : Tools.getTokens(Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders"), "\n")) {
-			folders.add(IwcmFile.fromVirtualPath(path));
-		}
-		return visible.and(file -> isFolderWritable(folders, file.getVirtualPath()));
+	private boolean onlyWritableFolders() {
+		return Constants.getBoolean("fbrowserShowOnlyWritableFolders") && !CloudToolsForCore.isControllerDomain();
 	}
 
-	private boolean isFolderWritable(List<IwcmFile> writableFolders, String path) {
-		IwcmFile pathFile = new IwcmFile(Tools.getRealPath(path));
-		String pathVirtualPath = pathFile.getVirtualPath();
-		if (!pathVirtualPath.endsWith("/") && pathFile.isDirectory()) {
-			pathVirtualPath += "/";
+	/** Avoid fetching a session identity for every folder when no folder grants need checking. */
+	private Predicate<IwcmFile> metadataVisibility() {
+		return onlyWritableFolders() ? visibleEntries(FsService.getCurrentUser()) : ALLOWED_PATH;
+	}
+
+	/**
+	 * Captures the current domain's visibility rules for both directory listings and background scans.
+	 * A parent folder can be visible solely to let the user reach a permitted descendant.
+	 *
+	 * @param user identity requesting the listing or starting the scan
+	 * @return a filter that rejects every entry if the identity is missing
+	 */
+	Predicate<IwcmFile> visibleEntries(Identity user) {
+		if (user == null) return file -> false;
+		if (!onlyWritableFolders()) return ALLOWED_PATH;
+		List<String> writable = DirTreeRestController.getWritableFolderRoots(user, true);
+		List<String> alwaysShown = DirTreeRestController.getFolderRoots(Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders"));
+		return ALLOWED_PATH.and(file -> {
+			if (file.isDirectory()) {
+				return DirTreeRestController.isFolderVisible(user, file.getVirtualPath(), writable, alwaysShown);
+			}
+			// Showing an ancestor for navigation does not grant access to its files.
+			return DirTreeRestController.isFolderSelectable(user, file.getVirtualParent(), true, false, alwaysShown);
+		});
+	}
+
+	/**
+	 * Applies the listing rules to the configured children of a virtual root.
+	 *
+	 * @param paths virtual paths mounted under the root
+	 * @return existing entries visible to the current user, in configuration order
+	 */
+	protected FsItem[] listMountedFolders(String[] paths) {
+		Predicate<IwcmFile> visible = visibleEntries(FsService.getCurrentUser());
+		List<FsItem> folders = new ArrayList<>();
+		for (String path : paths) {
+			IwcmFile folder = IwcmFile.fromVirtualPath(path);
+			if (folder.exists() && visible.test(folder)) folders.add(fromFile(folder));
 		}
-
-		for (IwcmFile folder : writableFolders) {
-			IwcmFile actualFolder = folder;
-			if (!actualFolder.exists()) {
-				actualFolder = new IwcmFile(Tools.replace(folder.getAbsolutePath(), "*", ""));
-			}
-
-			if (!actualFolder.exists()) {
-				continue;
-			}
-
-			String folderVirtualPath = actualFolder.getVirtualPath();
-			if (!folderVirtualPath.endsWith("/")) {
-				folderVirtualPath += "/";
-			}
-
-			if (pathFile.isDirectory() && pathVirtualPath.startsWith(folderVirtualPath) || folderVirtualPath.startsWith(pathVirtualPath)) {
-					return true;
-			}
-
-			if (pathFile.isFile() && pathVirtualPath.startsWith(folderVirtualPath)) {
-					return true;
-			}
-		}
-		return false;
+		return folders.toArray(new FsItem[0]);
 	}
 
 	@Override

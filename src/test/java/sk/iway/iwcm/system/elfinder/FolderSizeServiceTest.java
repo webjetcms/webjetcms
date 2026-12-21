@@ -70,6 +70,69 @@ class FolderSizeServiceTest {
         when(directory.listFiles()).thenReturn(null);
         assertThrows(IOException.class, () -> FolderSizeService.walk(directory, entry -> true, scan));
     }
+    @ParameterizedTest
+    @CsvSource({"/images/exact/, 7, 2", "/images/exact/*, 20, 3", "/images/exact/+, 20, 3", "'', 7, 2"})
+    void showsAncestorsButCountsOnlyFilesInPermittedFolders(String writable, long bytes, long folders) throws Exception {
+        Constants.setBoolean("fbrowserShowOnlyWritableFolders", true);
+        Path exact = Files.createDirectories(webapp.resolve("images/exact"));
+        Files.write(exact.getParent().resolve("unrelated.txt"), new byte[11]);
+        Files.write(exact.resolve("photo.jpg"), new byte[7]);
+        Files.write(Files.createDirectory(exact.resolve("nested")).resolve("detail.jpg"), new byte[13]);
+        Files.write(Files.createDirectory(exact.resolveSibling("exact-copy")).resolve("photo.jpg"), new byte[17]);
+        IwcmFsVolume volume = new IwcmFsVolume("files", "/");
+        Identity user = spy(new Identity());
+        doReturn(false).when(user).isDisabledItem("menuFbrowser");
+        user.setWritableFolders(writable);
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            config.when(() -> Constants.getStringExecuteMacro("fbrowserDefaultWritableFolders")).thenReturn("/images/exact/");
+            config.when(() -> Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders")).thenReturn("");
+            var visible = volume.visibleEntries(user);
+            FolderSizeService.walk(IwcmFile.fromVirtualPath("/images"), visible::test, scan);
+            assertEquals(new FolderSizeService.Progress(scan.id, "running", Long.toString(bytes), folders), scan.progress());
+        }
+    }
+
+    @Test void folderMetadataOmitsHiddenFilesAndChildrenOfNonRecursiveGrants() throws Exception {
+        Constants.setBoolean("fbrowserShowOnlyWritableFolders", true);
+        Constants.setBoolean("elfinderUseFastLoading", false);
+        Path exact = Files.createDirectories(webapp.resolve("images/exact"));
+        Files.write(exact.getParent().resolve("unrelated.txt"), new byte[11]);
+        Files.write(exact.resolve("photo.jpg"), new byte[7]);
+        Files.createDirectory(exact.resolve("hidden"));
+        IwcmFsVolume volume = new IwcmFsVolume("files", "/");
+        Identity user = new Identity();
+        user.setWritableFolders("/images/exact/");
+        try (var ignored = SetCharacterEncodingFilter.openIsolatedDataContext(null)) {
+            RequestBean.setAttribute(FsService.BACKGROUND_USER, user);
+            var ancestor = volume.fromPath("/images");
+            var folder = volume.fromPath("/images/exact");
+            assertTrue(volume.hasChildFolder(ancestor));
+            assertEquals(0, volume.getSize(ancestor));
+            assertFalse(volume.hasChildFolder(folder));
+            assertEquals(7, volume.getSize(folder));
+        }
+    }
+
+    @Test void filtersMountedFoldersAndPreservesAlwaysVisibleReadOnlyContent() throws Exception {
+        Constants.setBoolean("fbrowserShowOnlyWritableFolders", true);
+        Path images = Files.createDirectories(webapp.resolve("images/public"));
+        Files.createDirectory(images.resolveSibling("private"));
+        Files.write(Files.createDirectory(images.resolve("nested")).resolve("photo.jpg"), new byte[7]);
+        IwcmFsVolume volume = new IwcmActualPageFsVolume("page", "/", "/images/public,/images/private");
+        Identity user = new Identity();
+        user.setWritableFolders("/files/docs/*");
+        try (var ignored = SetCharacterEncodingFilter.openIsolatedDataContext(null);
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            RequestBean.setAttribute(FsService.BACKGROUND_USER, user);
+            config.when(() -> Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders")).thenReturn("/images/public");
+            var mounts = volume.listChildren(volume.getRoot());
+            assertEquals(1, mounts.length);
+            assertEquals("/images/public", volume.asFile(mounts[0]).getVirtualPath());
+            FolderSizeService.walk(volume.asFile(mounts[0]), volume.visibleEntries(user)::test, scan);
+            assertEquals(new FolderSizeService.Progress(scan.id, "running", "7", 2), scan.progress());
+        }
+    }
+
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void countsMountedS3FilesWithOrWithoutLocalCopies(boolean hasLocalCopy) throws Exception {
         Files.write(webapp.resolve("notes.txt"), new byte[7]);
@@ -88,11 +151,20 @@ class FolderSizeServiceTest {
             assertEquals(new FolderSizeService.Progress(scan.id, "running", "20", 2), scan.progress());
         }
     }
+    @Test void restrictedExplorerUsesPlannedFilesPublicDestination() throws Exception {
+        Constants.setBoolean("fbrowserShowOnlyWritableFolders", true);
+        assertPlannedScan("/images/products/", "42/images/products", 7, 1);
+    }
+
     @ParameterizedTest @CsvSource({"*, 42/images/products, 20, 2", "/images/products/, 42/images/products, 7, 1",
             "/images/products/*, 42/images/products, 20, 2", "/images/products/, 42/images/other, -1, 0",
             "/images/products/, 42, -1, 0", "/images/products/, 42/images/products/.svn/child, -1, 0",
             "/images/products/, 43/images/products, -1, 0", "*, link/products, -1, 0"})
     void checksDestinationPermissionsMountedRootsAndSymlinkAncestors(String writable, String target, long bytes, long folders) throws Exception {
+        assertPlannedScan(writable, target, bytes, folders);
+    }
+
+    private void assertPlannedScan(String writable, String target, long bytes, long folders) throws Exception {
         String base = "/files/protected/planned-changes/", mounted = base + "42/images/products";
         Path directory = Files.createDirectories(webapp.resolve((base + target).substring(1)));
         Files.write(directory.resolve("photo.jpg"), new byte[7]);

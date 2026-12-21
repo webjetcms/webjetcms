@@ -15,7 +15,9 @@ Pozostáva z niekoľkých častí:
 
 Nad stromom priečinkov je pole **Názov priečinku**, ktoré funguje podobne ako v galérii. Vyberte spôsob porovnania **Obsahuje**, **Začína na**, **Končí na** alebo **Rovná sa**, zadajte názov a stlačte Enter alebo tlačidlo s lupou. Vyhľadávanie prehľadá aj nerozbalené priečinky v dostupných vetvách a nerozlišuje veľké písmená ani diakritiku.
 
-Počas načítavania výsledkov je strom priečinkov neaktívny. Výsledky zostávajú v stromovej štruktúre. Zodpovedajúce priečinky sú zvýraznené tučným písmom a ich nadradené priečinky sú rozbalené, podobne ako v galérii. Kliknutím otvoríte priečinok; tlačidlom na zrušenie filtra alebo klávesom Escape obnovíte strom. Vyhľadávanie súborov v paneli nástrojov zostáva samostatné.
+Počas vyhľadávania je strom priečinkov neaktívny. Prieskumník zvýrazní nájdené priečinky tučným písmom a rozbalí ich nadradené priečinky. Ak sa niektorú vetvu nepodarí prehľadať, zobrazí sa upozornenie a výsledky z ostatných vetiev zostanú dostupné.
+
+Kliknutím na názov otvoríte priečinok. Filter zrušíte tlačidlom s krížikom alebo stlačením klávesu Escape vo vyhľadávacom poli. Vyhľadávanie súborov na paneli nástrojov funguje nezávisle od tohto filtra.
 
 ![Vyhľadávanie priečinkov so zachovanou hierarchiou](folder_search.png)
 
@@ -67,15 +69,15 @@ Priečinok/súbor            |  Textové súbory           | Obrázok
 :-------------------------:|:-------------------------:|:-------------------------:
 ![](quicklook_folder.png)  |  ![](quicklook_file.png)  | ![](quicklook_image.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button>, **Získať info**, poskytuje podrobné informácie o zvolenom súbore/priečinku, ktoré sa zobrazia v okne. Týchto okien môže byť viac (na rozdiel oproti **Náhľadu**). Ak zvolíte viacero súborov/priečinkov, získate iba informáciu o ich počte a spoločnej veľkosti.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Získať info** otvorí okno s podrobnosťami o vybranom súbore alebo priečinku. Naraz môžete otvoriť viac takýchto okien. Pri výbere viacerých súborov uvidíte ich počet a spoločnú veľkosť. Ak výber obsahuje aj priečinky, spoločná veľkosť sa nezobrazí.
 
 Priečinok                  |  Súbor
 :-------------------------:|:-------------------------:
 ![](info_folder.png)       |  ![](info_file.png)
 
-Veľkosť priečinka sa po otvorení okna **Získať info** vypočíta na pozadí vrátane súborov v podpriečinkoch, ku ktorým máte prístup. Počas výpočtu sa zobrazuje priebežná veľkosť a počet skontrolovaných priečinkov. Zatvorením okna sa prebiehajúci výpočet zastaví. Pri chybe ho môžete zopakovať tlačidlom **Skúsiť znova**. Výpočet je dostupný pre priečinky súborového systému, nie pre virtuálne korene alebo položky webových stránok.
+Veľkosť priečinka sa po otvorení okna **Získať info** vypočíta na pozadí vrátane súborov v podpriečinkoch, ku ktorým máte prístup. Počas výpočtu sa zobrazuje priebežná veľkosť a počet skontrolovaných priečinkov. Zatvorením okna sa prebiehajúci výpočet zastaví. Pri chybe ho môžete zopakovať tlačidlom **Skúsiť znova**. Výpočet je dostupný pre priečinky súborového systému. Prieskumník vynechá symbolické odkazy, virtuálne korene a položky webových stránok.
 
-Odkaz na súbor môžete skopírovať tlačidlom vedľa odkazu. Identifikátor položky je v rozbaľovacej časti **Technické údaje**.
+Tlačidlom **Kopírovať odkaz** skopírujete adresu súboru. Ak sú k dispozícii kontrolné súčty súboru, nájdete ich v rozbaľovacej časti **Technické údaje**.
 
 <br/><br/>
 - <button class="btn btn-sm btn-warning"><span><i class="ti ti-edit"></i></span></button>, **Upraviť**, umožňuje úpravy súborov a IBA súborov. Bližšie informácie v časti [Úprava súborov](../fbrowser/file-edit/README.md).
@@ -156,9 +158,11 @@ Taktiež ste si mohli všimnúť nástroje, ktoré sme si v sekcií [Panela nás
 
 ## Pätička
 
-V spodnej časti prieskumníka je počet položiek a súčet veľkostí súborov v aktuálnom zobrazení. Po označení položiek sa zobrazí aj informácia o výbere. Na zistenie celkovej veľkosti priečinka vrátane podpriečinkov použite **Získať info**.
+Pri prechádzaní priečinkov vidíte v pätičke počet položiek a údaj o veľkosti otvoreného priečinka. Po označení položiek sa zobrazia aj údaje o výbere. Ak chcete zistiť celkovú veľkosť priečinka vrátane podpriečinkov, vyberte ho a kliknite na **Získať info**.
 
 ## Konfigurácia
+
+Ak administrácia beží na viacerých serveroch, nastavte smerovanie požiadaviek jednej relácie na rovnaký server (`sticky sessions`). Priebeh výpočtu veľkosti priečinka môžete sledovať a výpočet zrušiť len na serveri, ktorý ho spustil. Platí to aj pri zdieľaní relácií cez Redis.
 
 - `elfinderMoveConfirm` - štandardne sa zobrazí potvrdenie presunu súboru alebo priečinka, pri použití funkcie "drag & drop" alebo kopírovania/vloženia cez kontextové menu. Ak chcete potvrdzovanie presunu súboru alebo priečinka vypnúť zmeňte hodnotu konfiguračnej premennej `elfinderMoveConfirm` na `false`.
 

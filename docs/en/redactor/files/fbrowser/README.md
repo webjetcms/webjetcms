@@ -13,7 +13,9 @@ Open **Files** → **Browser** to upload, find and manage files and folders. Exp
 
 Use the **Folder name** field above the tree to find folders, even in collapsed branches. Choose **Contains**, **Starting at**, **Ends on** or **Equals**, enter a name or part of a name, then press Enter or click the magnifying glass. The search ignores case and accents.
 
-The tree is temporarily disabled while the search runs. Matching folders appear in bold, with their parent folders expanded so you can see where each match belongs. Click a folder name to open it. To clear the filter, click the circled × next to the field or press Escape while the field has focus. This filter works independently of the file search in the toolbar.
+The tree is temporarily disabled while the search runs. Matching folders appear in bold, with their parent folders expanded so you can see where each match belongs. If Explorer cannot search a branch, it displays a warning and keeps the matches from the other branches.
+
+Click a folder name to open it. To clear the filter, click the circled × next to the field or press Escape while the field has focus. This filter works independently of the file search in the toolbar.
 
 ![Matching folders and their parents in the folder tree](folder_search.png)
 
@@ -63,13 +65,13 @@ Folder or file | Text file | Image
 :-------------------------:|:-------------------------:|:-------------------------:
 ![Folder details](quicklook_folder.png) | ![HTML source in the preview](quicklook_file.png) | ![Image preview](quicklook_image.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Get info** opens the **Selection Info** window for a file or folder. You can open several of these windows to compare items. Select multiple files to see their count and combined size.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Get info** opens the **Selection Info** window for a file or folder. You can open several of these windows to compare items. Select multiple files to see their count and combined size. Explorer omits the combined size if the selection includes folders.
 
 Folder | File
 :-------------------------:|:-------------------------:
 ![Folder information with calculated size](info_folder.png) | ![File information with a link and technical details](info_file.png)
 
-When you open **Get info** for a single folder, Explorer calculates its size in the background, including files in subfolders you can access. The window shows the running total and the number of folders checked. Closing the window stops the calculation. If it fails, click **Try again**. This calculation is available for file system folders only. Virtual roots and web pages are excluded.
+When you open **Get info** for a single folder, Explorer calculates its size in the background, including files in subfolders you can access. The window shows the running total and the number of folders checked. Closing the window stops the calculation. If it fails, click **Try again**. This calculation is available for file system folders only. Explorer skips symbolic links, virtual roots and web pages.
 
 Click **Copy link** next to a file link to copy it. Expand **Technical details** to view the file's checksums when available.
 
@@ -145,6 +147,8 @@ The context menu includes common [toolbar](#toolbar) actions and additional comm
 The footer shows the item count and size information for the current folder. When you select items, it also shows details about your selection. To check a folder's total size including its subfolders, select the folder and choose **Get info**.
 
 ## Configuration
+
+If the administration runs on multiple servers, configure session affinity for folder size calculations. The server that starts the calculation also handles progress checks and cancellation, even when servers share sessions through Redis.
 
 - `elfinderMoveConfirm` controls whether Explorer asks for confirmation when you move a file or folder by dragging it or using the context menu. Confirmation is enabled by default. Set this variable to `false` to turn it off.
 

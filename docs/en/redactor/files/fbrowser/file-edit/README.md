@@ -4,7 +4,7 @@ In [Explorer](../../fbrowser/README.md), select a file and choose **Edit** on th
 
 Each text file, such as a `.txt`, `.json` or `.properties` file, opens in its own editor dialog. Drag an edge to resize the dialog or click the maximize button in the title bar. The editor fills the available space.
 
-Use **Preview** to read the file or **Edit** to change it. Click **Save** to keep editing or **Save & Close** before opening another file.
+Use **Preview** to read the file or **Edit** to change it. You can edit several files at once. Click **Save** to keep editing or **Save & Close** to save your changes and close that file's dialog.
 
 ![Editing an HTML file in a resizable dialog](edit_file.png)
 

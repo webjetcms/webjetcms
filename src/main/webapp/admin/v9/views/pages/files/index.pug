@@ -18,7 +18,6 @@ block content
 
     script.
         window.helpLink = "/redactor/files/fbrowser/README";
-        let editor = null;
         var elFinderInstance;
         var filesRespository;
 
@@ -107,9 +106,7 @@ block content
                             file1.mime == "text/html" && file2.mime == "text/html") {
                             sort = file1.sort_priority - file2.sort_priority;
                         }
-                        if (sort == 0) {
-                            return file1.name.toLowerCase().localeCompare(file2.name.toLowerCase());
-                        }
+                        return sort || file1.name.toLowerCase().localeCompare(file2.name.toLowerCase());
                     }
                 },
                 handlers: {
@@ -145,37 +142,7 @@ block content
                 },
                 commandsOptions: {
                     wjedit: {
-                        editors: [{
-                                mimes: ['text/plain', 'text/html', 'text/jsp', 'text/javascript', 'text/css', 'text/xml', 'text/x-js', 'text/markdown'],
-                                load: function(textarea) {
-                                    var ta = $(textarea),
-                                        taBase = ta.parent(),
-                                        dialog = taBase.parent();
-                                    editor = CodeMirror.fromTextArea(textarea, {
-                                        lineNumbers: true,
-                                        styleActiveLine: true,
-                                        matchBrackets: true,
-                                        extraKeys: {
-                                            "F11": function(cm) {
-                                                cm.setOption("fullScreen", !cm.getOption("fullScreen"));
-                                            },
-                                            "Esc": function(cm) {
-                                            if (cm.getOption("fullScreen")) cm.setOption("fullScreen", false);
-                                            },
-                                            "Alt-F": "findPersistent"
-                                        },
-                                        mode: "application/x-ejs",
-                                        theme: "eclipse"
-                                    });
-                                    resizeElfinderDialog(textarea, editor);
-                                },
-                                close: function(textarea, instance) {
-                                },
-                                save: function(textarea, editorX) {
-                                    textarea.value = editor.getValue();
-                                }
-                            }
-                        ]
+                        editors: [elfinderTextEditor]
                     },
                     paste: {
                         moveConfirm: [(${layout.getConstant('elfinderMoveConfirm')})]

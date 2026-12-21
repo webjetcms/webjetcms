@@ -3,6 +3,7 @@ package sk.iway.iwcm.io;
 import java.io.File;
 import java.io.FileFilter;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -689,6 +690,24 @@ public class IwcmFile
 	/** Returns the local storage path when directory entries and lengths come from the filesystem. */
 	public Path localStoragePath() {
 		return isRemote() || isJarPackaging ? null : file.toPath();
+	}
+
+	/**
+	 * Checks the local path up to the CMS root. A virtual mount can start below a
+	 * symbolic link that a recursive search would otherwise never visit.
+	 *
+	 * @return true if a component is a symbolic link or the local path ends before
+	 *         the virtual path does, false for entries without a local storage path
+	 */
+	public boolean hasSymbolicLink() {
+		Path local = localStoragePath();
+		if (local == null) return false;
+		int depth = Path.of(getVirtualPath()).getNameCount();
+		for (int i = 0; i < depth; i++) {
+			if (local == null || Files.isSymbolicLink(local)) return true;
+			local = local.getParent();
+		}
+		return false;
 	}
 
 	public long getLength() {

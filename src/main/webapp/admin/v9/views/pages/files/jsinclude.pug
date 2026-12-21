@@ -44,6 +44,17 @@ template#elfinder-empty-folder
 script.
     elFinder.prototype._options.uiOptions.path.toWorkzone = true;
     elFinder.prototype._options.uiOptions.cwd.iconsView.preserveExtension = true;
+    // Let search populate the native tree without notifying the file list of newly created items.
+    const initTree = $.fn.elfindertree;
+    $.fn.elfindertree = function(finder, options) {
+        const existing = new Set(finder.getListeners('add'));
+        const result = initTree.call(this, finder, options);
+        for (const listener of finder.getListeners('add')) {
+            if (!existing.has(listener)) finder.bind('wjTreeAdd', listener);
+        }
+        return result;
+    };
+
     elFinder.prototype._options.handlers.dialogopen = function(event, finder) {
         const allowedTypes = finder.option('uploadMime').allow;
         const accept = Array.isArray(allowedTypes) ? allowedTypes.map(type => type.endsWith('/') ? type + '*' : type).join(',') : '';
@@ -52,8 +63,7 @@ script.
     };
 
     /** Copies text on HTTPS and HTTP intranets, preserving the focused control. */
-    async function copyElfinderText(value, button, finder) {
-        const label = button.attr('aria-label');
+    async function copyElfinderText(value, button, finder, label) {
         try {
             let copied = false;
             if (navigator.clipboard?.writeText) {
@@ -74,9 +84,10 @@ script.
                 }
             }
             button.attr({ title: finder.i18n('wjCopied'), 'aria-label': finder.i18n('wjCopied') }).find('i').attr('class', 'ti ti-check');
-            setTimeout(function() {
+            clearTimeout(button.data('copyTimer'));
+            button.data('copyTimer', setTimeout(function() {
                 button.attr({ title: label, 'aria-label': label }).find('i').attr('class', 'ti ti-copy');
-            }, 2000);
+            }, 2000));
         } catch (error) {
             finder.error(finder.i18n('wjCopyFailed'));
         }
@@ -87,7 +98,7 @@ script.
             .attr({ title: finder.i18n(key), 'aria-label': finder.i18n(key) })
             .on('click', function(event) {
                 event.stopPropagation();
-                copyElfinderText(value(), $(this), finder);
+                copyElfinderText(value(), $(this), finder, finder.i18n(key));
             });
     }
 
@@ -496,11 +507,7 @@ script.
             });
         }
 
-        function reset() {
-            generation++;
-            input.val('');
-            setSearching(false);
-            status.prop('hidden', true);
+        function restoreTree() {
             visibleHashes = null;
             matchingHashes.clear();
             filterTree();
@@ -515,6 +522,13 @@ script.
                 });
                 expandedBeforeSearch = null;
             }
+        }
+        function reset() {
+            generation++;
+            input.val('');
+            setSearching(false);
+            status.prop('hidden', true);
+            restoreTree();
             input.trigger('focus');
         }
         clear.on('click', reset);
@@ -557,13 +571,16 @@ script.
                 }
                 if (failedRoots.length) {
                     status.text(WJ.translate('elfinder.search.incomplete.js', [failedRoots.join(', ')]));
-                    if (failedRoots.length === roots.length) return;
+                    if (failedRoots.length === roots.length) {
+                        restoreTree();
+                        return;
+                    }
                 } else {
                     status.text(matches.size ? '' : finder.i18n('emptySearch')).prop('hidden', matches.size > 0);
                 }
                 const dirs = Array.from(folders.values());
-                finder.cache(dirs);
-                finder.trigger('add', { added: dirs });
+                finder.cache(dirs, 'tree');
+                finder.trigger('wjTreeAdd', { added: dirs });
                 visibleHashes = new Set(folders.keys());
                 matchingHashes = matches;
                 filterTree();
@@ -572,7 +589,10 @@ script.
                         .prev('.elfinder-navbar-dir').addClass('elfinder-navbar-expanded');
                 });
             } catch (error) {
-                if (current === generation) status.text(finder.i18n('errUnknown')).prop('hidden', false);
+                if (current === generation) {
+                    restoreTree();
+                    status.text(finder.i18n('errUnknown')).prop('hidden', false);
+                }
             } finally {
                 if (current === generation) {
                     setSearching(false);
@@ -610,8 +630,53 @@ script.
         finder.bind('searchstart', function() {
             retry.prop('hidden', !recursive || recursive.checked);
         });
+        // A late rejection runs the toolbar's abort handler and clears the current query.
+        // Only report failures for the active search. elFinder renders successful responses
+        // on the next animation frame, so check their generation again before rendering.
+        const request = finder.request;
+        const responses = new WeakMap();
+        let generation = 0;
+        finder.bind('searchstart searchend', function() { generation++; });
+        finder.request = function(options) {
+            if (options.data?.cmd !== 'search') return request.call(this, options);
+            const current = generation;
+            return request.call(this, { ...options, preventFail: true }).then(function(data) {
+                // wjsearch also caches files before emitting its search event.
+                return current === generation ? data : { files: [] };
+            }, function(error) {
+                if (current !== generation) return { files: [] };
+                finder.trigger('searchend');
+                if (error?.error) finder.error(error.error);
+                return $.Deferred().reject(error);
+            }).done(data => responses.set(data, current));
+        };
+        finder.bind('search', function(event) {
+            if (responses.get(event.data) !== generation) return false;
+        }, true);
+        finder.bind('search', function() {
+            // The upstream path handler calls the unavailable "search" command during a search.
+            const parents = finder.parents(finder.searchStatus.target);
+            finder.getUI('path').find('.elfinder-path-dir').each(function(index) {
+                $(this).on('click', function(event) {
+                    event.stopPropagation();
+                    if (parents[index] === finder.cwd().hash) finder.trigger('searchend');
+                    else finder.exec('open', parents[index]);
+                });
+            });
+        });
+        finder.bind('cwdhasheschange', function(event) {
+            // elFinder otherwise shows the size of the original directory even for zero results.
+            if (finder.searchStatus.state !== 2) return;
+            const bytes = event.data.reduce((sum, hash) => sum + (Number(finder.file(hash)?.size) || 0), 0);
+            const stat = finder.getUI('stat');
+            stat.children('.elfinder-stat-size').text(finder.i18n('sum') + ': ' + finder.formatSize(bytes));
+            stat.attr('title', stat.text());
+        });
 
         input.siblings('.ui-icon-close').attr({ role: 'button', tabindex: 0, 'aria-label': clear.text() })
+            .on('mousedown', function() {
+                if (finder.searchStatus.state === 1) finder.trigger('searchend');
+            })
             .on('keydown', function(event) {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
@@ -631,6 +696,12 @@ script.
         prompt.find('[role="status"]').text(finder.i18n('emptyFolder'));
         button.find('span').text(finder.i18n('cmdupload'));
 
+        /**
+         * Updates the upload prompt. Event listeners must discard the result because
+         * elFinder stops dispatching the event when a listener returns false.
+         *
+         * @returns {boolean} Whether the upload button can open the picker in this folder.
+         */
         const refresh = function() {
             const cwd = finder.cwd();
             const canUpload = Boolean(cwd && cwd.write && finder.isCommandEnabled('upload', cwd.hash));
@@ -638,17 +709,13 @@ script.
             button.prop('hidden', !canUpload);
             return canUpload;
         };
-        button.on('keydown keypress', function(event) {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.stopPropagation();
-            }
-        }).on('click', function(event) {
+        button.on('click', function(event) {
             event.stopPropagation();
             if (!refresh()) return;
             finder.enable();
             finder.exec('upload', [finder.cwd().hash]);
         });
-        finder.bind('open reload sync change', refresh);
+        finder.bind('open reload sync change', function() { refresh(); });
         refresh();
     }
 
@@ -685,6 +752,12 @@ script.
         initElfinderFolderSearch(elFinderInstance);
         initElfinderTreeSearch(elFinderInstance);
         initElfinderEmptyFolder(elFinderInstance);
+        // Keep Tab and button activation out of elFinder's document-wide file shortcuts.
+        finder.getUI().on('keydown', function(event) {
+            if (event.key === 'Tab') event.stopPropagation();
+        }).on('keydown keypress', 'button, .elfinder-info-technical summary', function(event) {
+            if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+        });
         const pathBar = elFinderInstance.getUI().find('.elfinder-workzone-path');
         pathBar.find('.elfinder-path-roots .elfinder-button-icon').attr('class', 'ti ti-home').attr('aria-hidden', 'true');
         pathBar.find('.elfinder-path-roots').attr({ role: 'button', tabindex: 0, 'aria-label': elFinderInstance.i18n('volumeRoots') }).on('keydown', function(event) {
@@ -754,6 +827,33 @@ script.
         //For index pug
         return availableSpace;
     }
+
+    // wjedit keeps the instance returned by load on the individual file's textarea.
+    const elfinderTextEditor = {
+        mimes: ['text/plain', 'text/html', 'text/jsp', 'text/javascript', 'text/css', 'text/xml', 'text/x-js', 'text/markdown'],
+        load: function(textarea) {
+            const editor = CodeMirror.fromTextArea(textarea, {
+                lineNumbers: true,
+                styleActiveLine: true,
+                matchBrackets: true,
+                extraKeys: {
+                    'F11': cm => cm.setOption('fullScreen', !cm.getOption('fullScreen')),
+                    'Esc': cm => { if (cm.getOption('fullScreen')) cm.setOption('fullScreen', false); },
+                    'Alt-F': 'findPersistent'
+                },
+                mode: 'application/x-ejs',
+                theme: 'eclipse'
+            });
+            resizeElfinderDialog(textarea, editor);
+            return editor;
+        },
+        save: function(textarea, editor) {
+            textarea.value = editor.getValue();
+        },
+        close: function(textarea, editor) {
+            editor.toTextArea();
+        }
+    };
 
     /** Fits CodeMirror to the dialog when it is opened, resized, maximized or restored. */
     function resizeElfinderDialog(textarea, editor)

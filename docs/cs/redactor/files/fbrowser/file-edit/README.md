@@ -4,7 +4,7 @@ V [Průzkumníku](../../fbrowser/README.md) vyberte soubor a na kartě **Nástro
 
 Každý textový soubor, například `.txt`, `.json` nebo `.properties`, se otevře v samostatném okně editoru. Velikost okna změníte tažením za okraj. Tlačítkem v záhlaví okno maximalizujete. Editor se přizpůsobí velikosti okna.
 
-Pokud si chcete soubor jen přečíst, zvolte **Náhled**. Pro změnu obsahu zvolte **Upravit**. Kliknutím na **Uložit** změny uložíte a můžete pokračovat v úpravách. Před otevřením dalšího souboru zvolte **Uložit & zavřít**.
+Pokud si chcete soubor jen přečíst, zvolte **Náhled**. Pro změnu obsahu zvolte **Upravit**. Můžete upravovat více souborů najednou. Kliknutím na **Uložit** změny uložíte a můžete pokračovat v úpravách. Tlačítkem **Uložit & zavřít** uložíte změny a zavřete okno daného souboru.
 
 ![Úprava souboru HTML v textovém editoru](edit_file.png)
 

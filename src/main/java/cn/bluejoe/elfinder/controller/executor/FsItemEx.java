@@ -9,6 +9,7 @@ import java.util.List;
 import cn.bluejoe.elfinder.service.FsItem;
 import cn.bluejoe.elfinder.service.FsService;
 import cn.bluejoe.elfinder.service.FsVolume;
+import sk.iway.iwcm.system.elfinder.IwcmFsItem;
 import sk.iway.iwcm.system.elfinder.IwcmFsVolume;
 
 public class FsItemEx
@@ -152,6 +153,11 @@ public class FsItemEx
 	public boolean isFolder()
 	{
 		return _v.isFolder(_f);
+	}
+
+	public boolean hasSymbolicLink()
+	{
+		return _f instanceof IwcmFsItem item && item.getFile().hasSymbolicLink();
 	}
 
 	public boolean isLocked(FsItemEx fsi) throws IOException

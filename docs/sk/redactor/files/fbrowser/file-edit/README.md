@@ -2,7 +2,9 @@
 
 Spôsob úpravy súboru v aplikácii [Prieskumník](../../fbrowser/README.md) závisí od jeho typu a umiestnenia. Vyberte súbor a použite **Upraviť** na karte **Nástroje** alebo v kontextovej ponuke.
 
-Textové súbory, napríklad `.txt`, `.json` alebo `.properties`, sa otvoria v dialógovom okne s editorom. Naraz môžete mať otvorených viac súborov. Okno môžete zväčšiť potiahnutím okraja alebo maximalizovať tlačidlom v jeho záhlaví; editor využije dostupný priestor. Na rozdiel od **Náhľadu** tu môžete obsah upraviť a uložiť.
+Každý textový súbor, napríklad `.txt`, `.json` alebo `.properties`, sa otvorí v samostatnom okne editora. Naraz môžete upravovať viac súborov. Okno zväčšíte potiahnutím okraja alebo maximalizujete tlačidlom v jeho záhlaví. Editor sa prispôsobí veľkosti okna.
+
+Ak chcete po uložení pokračovať v úpravách, kliknite na **Uložiť**. Tlačidlom **Uložiť & zavrieť** uložíte zmeny a zatvoríte okno daného súboru.
 
 ![](edit_file.png)
 

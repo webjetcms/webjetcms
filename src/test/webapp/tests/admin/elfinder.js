@@ -38,7 +38,7 @@ Scenario('folder tree is disabled while searching and recovers after clear or fa
             await pending;
             return route.fulfill({ json: { tree: [], treeSearchMatches: [], treeSearch: true } });
         }
-        const json = params.get('target') === match.hash
+        const json = params.get('treeSearchValue') === 'autotest-error' && params.get('target') === match.hash
             ? { tree: [match], treeSearchMatches: [match.hash], treeSearch: true } : { error: 'errOpen' };
         await route.fulfill({ json });
     });
@@ -66,7 +66,32 @@ Scenario('folder tree is disabled while searching and recovers after clear or fa
     I.dontSeeElement('.elfinder-tree[inert]');
     I.seeElement('.elfinder-tree-search-match');
     I.see(await I.executeScript(() => elFinderInstance.file('iwcm_2_').name), '.elfinder-tree-search-status');
+    I.fillField('.elfinder-tree-search input', 'autotest-all-failed');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-tree-search[aria-busy="false"]', 10);
+    I.seeElement('.elfinder-tree-search-status');
+    I.dontSeeElementInDOM('.elfinder-tree-search-match, .elfinder-tree-search-hidden');
+    I.seeElement(folder);
     I.stopMockingRoute('**/admin/elfinder-connector/**');
+});
+
+Scenario('folder tree matches leave the current file search untouched', async ({ I }) => {
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E');
+    I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
+    I.fillField('.elfinder-button-search input[name="wjsearch"]', 'monitory');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-search-empty', 10);
+    I.fillField('.elfinder-tree-search input', 'monitory');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-tree-search-match', 45);
+    I.seeElement('.elfinder-search-empty');
+    I.dontSeeElement('.elfinder-cwd-file');
+    I.assertDeepEqual(await I.executeScript(() => elFinderInstance.selected()), []);
+    I.focus(locate('.elfinder-path-dir').withTextEquals('apps'));
+    I.pressKey('Enter');
+    I.waitForText('apps', 10, '.elfinder-path-cwd');
+    I.waitForText('atributy-stranky', 10, '.elfinder-cwd-wrapper');
+    I.seeInField('.elfinder-button-search input[name="wjsearch"]', '');
 });
 
 Data([
@@ -224,7 +249,7 @@ Scenario('folder info counts nested files and file info keeps its size', async (
     I.assertEqual(requests.length, 0);
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), target);
     // The fixture contains only monitory/apple-5k/monitor.jpg.
-    I.waitForElement('.elfinder-folder-size [role=status][title="19822 B"]', 15);
+    I.waitForElement('.elfinder-folder-size [role=status]:is([title="19822 B"], [data-bs-original-title="19822 B"])', 15);
     I.clickCss('.elfinder-dialog-info .ui-dialog-titlebar-close');
     I.amOnPage('/admin/elFinder/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
     const image = 'iwcm_2_L2ltYWdlcy9iYW5uZXJ5L2Jhbm5lci1pd2F5ZGF5LnBuZw_E_E';
@@ -255,7 +280,7 @@ Scenario('folder info reports progress, cancels on close and retries a failed sc
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), target);
     I.waitForText('Veľkosť sa nepodarilo vypočítať.', 10, '.elfinder-folder-size');
     I.click('Skúsiť znova', '.elfinder-folder-size');
-    await I.waitForElement('.elfinder-folder-size [role=status][title="8388608 B"]', 10);
+    await I.waitForElement('.elfinder-folder-size [role=status]:is([title="8388608 B"], [data-bs-original-title="8388608 B"])', 10);
     I.assertTrue(actions.includes('status') && actions.includes('cancel'));
     I.assertEqual(starts, 3);
     I.stopMockingRoute('**/admin/elfinder-connector/**');
@@ -356,7 +381,7 @@ Scenario('search files', ({I}) => {
 
 })
 
-Scenario('recover from an empty folder search', ({ I }) => {
+Scenario('recover from an empty folder search', async ({ I }) => {
     const input = '.elfinder-button-search input[name="wjsearch"]';
     const empty = '.elfinder-search-empty';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E');
@@ -365,8 +390,12 @@ Scenario('recover from an empty folder search', ({ I }) => {
     I.pressKey('Enter');
     I.waitForText('Nenašli sa žiadne súbory.', 10, empty);
     I.dontSeeElement('.elfinder-empty-folder');
-    I.click('Hľadať aj v podpriečinkoch', empty);
+    const total = '.elfinder-statusbar span.elfinder-stat-size';
+    I.see(await I.executeScript(() => elFinderInstance.formatSize(0)), total);
+    I.focus(empty + ' [data-action="subfolders"]');
+    I.pressKey('Enter');
     I.waitForVisible('#iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3kvbW9uaXRvcnkvYXBwbGUtNWsvbW9uaXRvci5qcGc_E', 15);
+    I.see(await I.executeScript(() => elFinderInstance.formatSize(19822)), total);
     I.fillField(input, 'autotest-missing-search-result');
     I.pressKey('Enter');
     I.waitForVisible(empty, 10);
@@ -374,6 +403,71 @@ Scenario('recover from an empty folder search', ({ I }) => {
     I.click('Zrušiť vyhľadávanie', empty);
     I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
     I.seeInField(input, '');
+});
+
+Data([{ searchAgain: false }, { searchAgain: true }, { searchAgain: true, fail: true }])
+.Scenario('clearing a pending subfolder search ignores its late response', async ({ I, current }) => {
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await I.mockRoute('**/admin/elfinder-connector/**', async route => {
+        const params = new URLSearchParams(route.request().postData());
+        if (params.get('cmd') !== 'search' || params.get('recursive') !== 'true' || params.get('q') !== 'monitor.jpg') {
+            return route.fallback();
+        }
+        await pending;
+        return route.fulfill({ json: current.fail ? { error: 'errOpen' } : { files: [] } });
+    });
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E');
+    I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
+    const input = '.elfinder-button-search input[name="wjsearch"]';
+    I.fillField(input, 'monitor.jpg');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-search-empty', 10);
+    I.clickCss('.elfinder-search-empty [data-action="subfolders"]');
+    await I.waitForFunction(() => elFinderInstance.searchStatus.state === 1, [], 5);
+    I.clickCss('.elfinder-search-empty [data-action="clear"]');
+    I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
+    I.seeInField(input, '');
+    I.pressKey('Tab');
+    I.dontSeeElement('.elfinder-cwd-wrapper:focus');
+    const result = locate('.elfinder-cwd-filename').withTextEquals('monitor.jpg');
+    if (current.searchAgain) {
+        I.fillField(input, 'monitor');
+        I.pressKey('Enter');
+        I.waitForVisible(result, 10);
+    }
+    await I.executeScript(() => {
+        elFinderInstance.bind('searchdone', () => { document.querySelector('#finder').dataset.searchDone = 'true'; });
+    });
+    release();
+    I.waitForElement('#finder[data-search-done="true"]', 10);
+    I.dontSeeElement('.elfinder-dialog-error');
+    I.dontSeeElement('.elfinder-search-empty');
+    if (current.searchAgain) {
+        I.seeInField(input, 'monitor');
+        I.seeElement(result);
+    } else {
+        I.see('monitory', '.elfinder-cwd-wrapper');
+    }
+    I.stopMockingRoute('**/admin/elfinder-connector/**');
+});
+
+Scenario('a failed file search returns to the current folder and shows its error', async ({ I }) => {
+    await I.mockRoute('**/admin/elfinder-connector/**', route => {
+        const params = new URLSearchParams(route.request().postData());
+        if (params.get('cmd') !== 'search') return route.fallback();
+        return route.fulfill({ json: { error: 'errOpen' } });
+    });
+    I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2F0cmlidXR5LXN0cmFua3k_E');
+    I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
+    const input = '.elfinder-button-search input[name="wjsearch"]';
+    I.fillField(input, 'monitor');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-dialog-error', 10);
+    I.seeInField(input, '');
+    I.see('monitory', '.elfinder-cwd-wrapper');
+    I.assertEqual(await I.executeScript(() => elFinderInstance.searchStatus.state), 0);
+    I.stopMockingRoute('**/admin/elfinder-connector/**');
 });
 
 Scenario('search webpages', ({I}) => {
@@ -623,7 +717,7 @@ async function testFileDiacritics(I, allowDiacritics) {
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rename');
 
-    I.fillField('.elfinder-cwd-filename textarea', 'ľščťú-žýáíéô.png');
+    I.fillField('.elfinder-cwd-filename :is(textarea, input)', 'ľščťú-žýáíéô.png');
     I.pressKey('Enter');
     I.clickCss('.elfinder-button-search > .ui-icon-close');
     checkCorrectTitle(I, renamedFileName);
@@ -642,7 +736,7 @@ async function testFileDiacritics(I, allowDiacritics) {
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rename');
 
-    I.fillField('.elfinder-cwd-filename textarea', 'ľščťú-žýáíéô');
+    I.fillField('.elfinder-cwd-filename :is(textarea, input)', 'ľščťú-žýáíéô');
     I.pressKey('Enter');
     checkCorrectTitle(I, renamedFolderName);
 }
@@ -670,9 +764,9 @@ Scenario('revert changes - Move Confirm with config value false', async ({ I, Do
 
 function searchFile(I, fileName) {
     I.clickCss('.elfinder-button-search > input[type="text"]');
-    //I.type(fileName);
     I.fillField('.elfinder-button-search > input[type="text"]', fileName);
     I.clickCss('label[for = elfinder-finderSearchFromCwd]');
+    I.waitForVisible('.elfinder-search-result', 10);
 }
 
 async function checkMoveConfirm(I, elfinderMoveConfirm) {
@@ -733,7 +827,7 @@ function handleConfirmationDialog(elfinderMoveConfirm, I) {
 function createFolder(I, folderName) {
     I.say('Creating a folder');
     I.click('.elfinder-button-icon.elfinder-button-icon-mkdir');
-    I.fillField('.elfinder-cwd-filename textarea', folderName);
+    I.fillField('.elfinder-cwd-filename :is(textarea, input)', folderName);
     I.pressKey('Enter');
     I.waitForVisible('.elfinder-toast', 10);
     I.wait(2);
@@ -803,7 +897,7 @@ Scenario('BUG 57669 - file size in dir', async ({ I }) => {
 Scenario('home menu lists every accessible root including the current volume', async ({ I }) => {
     const roots = ['Médiá všetkých stránok', 'Všetky súbory', 'Webové stránky'];
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
-    I.waitForVisible('.elfinder-path-roots', 10);
+    I.waitForVisible('.elfinder-path-roots[tabindex="0"]', 10);
     for (const root of roots) {
         I.focus('.elfinder-path-roots');
         I.pressKey('Enter');
@@ -821,7 +915,11 @@ Scenario('explorer breadcrumbs and info actions', ({ I }) => {
     const banners = '#iwcm_2_L2ltYWdlcy9iYW5uZXJ5 .elfinder-cwd-icon';
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_L2ltYWdlcy9iYW5uZXJ5');
     I.waitForVisible('.elfinder-workzone-path .elfinder-copy-button', 10);
-    I.clickCss('.elfinder-workzone-path .elfinder-copy-button');
+    I.focus('.elfinder-path-roots');
+    I.pressKey('Tab');
+    I.seeElement('.elfinder-path-dir:focus');
+    I.focus('.elfinder-workzone-path .elfinder-copy-button');
+    I.pressKey('Enter');
     I.waitForElement('.elfinder-workzone-path button[aria-label="Skopírované"]', 5);
     I.focus(locate('.elfinder-path-dir').withText('images'));
     I.pressKey('Enter');
@@ -880,11 +978,27 @@ Data([{page: 'index', volume: 'iwcm_2_'}, {page: 'dialog', volume: 'iwcm_1_'}])
     }
 });
 
-/** Supplies isolated folder contents without creating or changing server files. */
+/**
+ * Replaces the test folder listing. Supplying an edits array also intercepts file reads
+ * and saves so the test can check which editor supplied the content without writing to disk.
+ *
+ * @param {CodeceptJS.I} I - Actor that registers the connector route.
+ * @param {Object} state - Folder and editor fixtures.
+ * @param {Object[]} [state.files] - Entries to show in the folder.
+ * @param {boolean} [state.writable=true] - Whether the folder permits writes.
+ * @param {boolean} [state.uploadDisabled=false] - Whether the volume disables uploads.
+ * @param {string[][]} [state.edits] - Receives each saved file's hash and content as a pair.
+ * @returns {Promise<string>} Explorer URL for the mocked folder.
+ */
 async function mockElfinderContents(I, state) {
     const target = 'iwcm_2_L2ltYWdlcy9iYW5uZXJ5';
     await I.mockRoute('**/admin/elfinder-connector/**', async route => {
         const params = new URLSearchParams(route.request().postData());
+        if (state.edits && params.get('cmd') === 'get') return route.fulfill({ json: { content: 'autotest' } });
+        if (state.edits && params.get('cmd') === 'put') {
+            state.edits.push([params.get('target'), params.get('content')]);
+            return route.fulfill({ json: { changed: [] } });
+        }
         if (params.get('cmd') !== 'open' || params.get('target') !== target) return route.fallback();
         const data = await (await route.fetch()).json();
         data.cwd.write = state.writable === false ? 0 : 1;
@@ -901,6 +1015,31 @@ async function mockElfinderContents(I, state) {
     return '/admin/v9/files/index/#elf_' + target;
 }
 
+Scenario('saving the first of two editors sends only its own contents', async ({ I }) => {
+    const edits = [];
+    const files = ['first', 'second'].map(name => ({ name: 'autotest-' + name + '.txt', mime: 'text/plain' }));
+    I.amOnPage(await mockElfinderContents(I, { files, edits }));
+    I.waitForVisible('#iwcm_2_autotestcaption0', 10);
+    for (const index of [0, 1]) {
+        I.executeScript(i => { elFinderInstance.exec('wjedit', ['iwcm_2_autotestcaption' + i]); }, index);
+        const editor = '.ui-dialog-content[id$="autotestcaption' + index + '"] .CodeMirror';
+        I.waitForVisible(editor, 10);
+        // CodeMirror keeps the text in its own document until the dialog saves it.
+        I.executeScript(([selector, value]) => {
+            document.querySelector(selector).CodeMirror.setValue(value);
+        }, [editor, files[index].name]);
+    }
+    // Both dialogs overlap. Invoke the first dialog's actual Save button without touching a real file.
+    I.executeScript(() => {
+        const dialog = $('.ui-dialog-content[id$="autotestcaption0"]').closest('.elfinder-dialog');
+        elFinderInstance.one('putdone', () => dialog.attr('data-save-complete', 'true'));
+        dialog.find('.ui-dialog-buttonpane .elfinder-btncnt-0').trigger('click');
+    });
+    await I.waitForElement('.elfinder-dialog[data-save-complete="true"]', 10);
+    I.assertDeepEqual(edits, [['iwcm_2_autotestcaption0', files[0].name]]);
+    I.stopMockingRoute('**/admin/elfinder-connector/**');
+});
+
 Scenario('icon captions preserve extensions and full names after rename cancellation', async ({ I }) => {
     const names = ['autotest-produktovy-katalog-Žilina-東京-2027.pdf', 'autotest-zaloha.tar.gz',
         'autotest-<img src=x onerror=alert(1)>.png', '.autotest', 'autotest-bez-pripony', 'autotest.folder.with.dots'];
@@ -915,7 +1054,7 @@ Scenario('icon captions preserve extensions and full names after rename cancella
     I.dontSeeElement('#iwcm_2_autotestcaption2 img');
     for (const index of [3, 4, 5]) I.dontSeeElement('#iwcm_2_autotestcaption' + index + ' .elfinder-cwd-filename-extension');
     const rendered = await I.executeScript(() => [...document.querySelectorAll('.elfinder-cwd-filename')]
-        .map(node => ({title: node.title, text: node.textContent.replace(/\u200b/g, '')})));
+        .map(node => ({title: node.title || node.dataset.bsOriginalTitle, text: node.textContent.replace(/\u200b/g, '')})));
     for (const name of names) I.assertTrue(rendered.some(item => item.title === name && item.text === name));
     I.executeScript(() => { elFinderInstance.exec('rename', ['iwcm_2_autotestcaption0']); });
     I.waitForElement(caption + ' textarea', 5);

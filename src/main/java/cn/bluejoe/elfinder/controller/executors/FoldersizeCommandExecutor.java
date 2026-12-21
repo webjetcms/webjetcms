@@ -1,6 +1,7 @@
 package cn.bluejoe.elfinder.controller.executors;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.concurrent.RejectedExecutionException;
 
 import org.json.JSONObject;
@@ -54,7 +55,7 @@ public class FoldersizeCommandExecutor extends AbstractJsonCommandExecutor {
                 json.put("bytes", progress.bytes());
                 json.put("folders", progress.folders());
             }
-        } catch (IOException | IllegalArgumentException | RejectedExecutionException ex) {
+        } catch (IOException | UncheckedIOException | IllegalArgumentException | RejectedExecutionException ex) {
             json.put("error", "wjFolderSizeFailed");
         }
     }

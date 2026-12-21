@@ -10,7 +10,6 @@ block content
 
     include jsinclude
         script.
-            var editor = null;
             var lastDocId = -1;
             var lastGroupId = -1;
             var elFinderInstance;
@@ -102,7 +101,12 @@ block content
                 files.push('wjmetadata');
             }
 
+            /**
+             * Checks for a starting folder before elFinder rewrites the URL hash.
+             * The delayed default selection must preserve an explicit folder link.
+             */
             function initializeElfinder() {
+                const hasStartHash = window.location.hash.startsWith('#elf_');
                 var customData = {volumes: volumes};
 
                 customData.wjmetadata = {
@@ -293,37 +297,7 @@ block content
                     },
                     commandsOptions: {
                         wjedit: {
-                            editors: [{
-                                    mimes: ['text/plain', 'text/html', 'text/jsp', 'text/javascript', 'text/css', 'text/xml', 'text/x-js', 'text/markdown'],
-                                    load: function(textarea) {
-                                        var ta = $(textarea),
-                                            taBase = ta.parent(),
-                                            dialog = taBase.parent();
-                                        editor = CodeMirror.fromTextArea(textarea, {
-                                            lineNumbers: true,
-                                            styleActiveLine: true,
-                                            matchBrackets: true,
-                                            extraKeys: {
-                                                "F11": function(cm) {
-                                                    cm.setOption("fullScreen", !cm.getOption("fullScreen"));
-                                                },
-                                                "Esc": function(cm) {
-                                                if (cm.getOption("fullScreen")) cm.setOption("fullScreen", false);
-                                                },
-                                                "Alt-F": "findPersistent"
-                                            },
-                                            mode: "application/x-ejs",
-                                            theme: "eclipse"
-                                        });
-                                        resizeElfinderDialog(textarea, editor);
-                                    },
-                                    close: function(textarea, instance) {
-                                    },
-                                    save: function(textarea, editorX) {
-                                        textarea.value = editor.getValue();
-                                    }
-                                }
-                            ]
+                            editors: [elfinderTextEditor]
                         },
                         paste: {
                             moveConfirm: [(${layout.getConstant('elfinderMoveConfirm')})]
@@ -350,7 +324,7 @@ block content
                                     openElfinderInFolder(actualUrl);
                                 } catch (e) {}
                             }, 500);
-                        } else {
+                        } else if (!hasStartHash) {
                             setTimeout(function () {
                                 openDefaultImageFolder(false);
                             }, 500);

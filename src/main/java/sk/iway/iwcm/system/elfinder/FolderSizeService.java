@@ -34,7 +34,10 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.io.IwcmFile;
 
-/** Counts readable file contents for an open Info dialog. Scan handles are local to a login and domain. */
+/**
+ * Counts readable file contents for an open Info dialog. Each scan belongs to a session, user and domain.
+ * The server that starts the scan holds its progress and cancellation handle, even when sessions are shared.
+ */
 @Service
 public class FolderSizeService implements DisposableBean {
     public record Owner(String sessionId, int userId, String domain) {}
@@ -70,7 +73,7 @@ public class FolderSizeService implements DisposableBean {
 
     private static void checkTarget(FsService service, IwcmFsVolume volume, IwcmFsItem item, Predicate<IwcmFile> visible) throws IOException {
         IwcmFile folder = item.getFile();
-        if (!folder.exists() || !folder.isDirectory()) throw new IOException("Folder unavailable");
+        if (folder.hasSymbolicLink() || !folder.exists() || !folder.isDirectory()) throw new IOException("Folder unavailable");
         String path = folder.getVirtualPath();
         if (!path.startsWith("/") || path.startsWith("//")) throw new IOException("Invalid folder");
         Path target = Path.of(path.substring(1));
@@ -85,12 +88,6 @@ public class FolderSizeService implements DisposableBean {
         // Planned folders inherit destination permissions, not permissions of their storage ancestors.
         if ((!"/".equals(path) && !visible.test(folder)) || !service.getSecurityChecker().isReadable(service, item)) {
             throw new IOException("Folder unavailable");
-        }
-        for (Path part = target; part != null; part = part.getParent()) {
-            IwcmFile ancestor = part.equals(target) ? folder : IwcmFile.fromVirtualPath("/" + part.toString().replace('\\', '/'));
-            if (ancestor.localStoragePath() != null && Files.isSymbolicLink(ancestor.localStoragePath())) {
-                throw new IOException("Folder unavailable");
-            }
         }
     }
 

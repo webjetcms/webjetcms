@@ -8,7 +8,9 @@ V části **Soubory** → **Průzkumník** můžete nahrávat, vyhledávat a spr
 
 Nad stromem složek najdete pole **Název adresáře**. Stejně jako v Galerii vyberte způsob porovnání (**Obsahuje**, **Začíná na**, **Končí na** nebo **Rovná se**), zadejte hledaný text a stiskněte Enter nebo klikněte na lupu. Průzkumník prohledá i sbalené větve, ke kterým máte přístup. Při hledání nerozlišuje velká a malá písmena ani diakritiku.
 
-Během vyhledávání je strom neaktivní. Jakmile se výsledky načtou, Průzkumník rozbalí nadřazené složky a názvy nalezených složek zvýrazní tučně. Kliknutím na název složku otevřete. Filtr zrušíte kliknutím na křížek nebo stisknutím klávesy Escape ve vyhledávacím poli.
+Během vyhledávání je strom neaktivní. Jakmile se výsledky načtou, Průzkumník rozbalí nadřazené složky a názvy nalezených složek zvýrazní tučně. Pokud se některou větev nepodaří prohledat, zobrazí se upozornění a výsledky z ostatních větví zůstanou dostupné.
+
+Kliknutím na název složku otevřete. Filtr zrušíte kliknutím na křížek nebo stisknutím klávesy Escape ve vyhledávacím poli.
 
 ![Nalezené složky a jejich umístění ve stromu](folder_search.png)
 
@@ -51,13 +53,13 @@ Složka nebo soubor        | Textový soubor            | Obrázek
 :-------------------------:|:-------------------------:|:-------------------------:
 ![Náhled složky](quicklook_folder.png) | ![Náhled zdrojového kódu HTML](quicklook_file.png) | ![Náhled obrázku](quicklook_image.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Získat info** otevře okno **Informace o výběru** s podrobnostmi o vybrané složce nebo souboru. Můžete otevřít více oken s informacemi. Pokud vyberete několik souborů najednou, uvidíte jejich počet a celkovou velikost.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Získat info** otevře okno **Informace o výběru** s podrobnostmi o vybrané složce nebo souboru. Můžete otevřít více oken s informacemi. Pokud vyberete několik souborů najednou, uvidíte jejich počet a celkovou velikost. Pokud výběr obsahuje i složky, celková velikost se nezobrazí.
 
 Složka                     | Soubor
 :-------------------------:|:-------------------------:
 ![Informace o složce včetně její velikosti](info_folder.png) | ![Informace o souboru s odkazem a technickými údaji](info_file.png)
 
-Po otevření okna začne Průzkumník na pozadí sčítat velikosti souborů ve vybrané složce a všech přístupných podsložkách. Uvidíte průběžný součet a počet zkontrolovaných složek. Zavřením okna výpočet zastavíte. Pokud se výpočet nezdaří, klikněte na **Zkusit znovu**. Výpočet je dostupný pro složky souborového systému. U virtuálních kořenových složek a webových stránek se nespouští.
+Pokud vyberete jednu složku a kliknete na **Získat info**, Průzkumník na pozadí sečte velikosti souborů v této složce a všech přístupných podsložkách. Uvidíte průběžný součet a počet zkontrolovaných složek. Zavřením okna výpočet zastavíte. Pokud se výpočet nezdaří, klikněte na **Zkusit znovu**. Výpočet je dostupný pro složky souborového systému. Průzkumník vynechá symbolické odkazy, virtuální kořenové složky a webové stránky.
 
 Tlačítkem **Kopírovat odkaz** zkopírujete adresu souboru. Pokud jsou k dispozici kontrolní součty souboru, najdete je v rozbalovací části **Technické údaje**.
 
@@ -131,9 +133,11 @@ Například akce **Stáhnout** je dostupná jen pro soubory. Kliknutím pravým 
 
 ## Zápatí
 
-Při procházení složek vidíte v zápatí počet položek a součet velikostí souborů v otevřené složce. Po označení položek se zobrazí i údaje o výběru. Chcete-li zjistit velikost složky včetně jejích podsložek, vyberte složku a klikněte na **Získat info**.
+Při procházení složek vidíte v zápatí počet položek a údaj o velikosti otevřené složky. Po označení položek se zobrazí i údaje o výběru. Chcete-li zjistit velikost složky včetně jejích podsložek, vyberte složku a klikněte na **Získat info**.
 
 ## Konfigurace
+
+Pokud administrace běží na více serverech, nastavte směrování požadavků jedné relace na stejný server (`sticky sessions`). Průběh výpočtu velikosti složky můžete sledovat a výpočet zrušit pouze na serveru, který ho spustil. Platí to i při sdílení relací přes Redis.
 
 - `elfinderMoveConfirm` určuje, zda Průzkumník vyžaduje potvrzení při přesunu souboru nebo složky přetažením nebo pomocí kontextové nabídky. Potvrzování je ve výchozím nastavení zapnuté. Vypnete ho nastavením hodnoty `false`.
 
