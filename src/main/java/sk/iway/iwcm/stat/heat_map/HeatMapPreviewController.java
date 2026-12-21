@@ -12,6 +12,8 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.ServletException;
+import net.sourceforge.stripes.controller.IwayStripesUtils;
+import net.sourceforge.stripes.controller.StripesRequestWrapper;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
@@ -48,7 +50,10 @@ public class HeatMapPreviewController {
         TemplateDetails template = TemplatesDB.getInstance().getTemplate(document.getTempId());
         if (template != null) document.setTempName(template.getTempName());
 
-        HeatMapPreviewRequest previewRequest = new HeatMapPreviewRequest(request, docId);
+        // Stripes adds the JSP's include parameters inside its wrapper during binding.
+        // Filter the URL first so the preview cannot hide those parameters.
+        HttpServletRequest previewRequest = new StripesRequestWrapper(new HeatMapPreviewRequest(request, docId));
+        IwayStripesUtils.setLocale(previewRequest, PageLng.getUserLng(previewRequest));
         request.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
         request.setAttribute("heatMapPreview", Boolean.TRUE);
         request.setAttribute("isPreview", Boolean.TRUE);

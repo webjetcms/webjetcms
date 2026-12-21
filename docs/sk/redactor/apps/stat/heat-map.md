@@ -92,7 +92,7 @@ Výber verzie mení obsah náhľadu aj mapu kliknutí. Za výberom verzie sa zob
 
 Kliknutia sa priraďujú po celých dňoch. Verzie publikované v rovnaký deň preto môžu obsahovať rovnaké kliknutia; **Všetky verzie** započíta každé raz. Čas plánovaného publikovania je približný.
 
-Šablóna, hlavička, päta, ponuky, aplikácie a obrázky používajú aktuálne zdroje. Zmeny rozloženia či výšky obsahu môžu posunúť mapu oproti pôvodným kliknutiam.
+Šablóna, hlavička, päta, ponuky, aplikácie a obrázky používajú aktuálne zdroje. Napríklad aplikácia **Novinky** načíta aktuálne články podľa nastavení uložených vo vybranej verzii stránky. Zmeny rozloženia či výšky obsahu môžu posunúť mapu oproti pôvodným kliknutiam.
 
 Náhľad spúšťa JavaScript vložený priamo do HTML aj lokálne súbory JavaScriptu, ak ich povoľuje bezpečnostná politika webu. Adresa súboru musí mať rovnaký protokol, hostiteľa a port ako adresa náhľadu. Náhľad blokuje skripty z externých zdrojov vrátane CDN. Komponenty, ktoré ich potrebujú, sa preto môžu zobraziť inak.
 

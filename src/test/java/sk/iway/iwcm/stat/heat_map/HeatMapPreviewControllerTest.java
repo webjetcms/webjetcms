@@ -30,15 +30,65 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.server.ResponseStatusException;
 
+import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.controller.StripesRequestWrapper;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.components.news.NewsActionBean;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.PreviewSelection;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies preview isolation from the page editor and untrusted history parameters. */
-class HeatMapPreviewControllerTest {
+class HeatMapPreviewControllerTest extends BaseWebjetTest {
+
+    /** Stripes binds the JSP's own include parameters without exposing the preview URL to the component. */
+    @Test
+    void bindsNewsParametersOnlyDuringTheInclude() throws Exception {
+        HeatMapHistoryService history = mock(HeatMapHistoryService.class);
+        RequestDispatcher dispatcher = mock(RequestDispatcher.class);
+        MockHttpServletRequest request = previewRequest(dispatcher);
+        request.addParameter("template", "untrusted");
+        request.addParameter("historyid", "999");
+        StripesRequestWrapper adminRequest = new StripesRequestWrapper(request);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(history.resolve(adminRequest, 10, null, null)).thenReturn(
+                new PreviewSelection(7, 100L, "history", false, List.of(), new HeatMapHistoryService.ReportRange(1, 101), mock(DocDetails.class)));
+        try (MockedStatic<TemplatesDB> templates = mockStatic(TemplatesDB.class)) {
+            templates.when(TemplatesDB::getInstance).thenReturn(mock(TemplatesDB.class));
+            new HeatMapPreviewController(history).preview(10, null, null, adminRequest, response);
+        }
+
+        ArgumentCaptor<HttpServletRequest> forwarded = ArgumentCaptor.forClass(HttpServletRequest.class);
+        verify(dispatcher).forward(forwarded.capture(), same(response));
+        HttpServletRequest preview = forwarded.getValue();
+        preview.setAttribute("includePageParams", "template=articles, groupIds=12+34");
+        ActionBeanContext context = new ActionBeanContext();
+        context.setRequest(preview);
+        NewsActionBean news = new NewsActionBean();
+        news.setContext(context);
+        assertNull(preview.getParameter("template"));
+        news.prepareIncludeRequestWrapper();
+        assertEquals("articles", preview.getParameter("template"));
+        assertArrayEquals(new String[] { "12", "34" }, preview.getParameterMap().get("groupIds"));
+        assertEquals("10", preview.getParameter("docid"));
+        assertNull(preview.getParameter("historyid"));
+        news.removeIncludeRequestWrapper();
+        assertEquals(List.of("docid"), Collections.list(preview.getParameterNames()));
+        assertEquals("untrusted", adminRequest.getParameter("template"));
+    }
+
+    private static MockHttpServletRequest previewRequest(RequestDispatcher dispatcher) {
+        return new MockHttpServletRequest("GET", HeatMapPreviewRequest.PREVIEW_PATH) {
+            @Override
+            public RequestDispatcher getRequestDispatcher(String path) {
+                assertEquals("/showdoc.do", path);
+                return dispatcher;
+            }
+        };
+    }
 
     /** Preview content comes from the history service while the existing domain and editor session survive. */
     @Test
@@ -46,13 +96,7 @@ class HeatMapPreviewControllerTest {
         HeatMapHistoryService history = mock(HeatMapHistoryService.class);
         HeatMapPreviewController controller = new HeatMapPreviewController(history);
         RequestDispatcher dispatcher = mock(RequestDispatcher.class);
-        MockHttpServletRequest request = new MockHttpServletRequest() {
-            @Override
-            public RequestDispatcher getRequestDispatcher(String path) {
-                assertEquals("/showdoc.do", path);
-                return dispatcher;
-            }
-        };
+        MockHttpServletRequest request = previewRequest(dispatcher);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockHttpSession session = new MockHttpSession();
         Object editorDraft = new Object();
@@ -91,6 +135,7 @@ class HeatMapPreviewControllerTest {
         verify(dispatcher).forward(forwarded.capture(), same(response));
         HttpServletRequest preview = (HttpServletRequest) forwarded.getValue();
         assertEquals("en", PageLng.getUserLng(preview));
+        assertEquals("en", preview.getLocale().getLanguage());
         assertEquals("sk", session.getAttribute("lng"));
         assertNull(response.getCookie("lng"));
         assertEquals("123", preview.getParameter("docid"));

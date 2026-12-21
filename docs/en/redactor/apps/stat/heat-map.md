@@ -50,7 +50,7 @@ Selecting a version changes both the preview content and the click map. **Period
 
 Clicks are assigned by whole days. Versions published on the same day can therefore include the same clicks; **All versions** counts each click once. Scheduled publication times are approximate.
 
-Templates, headers, footers, menus, applications and images use current resources. Changes to layout or content height can shift the map relative to the original clicks.
+Templates, headers, footers, menus, applications and images use current resources. For example, the **News** application loads current articles using the settings saved in the selected page version. Changes to layout or content height can shift the map relative to the original clicks.
 
 The preview runs inline JavaScript and local JavaScript files when the site's security policy allows them. Files must share the preview's scheme, host and port. The preview blocks third-party scripts, including scripts from a CDN. Components that depend on these scripts may look different.
 

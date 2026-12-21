@@ -15,7 +15,7 @@ After(({ I }) => {
 });
 
 /** Install bounded response fixtures to test rendering independently of visitor data. */
-function mockMap(I, {listRequests, multipleVersions = false, comparison = false, comparisonFailure = false}) {
+function mockMap(I, {listRequests, multipleVersions = false, comparison = false, comparisonFailure = false, livePreview = false}) {
     const versions = [
         {historyId: 123, effectiveFrom: 1788300000000, range: {from: 1788300000000, until: 1789509600000}},
         {historyId: 122, effectiveFrom: 1788213600000, range: {from: 1788213600000, until: 1788300000000}},
@@ -87,7 +87,7 @@ function mockMap(I, {listRequests, multipleVersions = false, comparison = false,
                 {x1: 520, y1: 2320, x2: 640, y2: 2440, x: 580, y: 2380, clicks: 8}
             ]}});
         }
-        if (url.pathname.endsWith("/html/preview")) {
+        if (url.pathname.endsWith("/html/preview") && !livePreview) {
             return route.fulfill({contentType: "text/html", body: '<!doctype html><meta name="webjet-heatmap-preview" content="'
                 + Number(url.searchParams.get("docId")) + '"><style>body{margin:0}.container{max-width:960px;margin:auto;min-height:3500px}</style><main class="container">autotest page</main>'});
         }
@@ -108,9 +108,16 @@ Scenario("renders the News JSP in the heat map preview", async ({ I }) => {
     I.seeElement(articles);
     const titles = await I.grabTextFromAll(articles);
 
-    I.amOnPage("/admin/rest/stat/heat-map/html/preview?docId=10&dateRange=daterange%3A1788213600000&previewRevision=3");
+    // Keep the real preview independent of recorded clicks on this page.
+    mockMap(I, {livePreview: true});
+    I.executeScript(url => window.location.assign(url), "/apps/stat/admin/heat-map-details/?docId=10");
+    I.waitForVisible("#heatMapViewport", 20);
+    I.switchTo("#heatMapFrame");
     I.seeElementInDOM('meta[name="webjet-heatmap-preview"][content="10"]');
+    I.dontSeeElementInDOM("#wj-heatmap-tracker");
+    I.seeElement(articles);
     I.assertDeepEqual(await I.grabTextFromAll(articles), titles);
+    I.switchTo();
 });
 
 Scenario("shows hotspot totals and toggles the responsive sidebar", ({ I }) => {

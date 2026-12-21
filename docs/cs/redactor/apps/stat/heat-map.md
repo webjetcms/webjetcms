@@ -50,7 +50,7 @@ Výběr verze mění obsah náhledu i mapu kliknutí. Za výběrem verze se zobr
 
 Kliknutí se přiřazují po celých dnech. Verze publikované ve stejný den proto mohou obsahovat stejná kliknutí; **Všechny verze** započítá každé jednou. Čas plánovaného publikování je přibližný.
 
-Šablona, hlavička, patička, nabídky, aplikace a obrázky používají aktuální zdroje. Změny rozložení či výšky obsahu mohou posunout mapu oproti původním kliknutím.
+Šablona, hlavička, patička, nabídky, aplikace a obrázky používají aktuální zdroje. Například aplikace **Novinky** načte aktuální články podle nastavení uložených ve vybrané verzi stránky. Změny rozložení či výšky obsahu mohou posunout mapu oproti původním kliknutím.
 
 Náhled spouští JavaScript vložený přímo do HTML i místní soubory JavaScriptu, pokud je povoluje bezpečnostní politika webu. Adresa souboru musí mít stejný protokol, hostitele a port jako adresa náhledu. Náhled blokuje skripty z externích zdrojů včetně CDN. Komponenty, které je potřebují, se proto mohou zobrazit jinak.
 
