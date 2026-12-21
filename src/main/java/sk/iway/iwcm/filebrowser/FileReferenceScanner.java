@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -58,7 +59,8 @@ public final class FileReferenceScanner {
         "less", "js", "mjs", "json", "xml", "svg", "properties", "ftl", "vm", "txt", "md", "yaml", "yml");
     private static final Pattern ESCAPED_BYTE = Pattern.compile("%[a-fA-F0-9]{2}");
     private static final Pattern COMPONENT_START = Pattern.compile(
-        "!INCLUDE\\((?:\\s|%20)*+/components/(app-(?:docs|html)embed/embed|gallery/gallery)\\.jsp(?:\\s|%20)*+(?:,|(?=\\)!))");
+        "!INCLUDE\\((?:\\s|%20)*+/components/(app-(?:docs|html)embed/embed|gallery/gallery|slider/slider|carousel_slider/carousel_slider"
+        + "|app-(?:impress_slideshow|slit_slider|testimonials)/news|formsimple/form|inquirysimple/inquiry)\\.jsp(?:\\s|%20)*+(?:,|(?=\\)!))");
     private static final int MAX_URL_LENGTH = 8192;
     private static final int MAX_INCOMPLETE_COMPONENT_LENGTH = 8 * MAX_URL_LENGTH;
     private static final Pattern TOKEN = Pattern.compile("[^\\s<>\"'(),;={}]+");
@@ -374,7 +376,10 @@ public final class FileReferenceScanner {
     }
 
     /**
-     * Extracts candidate references from text, including encoded embeds and recursive gallery folders.
+     * Extracts file references from page fields, component parameters and site source files.
+     * Decode embeds and item lists before checking for candidate names. A slider's
+     * {@code editorData} stores URL-encoded JSON inside Base64, so the raw include
+     * contains no searchable image names.
      *
      * @param value page field or source text to inspect
      * @param base virtual path used to resolve relative URLs, or {@code null} if unknown
@@ -387,20 +392,31 @@ public final class FileReferenceScanner {
         while (found.size() < count && component.find()) {
             int end = value.indexOf(")!", component.end());
             if (end < 0) break;
-            PageParams params = new PageParams(value.substring(component.end(), end).replace("%20", " ").replace("\r", "").replace("\n", ""));
-            if ("gallery/gallery".equals(component.group(1))) {
-                if (protectFolders) protectGalleryImages(params.getValue("dir", "/images/gallery"), params.getBooleanValue("recursive", false));
-                continue;
-            }
-            boolean htmlEmbed = "app-htmlembed/embed".equals(component.group(1));
-            String encoded = params.getValue(htmlEmbed ? "html" : "url", "");
-            String decoded = new String(Base64.decodeBase64(encoded), StandardCharsets.UTF_8);
-            if (htmlEmbed) {
-                if (decoded.startsWith("utf8:")) decoded = Tools.URLDecode(decoded.substring(5));
-                inspect(decoded, base, domain, protectFolders);
-            } else {
+            String params = value.substring(component.end(), end).replace("%20", " ").replace("\r", "").replace("\n", "");
+            switch (component.group(1)) {
+                case "gallery/gallery" -> {
+                    if (protectFolders) {
+                        PageParams gallery = new PageParams(params);
+                        protectGalleryImages(gallery.getValue("dir", "/images/gallery"), gallery.getBooleanValue("recursive", false));
+                    }
+                }
+                case "app-htmlembed/embed" -> {
+                    String html = decodeParameter(params, "html");
+                    if (html.startsWith("utf8:")) html = Tools.URLDecode(html.substring(5));
+                    inspect(html, base, domain, protectFolders);
+                }
                 // Document Embed prepends the site origin to local URLs, independent of the page path.
-                inspectToken(decoded, null, domain, protectFolders);
+                case "app-docsembed/embed" -> inspectToken(decodeParameter(params, "url"), null, domain, protectFolders);
+                default -> {
+                    // The item editor stores image and link fields as URL-encoded JSON wrapped in Base64.
+                    String json = decodeParameter(params, "editorData");
+                    try {
+                        json = URLDecoder.decode(json, StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException ignored) {
+                        // Keep checking literal URLs if a component contains malformed escapes.
+                    }
+                    inspect(json, base, domain, protectFolders);
+                }
             }
         }
         String text = value.indexOf('&') < 0 ? value : Parser.unescapeEntities(value, false);
@@ -425,6 +441,26 @@ public final class FileReferenceScanner {
             start = quoted.end();
         }
         if (found.size() < count) inspectTokens(text.substring(start), base, domain, protectFolders);
+    }
+
+    /**
+     * Decodes one Base64 parameter in isolation. An unmatched quote in a legacy style makes
+     * {@link PageParams} discard the whole include. Base64 contains no commas, so the target
+     * field can be separated safely before parsing its quotes.
+     *
+     * @param params comma-separated include parameters
+     * @param name parameter containing the encoded value
+     * @return decoded UTF-8 text, or an empty string if the parameter is absent
+     */
+    private static String decodeParameter(String params, String name) {
+        String prefix = name + "=";
+        for (String field : StringUtils.split(params.replace("&nbsp;", " "), ',')) {
+            if (field.stripLeading().startsWith(prefix)) {
+                String encoded = new PageParams(field).getValue(name, "");
+                return new String(Base64.decodeBase64(encoded), StandardCharsets.UTF_8);
+            }
+        }
+        return "";
     }
 
     private void protectGalleryImages(String directory, boolean recursive) {
