@@ -46,7 +46,9 @@ The case of the encoding designation is not important, the values ​​`utf-8` 
 
 To compare the load of nodes over time, set `serverMonitoringEnable=true` (default `false`). By default, the scheduled task writes the node name, measurement time, CPU usage, JVM memory status, number of active and free database connections, number of sessions and cache entries to the table `monitoring` every 30 seconds. The records remain in the database even after the node is restarted. For a one-time overview, you can [export the data from the table to Excel](../../redactor/datatables/export-import.md#export-data).
 
-The date range you select above the charts also applies to the table. Use the filters in the table header to narrow the results by record ID, node name, or a range of measured values.
+Selecting a period above the charts or in the date column updates both the charts and the table. An end time of `00:00` includes the entire final day. Use the other table filters to narrow the results by record ID, node name, or a range of measured values.
+
+The charts use up to the latest 999,999 readings in the selected period. For periods of at least six days, they show the highest value of each metric per node and time interval. The table and Excel export retain the individual readings.
 
 ![](historical.png)
 

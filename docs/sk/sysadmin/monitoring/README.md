@@ -46,7 +46,9 @@ Veľkosť písmen v označení kódovania nie je podstatná, hodnoty `utf-8` a `
 
 Ak chcete porovnať záťaž uzlov v čase, nastavte `serverMonitoringEnable=true` (predvolene `false`). Naplánovaná úloha štandardne každých 30 sekúnd zapíše do tabuľky `monitoring` názov uzla, čas merania, využitie CPU, stav pamäte JVM, počet aktívnych a voľných databázových spojení, počet relácií a položiek cache. Záznamy zostávajú v databáze aj po reštarte uzla. Pre jednorazový prehľad môžete údaje z tabuľky [exportovať do Excelu](../../redactor/datatables/export-import.md#export-dát).
 
-Výber obdobia nad grafmi platí aj pre tabuľku. V jej hlavičke môžete výsledky ďalej zúžiť podľa ID záznamu, názvu uzla alebo rozsahu nameraných hodnôt.
+Výber obdobia nad grafmi alebo v stĺpci s dátumom záznamu platí pre grafy aj tabuľku. Ak zadáte koncový čas `00:00`, výber zahŕňa celý posledný deň. V hlavičke tabuľky môžete výsledky ďalej zúžiť podľa ID záznamu, názvu uzla alebo rozsahu nameraných hodnôt.
+
+Grafy vychádzajú z najviac 999 999 najnovších meraní vo vybranom období. Ak obdobie trvá aspoň šesť dní, grafy zobrazujú pre každý uzol najvyššiu hodnotu každého ukazovateľa v danom časovom intervale. V tabuľke aj v exporte do Excelu zostávajú jednotlivé merania.
 
 ![](historical.png)
 

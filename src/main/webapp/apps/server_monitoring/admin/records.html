@@ -5,14 +5,15 @@
 </script>
 <script>
     let serverMonitoringRecordsTable;
-    let selectedOption;
 
-    let lineMemFree;
-    let lineMemTotal;
-    let lineSessions;
-    let lineCache;
-    let lineDbActive;
-    let lineDbIdle;
+    const chartTitles = {
+        memFree: '[[#{components.monitoring.chart.memFree}]]',
+        memTotal: '[[#{components.monitoring.chart.memTotal}]]',
+        sessions: '[[#{components.monitoring.chart.sessions}]]',
+        cache: '[[#{components.monitoring.chart.cache}]]',
+        dbActive: '[[#{components.monitoring.chart.dbActive}]]',
+        dbIdle: '[[#{components.monitoring.chart.dbIdle}]]'
+    };
 
     WJ.breadcrumb({
         id: "records",
@@ -36,7 +37,6 @@
     });
 
     window.domReady.add(function () {
-        WJ.showLoader();
         //presun filter do hlavicky
         $("#pills-dateRange-tab").html("");
         $("div#serverMonitoringRecordsTable_extfilter").appendTo("#pills-dateRange-tab");
@@ -44,9 +44,6 @@
         let order = [];
         order.push([0, 'desc']);
         let url = "/admin/rest/monitoring";
-
-        //Create and set amcharts
-        createAmcharts();
 
         serverMonitoringRecordsTable = WJ.DataTable({
             url: url,
@@ -65,138 +62,96 @@
         serverMonitoringRecordsTable.hideButton("celledit");
         serverMonitoringRecordsTable.hideButton("remove");
 
-        const periodFilter = $("#serverMonitoringRecordsTable_extfilter");
-        const tableFilters = $("#serverMonitoringRecordsTable_wrapper .dt-scroll-head");
-        const dateFields = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];
-        let syncedDateInput;
-        periodFilter.add(tableFilters).on("click", "button.filtrujem", function() {
-            const fromPeriodFilter = periodFilter.has(this).length > 0;
-            // Only a rebuilt header needs its empty dates restored. Existing inputs can be cleared.
-            const dateInput = tableFilters.find(dateFields[0])[0];
-            const fromTable = !fromPeriodFilter && dateInput && (dateInput === syncedDateInput ||
-                this.classList.contains("dt-filtrujem-dayDate") || dateFields.some(field => tableFilters.find(field).val()));
-            syncedDateInput = dateInput;
-            const source = fromTable ? tableFilters : periodFilter;
-            const target = fromTable ? periodFilter : tableFilters;
-            let periodChanged = false;
-            for (const field of dateFields) {
-                const value = source.find(field).val();
-                if (target.find(field).val() !== value) {
-                    target.find(field).val(value);
-                    periodChanged = true;
+        const chartsReady = window.initAmcharts();
+        const charts = new Map();
+        let latestRequest = 0;
+        let appliedPeriod;
+
+        async function loadCharts(period) {
+            const request = ++latestRequest;
+            appliedPeriod = period;
+            WJ.showLoader();
+            try {
+                const [result] = await Promise.all([
+                    $.getJSON(url + "/search/findByColumns", {
+                        searchDayDate: period, size: 999999, page: 0, sort: "dayDate,desc", pagination: true
+                    }),
+                    chartsReady
+                ]);
+                if (request !== latestRequest) return;
+
+                const data = new Map();
+                for (const sample of result.content) {
+                    if (!data.has(sample.nodeName)) data.set(sample.nodeName, []);
+                    data.get(sample.nodeName).push(sample);
+                }
+                ChartTools.sortData(data);
+
+                for (const [metric, title] of Object.entries(chartTitles)) {
+                    const chart = charts.get(metric);
+                    if (chart) {
+                        chart.chartData = data;
+                        ChartTools.updateChart(chart);
+                    } else {
+                        const form = new ChartTools.LineChartForm({
+                            yAxeNames: ChartTools.getLineChartYAxeNameObjs([metric], [""]),
+                            xAxeName: "dayDate",
+                            chartTitle: title,
+                            chartDivId: "serverMonitoring-line" + metric.charAt(0).toUpperCase() + metric.slice(1),
+                            chartData: data
+                        });
+                        charts.set(metric, form);
+                        ChartTools.createAmchart(form);
+                    }
+                }
+            } catch (error) {
+                if (request !== latestRequest) return;
+                appliedPeriod = null;
+                WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
+            } finally {
+                if (request === latestRequest) {
+                    WJ.hideLoader();
+                    if (appliedPeriod === null) $("#graphsDiv").hide();
                 }
             }
-            if (fromPeriodFilter || (fromTable && periodChanged)) getDataAndUpdateAmcharts();
+        }
+
+        // Handle both sources before the DataTable collects all inputs in the submitted row.
+        const periodFilter = $("#serverMonitoringRecordsTable_extfilter .dt-extfilter-dayDate");
+        const tableFilters = $("#serverMonitoringRecordsTable_wrapper .dt-scroll-head");
+        periodFilter.add(tableFilters).on("click", "button.filtrujem", function(event) {
+            const fromPeriod = periodFilter.has(this).length > 0;
+            const column = serverMonitoringRecordsTable.column("dayDate:name");
+            if (!fromPeriod && !column.visible()) return;
+
+            // The column header remains accessible when DataTables detaches it.
+            const header = $(column.header(1));
+            const source = fromPeriod ? periodFilter : header;
+            const target = fromPeriod ? header : periodFilter;
+            const fields = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];
+            for (const field of fields) {
+                const value = source.find(field).val();
+                if (value && !moment(value, "L HH:mm:ss").isValid()) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    WJ.notifyWarning("[[#{components.counter.datum_chybny_format}]]");
+                    return;
+                }
+            }
+            for (const field of fields) {
+                const value = source.find(field).val();
+                target.find(field).val(value).toggleClass("has-value", !!value);
+            }
+            const period = ChartTools.getDateRange(14);
+            if (fromPeriod || period !== appliedPeriod) loadCharts(period);
         });
+        loadCharts(ChartTools.getDateRange(14));
 
         if (serverMonitoringEnable == false) {
             WJ.notifyWarning("[[#{components.monitoring.notEnabled.title}]]", "[[#{components.monitor.disabled.constant.warn}]]");
         }
     });
 
-    /* Convert data to  HashMap where key is nodeName and value is array of objects.
-    Return map where every node have separated data array */
-    function convertData(dataToConvert) {
-        let tmpObject = {};
-        let nodeName;
-        let convertedDataMap = new Map();
-        let tmpMapArray = [];
-        let emptyArray = [];
-        let convertedData;
-        //Return empty array if there are no any data to convert
-        if(dataToConvert == undefined || dataToConvert === null) {
-            return [];
-        }
-        //Loop dataToConvertn and transform them to array of objects (needed data format for charts !!)
-        for(i = 0; i < dataToConvert.length; i++) {
-            tmpMapArray = [];
-            emptyArray = [];
-            nodeName = dataToConvert[i]['nodeName'];
-            tmpObject = {'cache' : dataToConvert[i]['cache'],
-                        'cpuUsage' : dataToConvert[i]['cpuUsage'],
-                        'dbActive' : dataToConvert[i]['dbActive'],
-                        'dbIdle' : dataToConvert[i]['dbIdle'],
-                        'id' : dataToConvert[i]['id'],
-                        'memFree' : dataToConvert[i]['memFree'],
-                        'memTotal' : dataToConvert[i]['memTotal'],
-                        'processUsage' : dataToConvert[i]['processUsage'],
-                        'sessions' : dataToConvert[i]['sessions'],
-                        'dayDate' : dataToConvert[i]['dayDate'],
-                        'nodeName' : dataToConvert[i]['nodeName']
-                        };
-
-            /*Set (fill) HashMap where key is nodeName and value is array of objects.
-            Every nodeName key represent one resource. Every resource has it own data in object array.*/
-            tmpMapArray = convertedDataMap.get(nodeName);
-            if(tmpMapArray == null) {
-                convertedDataMap.set(nodeName, emptyArray);
-                tmpMapArray = convertedDataMap.get(nodeName);
-                tmpMapArray[0] = tmpObject;
-            } else {
-                tmpMapArray[tmpMapArray.length] = tmpObject;
-            }
-        }
-        ChartTools.sortData(convertedDataMap);
-        //console.log(convertedDataMap);
-        return convertedDataMap;
-    }
-
-    async function createAmcharts() {
-        window.initAmcharts().then(module => {
-            $.ajax({url: getGraphUrl(), success: function(result) {
-                convertedData = convertData(result['content']);
-
-                lineMemFree = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["memFree"], [""]), "dayDate", '[[#{components.monitoring.chart.memFree}]]', "serverMonitoring-lineMemFree", convertedData, ChartTools.DateType.Auto);
-                lineMemTotal = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["memTotal"], [""]), "dayDate", '[[#{components.monitoring.chart.memTotal}]]', "serverMonitoring-lineMemTotal", convertedData, ChartTools.DateType.Auto);
-                lineSessions = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["sessions"], [""]), "dayDate", '[[#{components.monitoring.chart.sessions}]]', "serverMonitoring-lineSessions", convertedData, ChartTools.DateType.Auto);
-                lineCache = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["cache"], [""]), "dayDate", '[[#{components.monitoring.chart.cache}]]', "serverMonitoring-lineCache", convertedData, ChartTools.DateType.Auto);
-                lineDbActive = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["dbActive"], [""]), "dayDate", '[[#{components.monitoring.chart.dbActive}]]', "serverMonitoring-lineDbActive", convertedData, ChartTools.DateType.Auto);
-                lineDbIdle = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["dbIdle"], [""]), "dayDate", '[[#{components.monitoring.chart.dbIdle}]]', "serverMonitoring-lineDbIdle", convertedData, ChartTools.DateType.Auto);
-
-                ChartTools.createAmchart(lineMemFree);
-                ChartTools.createAmchart(lineMemTotal);
-                ChartTools.createAmchart(lineSessions);
-                ChartTools.createAmchart(lineCache);
-                ChartTools.createAmchart(lineDbActive);
-                ChartTools.createAmchart(lineDbIdle);
-
-                //After last load data
-                WJ.hideLoader();
-            }});
-        });
-    }
-
-    function getGraphUrl() {
-        let searchDateValue = ChartTools.getDateRange(14);
-
-        return "/admin/rest/monitoring/search/findByColumns?searchDayDate=" + searchDateValue + "&size=999999&page=0&sort=dayDate%2Cdesc&pagination=true";
-    }
-
-    async function getDataAndUpdateAmcharts() {
-        WJ.showLoader();
-
-        var lineData = null;
-        await $.ajax({url: getGraphUrl(), success: function(result) {
-            lineData = convertData(result['content']);
-        }});
-
-        //Change charts dataset
-        lineMemFree.chartData = lineData;
-        lineMemTotal.chartData = lineData;
-        lineSessions.chartData = lineData;
-        lineCache.chartData = lineData;
-        lineDbActive.chartData = lineData;
-        lineDbIdle.chartData = lineData;
-
-        ChartTools.updateChart(lineMemFree);
-        ChartTools.updateChart(lineMemTotal);
-        ChartTools.updateChart(lineSessions);
-        ChartTools.updateChart(lineCache);
-        ChartTools.updateChart(lineDbActive);
-        ChartTools.updateChart(lineDbIdle);
-
-        WJ.hideLoader();
-    }
 </script>
 
 <div id="serverMonitoringRecordsTable_extfilter">

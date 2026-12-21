@@ -21,8 +21,7 @@ Scenario("filter podla datumu", async ({ I, DT }) => {
   });
   DT.waitForLoader();
 
-  //pockaj na loader pre grafy
-  I.waitForInvisible("#loader", 20);
+  I.waitForVisible("#graphsDiv", 20);
 
   //check at least values in datatable
   DT.checkTableRow("serverMonitoringRecordsTable", 3, ["942940", "17.07.2020 14:00:00", "web25", "1", "1", "665 250 440", "1 643 642 880", "6", "1", "0", "0"]);
@@ -38,8 +37,7 @@ Scenario("filter podla datumu", async ({ I, DT }) => {
   });
   DT.waitForLoader();
 
-  //pockaj na loader pre grafy
-  I.waitForInvisible("#loader", 20);
+  I.waitForVisible("#graphsDiv", 20);
 
   //check at least values in datatable
   DT.checkTableRow("serverMonitoringRecordsTable", 1, ["991624", "25.07.2020 08:05:00", "webjet4.dev.iwa", "1", "3", "47 016 320", "243 269 632", "7", "0", "0", "0"]);
@@ -70,6 +68,12 @@ Scenario("Filter recorded values by ID and combine column filters", async ({ I, 
   I.waitForText("942942", 10, table + " tbody");
 
   await DT.hideColumn("Dátum záznamu", "serverMonitoringRecordsTable");
+  DT.filterContains("nodeName", "webjet4");
+  I.waitForText("942942", 10, table + " tbody");
+  I.seeNumberOfElements(table + " tbody tr", 1);
+  DT.filterContains("from-dbActive", "1");
+  I.waitForText("942942", 10, table + " tbody");
+  I.seeNumberOfElements(table + " tbody tr", 1);
   DT.setDates("25.07.2020 08:00", "25.07.2020 08:05", table + "_extfilter");
   I.waitForElement(table + " td.dt-empty", 10);
   DT.clearFilter("dayDate");
@@ -83,11 +87,16 @@ Scenario("Filter recorded values by ID and combine column filters", async ({ I, 
   I.seeNumberOfElements(table + " tbody tr", 1);
   DT.checkExtfilterDates("25.07.2020 08:00", "25.07.2020 08:05");
   await DT.showColumn("Dátum záznamu", "serverMonitoringRecordsTable");
+  I.seeInField(".dt-scroll-head input.dt-filter-from-dayDate", "25.07.2020 08:00");
+  I.seeInField(".dt-scroll-head input.dt-filter-to-dayDate", "25.07.2020 08:05");
+  I.seeInField(".dt-scroll-head input.dt-filter-nodeName", "webjet4");
+  I.seeInField(".dt-scroll-head input.dt-filter-from-dbActive", "1");
   DT.filterId("id", "942942");
   I.waitForElement(table + " td.dt-empty", 10);
   DT.clearFilter("dayDate");
   I.waitForText("942942", 10, table + " tbody");
   DT.checkExtfilterDates("", "");
+  DT.setPageLength(25, "serverMonitoringRecordsTable");
 });
 
 Scenario("Clear both recorded date fields and submit via ID", ({ I, DT }) => {
@@ -101,6 +110,66 @@ Scenario("Clear both recorded date fields and submit via ID", ({ I, DT }) => {
   DT.filterId("id", "942942");
   I.waitForText("942942", 10, table + " tbody");
   DT.checkExtfilterDates("", "");
+});
+
+Scenario("Reject an invalid recorded date and recover from an invalid ID", ({ I, DT }) => {
+  const table = "#serverMonitoringRecordsTable";
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  DT.waitForLoader();
+  DT.filterId("id", "invalid");
+  I.waitForElement(table + " td.dt-empty", 10);
+  DT.filterId("id", " 942942 ");
+  I.waitForText("942942", 10, table + " tbody");
+  I.seeNumberOfElements(table + " tbody tr", 1);
+  I.fillField(".dt-scroll-head input.dt-filter-from-dayDate", "31.02.2020 08:00");
+  I.pressKey("Enter");
+  I.waitForText("Zlý formát dátumu", 5, "#toast-container-webjet");
+  DT.checkExtfilterDates("", "");
+  I.see("942942", table + " tbody");
+});
+
+Scenario("Keep recorded filters attached to their columns after reordering", async ({ I, DT }) => {
+  const table = "#serverMonitoringRecordsTable";
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  DT.waitForLoader();
+  DT.filterContains("nodeName", "web25");
+  I.executeScript(() => { serverMonitoringRecordsTable.colReorder.move(2, 1); });
+  DT.setDates("17.07.2020 13:55", "17.07.2020 14:00", table + "_extfilter");
+  I.waitForText("942940", 10, table + " tbody");
+  I.dontSee("942942", table + " tbody");
+  await DT.hideColumn("Uzol", "serverMonitoringRecordsTable");
+  DT.clearFilter("nodeName");
+  I.waitForText("942942", 10, table + " tbody");
+  DT.checkExtfilterDates("17.07.2020 13:55", "17.07.2020 14:00");
+  await DT.showColumn("Uzol", "serverMonitoringRecordsTable");
+  I.seeInField(".dt-scroll-head input.dt-filter-nodeName", "");
+  DT.resetTable("serverMonitoringRecordsTable");
+});
+
+Scenario("A slow recorded chart response cannot replace a newer period", async ({ I, DT }) => {
+  const table = "#serverMonitoringRecordsTable";
+  I.amOnPage("/apps/server_monitoring/admin/records/");
+  I.waitForVisible("#graphsDiv", 20);
+  const chartRoute = "**/admin/rest/monitoring/search/findByColumns?*pagination=true*";
+  let delayed;
+  await I.mockRoute(chartRoute, route => {
+    if (delayed) return route.continue();
+    delayed = route;
+  });
+  DT.setDates("17.07.2020 13:55", "17.07.2020 14:00", table + "_extfilter");
+  I.waitForText("942942", 10, table + " tbody");
+  DT.setDates("25.07.2020 08:00", "25.07.2020 08:05", ".dt-scroll-head");
+  I.waitForText("991622", 10, table + " tbody");
+  await I.waitForVisible("#graphsDiv", 20);
+  await delayed.fulfill({ json: { content: [] } });
+  // Wait for the delayed AJAX callback as well as the latest chart render.
+  I.waitForFunction(() => window.jQuery.active === 0, 10);
+  I.assertTrue(await I.executeScript(() => {
+    const root = window.am5.registry.rootElements.find(item => item.dom.id === "serverMonitoring-lineMemFree");
+    const chart = root.container.children.values.find(child => child.series && child.xAxes);
+    return chart.series.values.some(series => series.data.values.some(sample => sample.id === 991622));
+  }), "The chart must still show the second period");
+  await I.stopMockingRoute(chartRoute);
 });
 
 Scenario("Export all recorded values ignores the selected period", async ({ I, DT, DTE }) => {

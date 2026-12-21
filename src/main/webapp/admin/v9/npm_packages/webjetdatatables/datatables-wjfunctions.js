@@ -513,25 +513,22 @@ export function bindDialogDragDrop(TABLE) {
  * @param {*} TABLE
  */
 export function bindColumnReorder(TABLE) {
-    TABLE.on( 'column-reorder', function ( e, settings, details ) {
-        //console.log("Som column reorder, details=", details);
+    function syncExternalFilters() {
+        $("#" + TABLE.DATA.id + "_extfilter .dt-extfilter[data-dt-field-name]").each(function () {
+            const column = TABLE.column(this.dataset.dtFieldName + ":name");
+            if (column.any()) this.dataset.dtColumn = column.index();
+        });
+    }
 
-        setTimeout( function () {
-            //fixni atribut data-column-index v druhom riadku hlavicky
-            $("#"+TABLE.DATA.id+"_wrapper .dt-scroll-head table.dataTable thead tr:first th").each(function(i){
-                let $this = $(this);
-                let columnIndex = $this.attr("data-dt-column");
-                //console.log(i+":", this, "index=", columnIndex);
-
-                //najdi extfilter, ak existuje
-                let filter = $("div.dt-extfilter-"+$this.data("dt-field-name"));
-                //console.log("EXT filter=", filter.data("column-index"));
-                if (filter.length>0) {
-                    filter.attr("data-dt-column", columnIndex);
-                }
-            })
-        }, 200 );
-    } );
+    // A saved order can already be applied, including to hidden columns.
+    syncExternalFilters();
+    TABLE.on('column-reorder', function (e, settings, details) {
+        syncExternalFilters();
+        if (!details?.mapping) return;
+        $("#" + TABLE.DATA.id + "_wrapper .dt-filter-labels__link").each(function () {
+            this.dataset.dtColumn = details.mapping[this.dataset.dtColumn];
+        });
+    });
 }
 
 
@@ -1016,7 +1013,7 @@ export function fixDatatableHeaderInputs(tableInstance) {
       '#' + dataId + '_wrapper .dt-format-number--decimal input.form-control, #' + dataId + '_extfilter .dt-format-number--decimal input.form-control'
     ).each(function (key, input) {
         let $this = $(input);
-        $this.on("change", function() {
+        $this.off("change.wjNumberFilter").on("change.wjNumberFilter", function() {
             if ($this.val() != "") $this.addClass("has-value");
             else $this.removeClass("has-value");
 
@@ -1101,8 +1098,9 @@ export function updateFilterSelect(DATA, fieldName) {
  * @param {*} extfilterExists - true if there is external filter
  * @param {*} DATA
  * @param {*} TABLE - optional, if set we will also call fixDatatableHeaderInputs to adhist datatables header selects
+ * @param {boolean} preserveExisting - keep entered values when columns are hidden or shown
  */
-export function initializeHeaderFilters(dataTableSelector, extfilterExists, DATA, TABLE=null) {
+export function initializeHeaderFilters(dataTableSelector, extfilterExists, DATA, TABLE=null, preserveExisting=false) {
     //console.log("initializeHeaderFilters, dataTableSelector=", dataTableSelector, "extfilterExists=", extfilterExists, "DATA=", DATA, "TABLE=", TABLE);
     $(dataTableSelector + ' thead tr:eq(1) th').each(function (index) {
 
@@ -1110,8 +1108,11 @@ export function initializeHeaderFilters(dataTableSelector, extfilterExists, DATA
         $(this).off("selectstart.colReorder");
         $(this).off("mousedown.colReorder touchstart.colReorder");
 
+        if (preserveExisting && $(this).find(".input-group").length) return;
+
         var i = $(this).attr("data-dt-column");
         if (typeof i === "undefined" || i === null) i = index;
+        if (TABLE) i = TABLE.colReorder.transpose(Number(i), "toOriginal");
         var fieldName = DATA.columns[i].data;
         var columnTitle = WJ.htmlToText(DATA.columns[i].title || '');
         var renderFormatForce = DATA.columns[i].renderFormatForce;

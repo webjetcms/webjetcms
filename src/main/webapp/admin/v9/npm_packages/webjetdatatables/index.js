@@ -2507,7 +2507,7 @@ export const dataTableInit = options => {
                             action: function(e, dt, node, config) {
                                 window.dataTableCellVisibilityService.buildConfigDataFromObject(dt.editor().TABLE);
                                 //console.log("Zmena stlpcov, fixujem selecty, dt=", dt.editor(), "config=", config);
-                                dtWJ.initializeHeaderFilters('#' + dt.editor().TABLE.DATA.id + '_wrapper', false, dt.editor().TABLE.DATA, dt.editor().TABLE);
+                                dtWJ.initializeHeaderFilters('#' + dt.editor().TABLE.DATA.id + '_wrapper .dt-scroll-head table', false, dt.editor().TABLE.DATA, dt.editor().TABLE, true);
                             }
                         },
                         {
@@ -3603,11 +3603,14 @@ export const dataTableInit = options => {
 
             let colvisTimeout = null;
             $(dataTableInit).on('column-visibility.dt', function (e, settings, column, state) {
-                //console.log("colvis changed, e=", e);
-                //rerender header filters
+                // A detached select may have missed an AJAX update to its options.
+                if (state) {
+                    const fieldName = $(TABLE.column(column).header(1)).find("select.filter-input").attr("data-dt-name");
+                    if (fieldName) dtWJ.updateFilterSelect(DATA, fieldName);
+                }
                 if (colvisTimeout != null) clearTimeout(colvisTimeout);
                 colvisTimeout = setTimeout(() => {
-                    dtWJ.initializeHeaderFilters(dataTableSelector+"_wrapper div.dt-scroll-head table ", false, DATA, TABLE);
+                    dtWJ.initializeHeaderFilters(dataTableSelector+"_wrapper div.dt-scroll-head table ", false, DATA, TABLE, true);
                 }, 50);
             });
 
@@ -3789,37 +3792,32 @@ export const dataTableInit = options => {
             //Reset field after removed
             $('#' + DATA.id + '_wrapper .dt-filter-labels').on('click', '.dt-filter-labels__link', function () {
 
-                var index = $(this).attr("data-dt-column");
-                var th = $('#' + DATA.id + '_wrapper .dt-scroll-headInner tr:last-child th[data-dt-column="' + index + '"]');
+                const index = Number(this.dataset.dtColumn);
+                // DataTables detaches hidden header cells. Clear their inputs before they are shown again.
+                const column = TABLE.column(index);
+                const th = $(column.header(1));
 
-                //console.log("Reset filter for column index=", index, " th=", th);
+                th.removeClass("has-filter-active");
+                th.find("input.filter-input").val("").removeClass("has-value");
+                th.find("select.filter-input").selectpicker("val", "");
+                th.find("select.filter-input-prepend").selectpicker("val", "contains");
 
-                $(th).find(".form-control-sm").val("");
-                //console.log("Selectpickers=", $(th).find("select"), " index=", index);
-                $(th).find("select").selectpicker("val", "");
-                $(th).find("select").selectpicker("val", "contains");
-                $(th).find(".min").val("");
-                $(th).find(".max").val("");
+                const extfilter = $('#' + DATA.id + '_extfilter div[data-dt-column="' + index + '"]');
+                const extfilterSelect = extfilter.find("select.filter-input");
+                extfilterSelect.val("");
+                if (extfilterSelect.data("selectpicker")) extfilterSelect.selectpicker("refresh");
 
-                //reset extfilter
-                var extfilter = $('#' + DATA.id + '_extfilter div[data-dt-column="' + index + '"]')
-                if (extfilter.length > 0) {
-                    var extfilterSelect = extfilter.find("select");
-                    extfilterSelect.val("");
-                    //console.log("Resetting extfilter=", extfilter, " selectpicker=", extfilterSelect.data("selectpicker"));
-                    if (typeof extfilterSelect.data("selectpicker") !== "undefined") {
-                        //console.log("Updating selectpicker 2");
-                        extfilterSelect.selectpicker('refresh');
-                    }
-                }
-
-                TABLE.column(index).search("");
-                var searchBtn = $(th).find(".filtrujem");
-                if (searchBtn.length > 0) {
-                    searchBtn.trigger("click")
+                column.search("");
+                const searchBtn = th.find(".filtrujem");
+                if (column.visible() && searchBtn.length > 0) {
+                    searchBtn.trigger("click");
                 } else if (extfilter.length > 0) {
-                    extfilter.find("input.min, input.max").val("");
+                    extfilter.find("input.min, input.max").val("").removeClass("has-value");
                     extfilter.find(".filtrujem").trigger("click");
+                } else {
+                    DATA.columns[TABLE.colReorder.transpose(index, "toOriginal")].searchVal = "";
+                    $(this).remove();
+                    TABLE.draw();
                 }
 
                 dtWJ.fixTableSize(TABLE);
