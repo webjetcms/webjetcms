@@ -34,9 +34,11 @@ odtiaľ sa prenesie aj do `build.properties` pre zobrazenie verzie v administrá
 - ```deployGithub``` - pripraví artifakty, vygeneruje SBOM a publikuje SNAPSHOT verziu vrátane SBOM s classifierom ```cyclonedx``` do [GitHub Packages](https://github.com/webjetcms/webjetcms/packages/2426502/versions)
 - ```deployMavenCentral``` - po potvrdení verzie pripraví artifakty, priloží existujúci SBOM z ```ant/sbom/webjetcms.cdx.json``` a vytvorí podpisy. Publikačný ZIP súbor odošle do [Maven Central](https://repo1.maven.org/maven2/com/webjetcms/webjetcms/). SBOM sa znovu negeneruje; použije sa report z predchádzajúceho ```deployGithub``` pre rovnakú verziu.
 
-Spring Boot Gradle plugin vytvára [executable a plain archív](https://docs.spring.io/spring-boot/gradle-plugin/packaging.html#packaging-executable-and-plain-archives). Úloha `bootWar` vytvorí `build/libs/webjetcms.war`, ktorý je spustiteľný cez `java -jar` a zároveň nasaditeľný do externého Tomcatu. Embedded runtime je v ňom uložený v `WEB-INF/lib-provided`, takže ho externý kontajner nenačíta. Štandardná Gradle úloha `war` dostane od Spring Boot pluginu classifier `plain` a vytvorí `build/libs/webjetcms-plain.war`. Legacy Ant úlohy `expandwar` a `finalwar` zámerne rozbaľujú `webjetcms-plain.war`, pretože zodpovedá pôvodnému štandardnému WAR bez Spring Boot loadera a adresára `WEB-INF/lib-provided`.
+Pri vývoji spúšťajte WebJET CMS príkazom `./gradlew bootRun`. Na nasadenie do externého Tomcatu 11 použite `build/libs/webjetcms-plain.war`, ktorý vytvoríte príkazom `./gradlew war`. Tento archív neobsahuje knižnice vstavaného Tomcatu ani Spring Boot loader. Aj Ant úloha `setup` volá `war` a úlohy `expandwar` a `finalwar` rozbaľujú práve tento archív.
 
-Maven/JAR publikácia a plain WAR sú určené pre zákaznícke projekty nasadené do externého Tomcat. Embedded Tomcat slúži iba pre lokálny `bootRun` a executable WAR. Ant úloha `setup` preto volá štandardnú Gradle úlohu `war`, ktorá vytvorí plain WAR.
+Úloha `bootWar` vytvorí `build/libs/webjetcms.war` vo [formáte executable WAR](https://docs.spring.io/spring-boot/gradle-plugin/packaging.html#packaging-executable-and-plain-archives). Aj tento archív môžete nasadiť do externého Tomcatu. Knižnice vstavaného Tomcatu sú oddelené v adresári `WEB-INF/lib-provided`, takže ich externý Tomcat nenačíta.
+
+!> WebJET CMS zatiaľ nepodporuje priame spustenie zabaleného WAR cez `java -jar`. Na prácu so súbormi potrebuje rozbalený webový priečinok.
 
 Pri priamom spustení Ant úlohy je potrebné najskôr aktivovať verziu Node.js definovanú v koreňovom súbore `.nvmrc` príkazmi `nvm install` a `nvm use`. Skript `ant/deploy.sh` tieto príkazy vykoná automaticky.
 
