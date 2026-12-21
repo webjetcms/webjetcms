@@ -44,6 +44,8 @@ template#elfinder-empty-folder
 script.
     elFinder.prototype._options.uiOptions.path.toWorkzone = true;
     elFinder.prototype._options.uiOptions.cwd.iconsView.preserveExtension = true;
+    // Match TreeCommandExecutor's search limit so every matching folder's ancestors are in the DOM.
+    elFinder.prototype._options.uiOptions.tree.subTreeMax = 10000;
     // Let search populate the native tree without notifying the file list of newly created items.
     const initTree = $.fn.elfindertree;
     $.fn.elfindertree = function(finder, options) {

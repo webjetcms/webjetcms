@@ -39,6 +39,46 @@ Scenario('folder tree search preserves hierarchy and clears empty results', ({ I
     I.seeElement(banners);
 });
 
+Data([
+    { page: 'dialog', siblings: 100 },
+    { page: 'index', siblings: 5000 }
+]).Scenario('folder tree search finds a child beyond the previous page limit', async ({ I, current }) => {
+    const root = 'iwcm_1_';
+    const images = 'iwcm_1_L2ltYWdlcw_E_E';
+    const banners = '#nav-iwcm_1_L2ltYWdlcy9iYW5uZXJ5';
+    const connector = '**/admin/elfinder-connector/**';
+    await I.mockRoute(connector, async route => {
+        const params = new URLSearchParams(route.request().postData());
+        if (params.get('cmd') !== 'open' || params.get('target') !== root) return route.fallback();
+
+        // Put Images just beyond the old page boundary. Keep search and navigation on the real connector.
+        const data = await (await route.fetch()).json();
+        data.files = data.files.filter(file => file.phash !== root || file.hash === images);
+        for (let i = 0; i < current.siblings; i++) {
+            data.files.push({
+                hash: root + 'autotest' + i, phash: root, name: '000-autotest-' + i,
+                mime: 'directory', read: 1, write: 0, dirs: 0, size: 0
+            });
+        }
+        await route.fulfill({ json: data });
+    });
+
+    I.amOnPage('/admin/v9/files/' + current.page + '/#elf_' + root);
+    I.waitForVisible('#nav-iwcm_1_autotest0', 15);
+    I.stopMockingRoute(connector);
+    I.fillField('.elfinder-tree-search input', 'bannery');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-tree-search[aria-busy="false"]', 45);
+    I.seeElement(banners + '.elfinder-tree-search-match');
+    I.dontSeeElement('#nav-iwcm_1_autotest0');
+    I.click(banners);
+    I.waitForText('bannery', 10, '.elfinder-path-cwd');
+    I.waitForElement('#nav-iwcm_1_L2ltYWdlcy9hcHBz', 10);
+    I.clickCss('.elfinder-tree-search .btn-clear');
+    I.waitForVisible('#nav-iwcm_1_autotest0', 10);
+    I.seeElement(banners);
+});
+
 Scenario('folder tree is disabled while searching and recovers after clear or failure', async ({ I }) => {
     let release, match;
     const pending = new Promise(resolve => { release = resolve; });
