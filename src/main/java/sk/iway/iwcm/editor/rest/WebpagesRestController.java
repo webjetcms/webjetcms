@@ -216,8 +216,9 @@ public class WebpagesRestController extends WebpagesDatatable {
     }
 
     /**
-     * Handles optional file cleanup for a single deletion. An enclosing Editor batch finishes
-     * cleanup for its selected rows after processing the batch.
+     * Appends the cleanup summary to a standalone deletion's existing notifications
+     * so warnings from the page editor reach the caller too. For a batch, the
+     * enclosing Editor request reports one summary after processing all rows.
      *
      * @param id page ID to delete
      * @param entity submitted page containing the cleanup choice
@@ -227,8 +228,12 @@ public class WebpagesRestController extends WebpagesDatatable {
     public ResponseEntity<Map<String, Object>> delete(@PathVariable("id") long id, @RequestBody DocDetails entity) {
         // The enclosing Editor request already selected its rows and will finish the whole batch.
         if (!selectForFileCleanup(id, entity)) return super.delete(id, entity);
-        return deleteWithFileCleanup(() -> super.delete(id, entity),
-            (body, summary) -> body.put("notify", List.of(summary)));
+        return deleteWithFileCleanup(() -> super.delete(id, entity), (body, summary) -> {
+            List<Object> notices = new ArrayList<>();
+            if (body.get("notify") instanceof List<?> existing) notices.addAll(existing);
+            notices.add(summary);
+            body.put("notify", notices);
+        });
     }
 
     /**
