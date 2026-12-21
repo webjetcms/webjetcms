@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.ServletException;
+import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.doc.DocDetails;
@@ -48,6 +49,7 @@ public class HeatMapPreviewController {
         if (template != null) document.setTempName(template.getTempName());
 
         HeatMapPreviewRequest previewRequest = new HeatMapPreviewRequest(request, docId);
+        request.setAttribute(PageLng.REQUEST_ONLY, Boolean.TRUE);
         request.setAttribute("heatMapPreview", Boolean.TRUE);
         request.setAttribute("isPreview", Boolean.TRUE);
         request.setAttribute("NO_WJTOOLBAR", Boolean.TRUE);

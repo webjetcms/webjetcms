@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -16,6 +19,7 @@ import java.util.List;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,8 +30,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.server.ResponseStatusException;
 
-import sk.iway.iwcm.SetCharacterEncodingFilter;
+import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService.PreviewSelection;
@@ -53,7 +58,13 @@ class HeatMapPreviewControllerTest {
         Object editorDraft = new Object();
         session.setAttribute("ShowdocAction.showDocData", editorDraft);
         session.setAttribute("preview.editorDomainName", "public.example");
+        session.setAttribute("lng", "sk");
         request.setSession(session);
+        request.setCookies(new Cookie("lng", "sk"));
+        doAnswer(call -> {
+            PageLng.setUserLng(call.getArgument(0), response, "en");
+            return null;
+        }).when(dispatcher).forward(any(), same(response));
         request.addParameter("historyid", "999");
         request.addParameter("domain", "untrusted.example");
         request.addParameter("docid", "456");
@@ -77,8 +88,11 @@ class HeatMapPreviewControllerTest {
         }
 
         ArgumentCaptor<ServletRequest> forwarded = ArgumentCaptor.forClass(ServletRequest.class);
-        verify(dispatcher).forward(forwarded.capture(), org.mockito.ArgumentMatchers.same(response));
+        verify(dispatcher).forward(forwarded.capture(), same(response));
         HttpServletRequest preview = (HttpServletRequest) forwarded.getValue();
+        assertEquals("en", PageLng.getUserLng(preview));
+        assertEquals("sk", session.getAttribute("lng"));
+        assertNull(response.getCookie("lng"));
         assertEquals("123", preview.getParameter("docid"));
         assertEquals(List.of("docid"), Collections.list(preview.getParameterNames()));
         assertEquals(1, preview.getParameterMap().size());
