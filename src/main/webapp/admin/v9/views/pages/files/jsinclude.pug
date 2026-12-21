@@ -687,14 +687,25 @@ script.
                 });
             });
         });
-        finder.bind('cwdhasheschange', function(event) {
-            // elFinder otherwise shows the size of the original directory even for zero results.
-            if (finder.searchStatus.state !== 2) return;
-            const bytes = event.data.reduce((sum, hash) => sum + (Number(finder.file(hash)?.size) || 0), 0);
+        function updateFolderStat(event) {
             const stat = finder.getUI('stat');
+            const volumeId = finder.file(finder.root())?.volumeid;
+            // These volumes use size for page ordering or archive IDs.
+            if (volumeId === 'iwcm_doc_group_volume' || volumeId === 'iwcm_archiv_volume') {
+                const count = event?.data.length ?? Object.keys(finder.files(finder.cwd().hash)).length;
+                const text = finder.i18n('items') + ': ' + count;
+                stat.text(text).attr('title', text);
+                return;
+            }
+
+            // elFinder otherwise shows the size of the original directory even for zero results.
+            if (!event || finder.searchStatus.state !== 2) return;
+            const bytes = event.data.reduce((sum, hash) => sum + (Number(finder.file(hash)?.size) || 0), 0);
             stat.children('.elfinder-stat-size').text(finder.i18n('sum') + ': ' + finder.formatSize(bytes));
             stat.attr('title', stat.text());
-        });
+        }
+        finder.bind('cwdhasheschange', updateFolderStat);
+        updateFolderStat();
 
         // elFinder clears the field without firing searchend while the first request is pending.
         function cancelPendingSearch() {

@@ -503,46 +503,54 @@ Scenario('a failed file search returns to the current folder and shows its error
     I.stopMockingRoute('**/admin/elfinder-connector/**');
 });
 
-Scenario('search webpages', ({I}) => {
+Scenario('search webpages', async ({ I }) => {
+    const input = '.elfinder-button-search input[name="wjsearch"]';
+    const stat = '.elfinder-statusbar > .elfinder-stat-size';
+    const items = '.elfinder-cwd-wrapper .elfinder-cwd-file';
+    const attributes = '#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0';
+    const checkItemCount = (count) => {
+        const text = 'Položky: ' + count;
+        I.seeTextEquals(text, stat);
+        I.seeElement(`${stat}:is([title="${text}"], [data-bs-original-title="${text}"])`);
+    };
 
-    //webpages/Aplikacie/
+    // Web pages / Aplikácie
     I.amOnPage("/admin/elFinder/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3");
-
-    //atributy-stranky
     I.waitForText("Atribúty stránky", 10, "div.elfinder-cwd-wrapper");
-    I.seeElement("#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0");
+    I.seeElement(attributes);
+    // elFinder renders large folders in batches, so the DOM contains only part of the listing.
+    const total = await I.executeScript(() => Object.keys(elFinderInstance.files(elFinderInstance.cwd().hash)).length);
+    checkItemCount(total);
 
-    //
     I.say("Searching in current directory");
-    I.fillField("div.elfinder-button-search input", "galer");
-    I.waitForElement("div.elfinder-button-search-menu", 10);
-    I.wait(0.5);
-    I.clickCss("label[for=elfinder-finderSearchFromCwd]");
-    I.waitForLoader(".WJLoaderDiv");
-    //Galery
+    I.fillField(input, 'galer');
+    I.clickCss('label[for=elfinder-finderSearchFromCwd]');
+    I.waitForInvisible(attributes, 10);
     I.see("Galery", "div.elfinder-cwd-wrapper");
     I.seeElement("#iwcm_doc_group_volume_L2RvYzo1OTA3MQ_E_E");
-    //Atribúty stránky
     I.dontSee("Atribúty stránky", "div.elfinder-cwd-wrapper");
-    I.dontSeeElement("#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0");
+    checkItemCount(await I.grabNumberOfVisibleElements(items));
 
-    //
     I.say("Searching in current directory and subdirectories");
-    I.fillField("div.elfinder-button-search input", "galer");
-    I.waitForElement("div.elfinder-button-search-menu", 10);
-    I.wait(0.5);
+    I.focus(input);
     I.clickCss("label[for=elfinder-finderSearchFromCwdRecursive]");
-    I.waitForLoader(".WJLoaderDiv");
-    //Galery
+    I.waitForVisible('#iwcm_doc_group_volume_L2RvYzo0NTkyNg_E_E', 10);
     I.see("Galery", "div.elfinder-cwd-wrapper");
     I.seeElement("#iwcm_doc_group_volume_L2RvYzo1OTA3MQ_E_E");
-    //Galeria
     I.see("Galéria", "div.elfinder-cwd-wrapper");
-    I.seeElement("#iwcm_doc_group_volume_L2RvYzo0NTkyNg_E_E");
-    //Atribúty stránky
     I.dontSee("Atribúty stránky", "div.elfinder-cwd-wrapper");
-    I.dontSeeElement("#iwcm_doc_group_volume_L2dyb3VwOjQ5MzM0");
-})
+    I.dontSeeElement(attributes);
+    checkItemCount(await I.grabNumberOfVisibleElements(items));
+
+    I.fillField(input, 'autotest-missing-search-result');
+    I.pressKey('Enter');
+    I.waitForVisible('.elfinder-search-empty', 10);
+    checkItemCount(0);
+
+    I.clearField(input);
+    I.waitForVisible(attributes, 10);
+    checkItemCount(total);
+});
 
 Scenario('editing a web page search result opens the page editor in a new tab', async ({ I }) => {
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_doc_group_volume_L2dyb3VwOjE1MjU3');
