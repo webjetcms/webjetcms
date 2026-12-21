@@ -1,4 +1,4 @@
-<%@page import="sk.iway.iwcm.Tools"%><%@page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.Constants,sk.iway.iwcm.JsonTools,java.util.List,java.util.ArrayList"%><%@ page import="sk.iway.iwcm.components.dictionary.DictionaryDB"%><%@ page import="sk.iway.iwcm.editor.InlineEditor"%><%
+<%@page import="sk.iway.iwcm.Tools"%><%@page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.Constants,sk.iway.iwcm.JsonTools,java.util.List,java.util.ArrayList"%><%@ page import="sk.iway.iwcm.components.dictionary.DictionaryDB"%><%
 	sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/javascript");
 	sk.iway.iwcm.PathFilter.setStaticContentHeaders("/_tmp_/ckeditor/custom/config.js", null, request, response);
 %><%@ page pageEncoding="utf-8" contentType="text/javascript" %><%@
@@ -190,16 +190,13 @@ CKEDITOR.editorConfig = function( config )
 	config.fontAwesomeCustomIcons = "<%=Constants.getString("editorFontAwesomeCustomIcons").replaceAll("\r", "\\\\r").replaceAll("\n", "\\\\n")%>";
 
 	config.toolbar = [
-		<% if ("true".equals(Tools.getRequestParameter(request, "inline"))) { %>
-           //{ name: 'publish', items: ['InlinePublish']},
-		<% } %>
 		<%
-		if ("pageBuilder".equals(Tools.getRequestParameter(request, "inlineMode")))
-		{
-			//toto nam ziadno nepomoze: toolbar += ",{ name: 'Layout', items: ['layout-desktop',';','layout-tablet','layout-mobile']}";
+		// Only the legacy inline toolbar provides GridEditorInit and the layout commands.
+		String inlineMode = Tools.getRequestParameter(request, "inlineMode");
+		if ("true".equals(Tools.getRequestParameter(request, "inline")) && !"pageBuilder".equals(inlineMode)
+				&& (Constants.getBoolean("gridEditorEnabled") || "gridEditor".equals(inlineMode))) {
+			toolbar += ",{ name: 'Layout', items: ['GridEditor','layout-desktop',';','layout-tablet','layout-mobile']}";
 		}
-		else if( Constants.getBoolean("gridEditorEnabled") || InlineEditor.EditingMode.gridEditor.toString().equals(Tools.getRequestParameter(request, "inlineMode")) ) toolbar += ",{ name: 'Layout', items: ['GridEditor','layout-desktop',';','layout-tablet','layout-mobile']}";
-
 		toolbar += ",{ name: 'AI', items: ['Aibutton']}";
 
 		if (Tools.isNotEmpty(Constants.getString("ckeditor_pictureDialogBreakpoints")) && toolbar.contains("WebjetPicture")==false)
