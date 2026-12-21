@@ -1,17 +1,19 @@
 # Úprava souborů
 
-Jelikož úprava souborů v aplikaci [Průzkumník](../../fbrowser/README.md) má několik stavů, věnujeme se jí v této samostatné sekcí.
+V [Průzkumníku](../../fbrowser/README.md) vyberte soubor a na kartě **Nástroje** nebo v kontextové nabídce klikněte na **Upravit**. Podle typu a umístění souboru se otevře příslušný editor.
 
-Při úpravě textových souborů jako `.text .json .properties` se vyvolá dialogové okno, podobně jako v případě **Náhled**. Rozdíl je v tom, že toto dialogové okno může být otevřeno pro více souborů současně a umožňuje úpravu samotného souboru.
+Každý textový soubor, například `.txt`, `.json` nebo `.properties`, se otevře v samostatném okně editoru. Velikost okna změníte tažením za okraj. Tlačítkem v záhlaví okno maximalizujete. Editor se přizpůsobí velikosti okna.
 
-![](edit_file.png)
+Pokud si chcete soubor jen přečíst, zvolte **Náhled**. Pro změnu obsahu zvolte **Upravit**. Kliknutím na **Uložit** změny uložíte a můžete pokračovat v úpravách. Před otevřením dalšího souboru zvolte **Uložit & zavřít**.
 
-Úprava obrázků se liší podle lokality souboru.
+![Úprava souboru HTML v textovém editoru](edit_file.png)
 
-Pokud cesta obrázku **obsahuje** část `/gallery`, znamená to, že je to obrázek z galerie. V takovém případě se otevře v novém okně prohlížeče aplikace [galerie](../../../../redactor/apps/gallery/README.md), kde se pro daný obrázek automaticky otevře editor.
+Pokud ve větvi **Seznam web stránek** vyberete položku HTML a kliknete na **Upravit**, otevře se editor dané stránky na nové kartě prohlížeče.
 
-![](edit_image_gallery.png)
+U obrázků ve složce `gallery` nebo v jejích podsložkách se na nové kartě prohlížeče otevře [Galerie](../../../../redactor/apps/gallery/README.md) s editorem vybraného obrázku.
 
-Pokud cesta obrázku **neobsahuje** část `/gallery`, otevře se dialogové okno s editorem obrázků, který je stejný jako v případě editoru aplikace [galerie](../../../../redactor/apps/gallery/README.md). 
+![Úprava obrázku v Galerii](edit_image_gallery.png)
 
-![](edit_image_tui.png)
+U obrázků uložených mimo složku `gallery` se otevře samostatné okno se stejným editorem obrázků, jaký používá [Galerie](../../../../redactor/apps/gallery/README.md).
+
+![Samostatné okno editoru obrázků](edit_image_tui.png)
