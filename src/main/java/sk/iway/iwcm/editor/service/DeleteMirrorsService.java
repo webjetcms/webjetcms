@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.GroupMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.MirroringService;
@@ -25,6 +26,8 @@ import sk.iway.iwcm.editor.rest.DeleteMirrorsResult;
 
 /**
  * Previews direct mirrors targeted by deletion without expanding folder contents or deleting data.
+ * The mandatory mirror warning and the optional file list have separate failure handling
+ * so a storage problem cannot hide the other pages affected by deletion.
  */
 @Service
 public class DeleteMirrorsService {
@@ -42,7 +45,7 @@ public class DeleteMirrorsService {
      *
      * @param ids selected page IDs
      * @param user current administration user
-     * @return direct page mirrors available for the delete confirmation
+     * @return mirror warnings and whether at least one selected page can offer cleanup
      */
     public DeleteMirrorsResult getPageMirrors(List<Integer> ids, Identity user) {
         Set<Integer> selectedIds = getSelectedIds(ids);
@@ -53,7 +56,7 @@ public class DeleteMirrorsService {
         for (int id : selectedIds) {
             DocDetails doc = getSelectedPage(id, user);
 
-            if (!result.isPageFileCleanupAvailable() && editorService.canChooseFileCleanup(doc)) {
+            if (!result.isPageFileCleanupAvailable() && offerFileCleanup(doc)) {
                 result.setPageFileCleanupAvailable(true);
                 result.setPageFileCleanupDefaultChecked(Constants.getBoolean("editorDeleteUnusedPageFilesDefault"));
             }
@@ -73,7 +76,34 @@ public class DeleteMirrorsService {
         return result;
     }
 
-    /** Lists unused files only for selected pages the administrator can delete immediately with file cleanup. */
+    /**
+     * Offers cleanup only when eligibility can be established. If the history
+     * lookup fails, the dialog can still show the mandatory mirror warning.
+     *
+     * @param page selected page whose access has already been checked
+     * @return true if the editor can offer immediate cleanup for this page
+     */
+    private boolean offerFileCleanup(DocDetails page) {
+        try {
+            return editorService.canChooseFileCleanup(page);
+        } catch (RuntimeException ex) {
+            // A failed media lookup must not prevent the mandatory mirror preview or ordinary deletion.
+            Logger.error(DeleteMirrorsService.class, ex);
+            return false;
+        }
+    }
+
+    /**
+     * Rechecks access and cleanup eligibility for the separate file request.
+     * A failed scan must reach the dialog so it can disable cleanup instead of
+     * presenting a partial list as a complete preview.
+     *
+     * @param ids selected page IDs, which may include duplicates or pages requiring approval
+     * @param user administrator requesting the preview
+     * @return one file list per distinct eligible page, including empty lists
+     * @throws IOException if a storage location or site source cannot be read
+     * @throws SQLException if page or file references cannot be queried
+     */
     public List<PageMediaCleanup.PageFiles> getPageFiles(List<Integer> ids, Identity user) throws IOException, SQLException {
         List<DocDetails> pages = new ArrayList<>();
         for (int id : getSelectedIds(ids)) {
