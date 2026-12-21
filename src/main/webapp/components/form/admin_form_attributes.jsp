@@ -3,11 +3,7 @@
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Tools" %><%@
-taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld" %><%@
-taglib prefix="iway" uri="/WEB-INF/iway.tld" %><%@
-taglib prefix="display" uri="/WEB-INF/displaytag.tld" %><%@
-taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%><%@
-taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
+taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld" %>
 <iwcm:checkLogon admin="true" perms="cmp_form"/>
 <%
 java.util.Map<String, String> attributes = FormSettingsService.load(Tools.getRequestParameter(request, "formname"));
@@ -19,7 +15,8 @@ if (Tools.isEmpty(attributes.get("recipients")) && user != null)
 	attributes.put("recipients", user.getEmail());
 }
 
-request.setAttribute("formAttributes", attributes);
+java.util.function.Function<String, String> inputValue = key ->
+	ResponseUtils.filter(java.util.Objects.toString(attributes.get(key), ""));
 %>
 <%@page import="sk.iway.iwcm.components.form_settings.rest.FormSettingsService"%>
 <%@page import="sk.iway.iwcm.users.UsersDB"%>
@@ -98,38 +95,38 @@ function saveAttributes(that)
 <table cellpadding="3" class="formAttributes">
 		<tr>
 			<td><iwcm:text key="editor.form.recipients" /></td>
-			<td><input type="text" id="attribute_recipients_id" name="attribute_recipients" class="email" size="40" value="${formAttributes['recipients']}" title="<iwcm:text key="editor.form.recipients"/>" /></td>
+			<td><input type="text" id="attribute_recipients_id" name="attribute_recipients" class="email" size="40" value="<%=inputValue.apply("recipients")%>" title="<iwcm:text key="editor.form.recipients"/>" /></td>
 		</tr>
 
 		<tr>
 			<td><iwcm:text key="editor.form.cc_emails" /></td>
-			<td><input type="text" name="attribute_ccEmails" class="email" size="40" value="${formAttributes['ccEmails']}" title="<iwcm:text key="editor.form.help.cc_emails"/>" /></td>
+			<td><input type="text" name="attribute_ccEmails" class="email" size="40" value="<%=inputValue.apply("ccEmails")%>" title="<iwcm:text key="editor.form.help.cc_emails"/>" /></td>
 		</tr>
 
 		<tr><td><iwcm:text key="editor.form.bcc_emails" /></td>
-		<td><input type="text" name="attribute_bccEmails" class="email" size="40" value="${formAttributes['bccEmails']}" title="<iwcm:text key="editor.form.help.bcc_emails"/>" />
+		<td><input type="text" name="attribute_bccEmails" class="email" size="40" value="<%=inputValue.apply("bccEmails")%>" title="<iwcm:text key="editor.form.help.bcc_emails"/>" />
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.reply_to_emails" /></td>
-		<td><input type="text" name="attribute_replyTo" class="email" size="40" value="${formAttributes['replyTo']}" title="<iwcm:text key="editor.form.reply_to_emails"/>" />
+		<td><input type="text" name="attribute_replyTo" class="email" size="40" value="<%=inputValue.apply("replyTo")%>" title="<iwcm:text key="editor.form.reply_to_emails"/>" />
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.subject" /></td>
-		<td><input type="text" name="attribute_subject" class="" value="${formAttributes['subject']}" title="<iwcm:text key="editor.form.help.subject"/>" />
+		<td><input type="text" name="attribute_subject" class="" value="<%=inputValue.apply("subject")%>" title="<iwcm:text key="editor.form.help.subject"/>" />
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.savedb" /></td>
-		<td><input type="text" name="attribute_savedb" class="" value="${formAttributes['savedb']}" title="<iwcm:text key="editor.form.help.savedb"/>" />
+		<td><input type="text" name="attribute_savedb" class="" value="<%=inputValue.apply("savedb")%>" title="<iwcm:text key="editor.form.help.savedb"/>" />
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.forward" /></td>
-		<td><input type="text" size="40" name="attribute_forward" class="" value="${formAttributes['forward']}" title="<iwcm:text key="editor.form.help.forward"/>" />
+		<td><input type="text" size="40" name="attribute_forward" class="" value="<%=inputValue.apply("forward")%>" title="<iwcm:text key="editor.form.help.forward"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="forward_button"
 				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.forward_fail" /></td>
-		<td><input type="text" size="40" name="attribute_forwardFail" class="" value="${formAttributes['forwardFail']}" title="<iwcm:text key="editor.form.help.forward_fail"/>" />
+		<td><input type="text" size="40" name="attribute_forwardFail" class="" value="<%=inputValue.apply("forwardFail")%>" title="<iwcm:text key="editor.form.help.forward_fail"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value='<iwcm:text key="editor.form.choose" />'  id="forward_fail_button"
 				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
 		</td></tr>
@@ -143,13 +140,13 @@ function saveAttributes(that)
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.use_form_doc_id" /></td>
-		<td><input type="text" size="4"  name="attribute_useFormDocId" class="" value="${formAttributes['useFormDocId']}" title="<iwcm:text key="editor.form.help.use_form_doc_id"/>" />
+		<td><input type="text" size="4"  name="attribute_useFormDocId" class="" value="<%=inputValue.apply("useFormDocId")%>" title="<iwcm:text key="editor.form.help.use_form_doc_id"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="use_form_doc_id_button"
 				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
 		</td></tr>
 
 		<tr><td><iwcm:text key="editor.form.use_form_mail_doc_id" /></td>
-		<td><input type="text" size="4" name="attribute_useFormMailDocId" class="" value="${formAttributes['useFormMailDocId']}" title="<iwcm:text key="editor.form.help.use_form_mail_doc_id"/>" />
+		<td><input type="text" size="4" name="attribute_useFormMailDocId" class="" value="<%=inputValue.apply("useFormMailDocId")%>" title="<iwcm:text key="editor.form.help.use_form_mail_doc_id"/>" />
 			<input type="button" class="btn btn-sm btn-outline-secondary button70" value="<iwcm:text key="editor.form.choose"/>"  id="use_form_mail_doc_id_button"
 				 onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
 		</td></tr>
@@ -171,11 +168,11 @@ function saveAttributes(that)
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.overwrite_old_forms"/>"><iwcm:text key="editor.form.overwrite_old_forms" /></label></td>
-		<td><input type="checkbox" name="attribute_overwriteOldForms" class=inputcheckbox" value="true" <%="true".equalsIgnoreCase(attributes.get("overwriteOldForms")) ? " checked " : "" %> title="<iwcm:text key="editor.form.help.overwrite_old_forms"/>" />
+		<td><input type="checkbox" name="attribute_overwriteOldForms" class="inputcheckbox" value="true" <%="true".equalsIgnoreCase(attributes.get("overwriteOldForms")) ? " checked " : "" %> title="<iwcm:text key="editor.form.help.overwrite_old_forms"/>" />
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.message_as_attach"/>"><iwcm:text key="editor.form.message_as_attach" /></label></td>
-		<td><input type="checkbox" name="attribute_messageAsAttach" id="messageAsAttachId" class=inputcheckbox" value="true" onclick="showFileName(this);" <%="true".equalsIgnoreCase(attributes.get("messageAsAttach")) ? " checked " : "" %> title="<iwcm:text key="editor.form.message_as_attach"/>" />
+		<td><input type="checkbox" name="attribute_messageAsAttach" id="messageAsAttachId" class="inputcheckbox" value="true" onclick="showFileName(this);" <%="true".equalsIgnoreCase(attributes.get("messageAsAttach")) ? " checked " : "" %> title="<iwcm:text key="editor.form.message_as_attach"/>" />
 		</td></tr>
 
         <tr>
@@ -183,31 +180,31 @@ function saveAttributes(that)
                 <label for="attribute-doubleOptIn" title="<iwcm:text key="editor.form.help.doubleOptIn"/>"><iwcm:text key="editor.form.doubleOptIn" /></label>
             </td>
             <td>
-                <input type="checkbox" name="attribute_doubleOptIn" id="attribute-doubleOptIn" class=inputcheckbox" value="true" <%="true".equalsIgnoreCase(attributes.get("doubleOptIn")) ? " checked " : "" %> title="<iwcm:text key="editor.form.help.doubleOptIn"/>" />
+                <input type="checkbox" name="attribute_doubleOptIn" id="attribute-doubleOptIn" class="inputcheckbox" value="true" <%="true".equalsIgnoreCase(attributes.get("doubleOptIn")) ? " checked " : "" %> title="<iwcm:text key="editor.form.help.doubleOptIn"/>" />
             </td>
         </tr>
 
 		<tr><td class="attFileName"><label title="<iwcm:text key="editor.form.message_as_attach_file_name"/>"><iwcm:text key="editor.form.message_as_attach_file_name" /></label></td>
-		<td class="attFileName"><input type="text" name="attribute_messageAsAttachFileName" class="" value="<%=attributes.get("messageAsAttachFileName") == null ? "priloha.html" : attributes.get("messageAsAttachFileName")%>" />
+		<td class="attFileName"><input type="text" name="attribute_messageAsAttachFileName" class="" value="<%=attributes.get("messageAsAttachFileName") == null ? "priloha.html" : inputValue.apply("messageAsAttachFileName")%>" />
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.send_user_info_doc_id"/>"><iwcm:text key="editor.form.send_user_info_doc_id" /></label></td>
-			<td><input type="docid" size="4"  name="attribute_formMailSendUserInfoDocId" class="inputtext" value="${formAttributes['formMailSendUserInfoDocId']}" title="<iwcm:text key="editor.form.help.send_user_info_doc_id"/>" />
+			<td><input type="docid" size="4"  name="attribute_formMailSendUserInfoDocId" class="inputtext" value="<%=inputValue.apply("formMailSendUserInfoDocId")%>" title="<iwcm:text key="editor.form.help.send_user_info_doc_id"/>" />
 		   <input type="button" class="btn btn-sm btn-outline-secondary button70" value='<iwcm:text key="editor.form.choose"/>'  id="info_docid_button" onclick='lastPressed=this; popupFromDialog("/admin/user_adddoc.jsp", 450, 340);'/>
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.fields_emaiL_header"/>"><iwcm:text key="editor.form.fields_email_header" /></label></td>
-			<td><input type="text" name="attribute_fieldsEmailHeader" class="" value="${formAttributes['fieldsEmailHeader']}" title="<iwcm:text key="editor.form.help.fields_email_header"/>" />
+			<td><input type="text" name="attribute_fieldsEmailHeader" class="" value="<%=inputValue.apply("fieldsEmailHeader")%>" title="<iwcm:text key="editor.form.help.fields_email_header"/>" />
 		</td></tr>
 
 		<tr><td><label title="<iwcm:text key="editor.form.help.afterSendInterceptor"/>"><iwcm:text key="editor.form.afterSendInterceptor" /></label></td>
-		<td><input type="text" name="attribute_afterSendInterceptor" class="" size="40" id="attribute-afterSendInterceptor" value="${formAttributes['afterSendInterceptor']}" title="<iwcm:text key="editor.form.help.afterSendInterceptor"/>" />
+		<td><input type="text" name="attribute_afterSendInterceptor" class="" size="40" id="attribute-afterSendInterceptor" value="<%=inputValue.apply("afterSendInterceptor")%>" title="<iwcm:text key="editor.form.help.afterSendInterceptor"/>" />
 		</td></tr>
 
 		<iwcm:menu name="cmp_crypto">
 			<tr><td><label for="attribute_encryptKey"><iwcm:text key="components.form.encryptionKey" /></label></td>
 			<td>
-				<textarea name="attribute_encryptKey" class="form-control" id="attribute_encryptKey" style="height: 190px; width: 99%; font-size: 10px !important;" placeholder="encrypt_key-..."><%=attributes.get("encryptKey") != null ? ResponseUtils.filter(attributes.get("encryptKey")) : ""%></textarea>
+				<textarea name="attribute_encryptKey" class="form-control" id="attribute_encryptKey" style="height: 190px; width: 99%; font-size: 10px !important;" placeholder="encrypt_key-..."><%=inputValue.apply("encryptKey")%></textarea>
 				<div class="comment">
 					<iwcm:text key="components.form.enterEncryptionKey"/>
 				</div>
@@ -228,14 +225,6 @@ $("table.formAttributes input").on("keyup keydown", function(e) {
 	else if (e.keyCode == 9 || e.keyCode == 13) e.stopPropagation();
 });
 </script>
-<%
-String recipients = attributes.get("recipients");
-if (Tools.isNotEmpty(recipients)) {
-%>
-	<script type="text/javascript">
-	$("#attribute_recipients_id").val("<%=ResponseUtils.filter(recipients) %>");
-	</script>
-<% } %>
 <script type="text/javascript">
 	$('#attribute-afterSendInterceptor').autocomplete({
         source: "/components/form/admin_form_attributes_interceptor_ajax.jsp",
