@@ -94,6 +94,36 @@ class StatDBTest extends BaseWebjetTest {
         }
     }
 
+    /** Banners still need the bot flag on unmeasured pages, without starting statistics collection. */
+    @ParameterizedTest
+    @CsvSource({
+        "Mozilla/5.0 (compatible; ExampleBot/1.0), bot, true",
+        "Mozilla/5.0 (Windows NT 10.0), bot, false",
+        "ExampleCrawler, bot, true",
+        ", bot, true",
+        "Mozilla/5.0 (compatible; ExampleBot/1.0), '', false"
+    })
+    void identifiesBotsOnUnmeasuredPages(String userAgent, String disabled, boolean bot) {
+        var request = new MockHttpServletRequest();
+        if (userAgent != null) request.addHeader("User-Agent", userAgent);
+        var session = request.getSession();
+        session.setMaxInactiveInterval(1800);
+        try (var modes = mockStatic(StatisticsMode.class);
+                var constants = mockStatic(Constants.class)) {
+            constants.when(() -> Constants.getString("statMode")).thenReturn("new");
+            constants.when(() -> Constants.getString("statDisableUserAgent")).thenReturn(disabled);
+            modes.when(() -> StatisticsMode.forDocument(UNMEASURED)).thenReturn(StatisticsMode.OFF);
+
+            StatDB.add(session, request, new MockHttpServletResponse(), UNMEASURED);
+
+            assertEquals(bot ? "true" : null, request.getAttribute("StatDB.isSearchEngine"));
+            assertEquals(bot ? 20 : 1800, session.getMaxInactiveInterval());
+            assertEquals(UNMEASURED, session.getAttribute("stat_last_doc_id"));
+            assertNull(session.getAttribute("stat_last_time"));
+            assertNull(session.getAttribute(StatDB.BROWSER_DETECTOR));
+        }
+    }
+
     /** Requests excluded from statistics entirely must not change the previous page. */
     @ParameterizedTest
     @ValueSource(strings = {"heatMapPreview", "dmail", "none"})

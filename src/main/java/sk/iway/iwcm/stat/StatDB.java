@@ -549,6 +549,7 @@ public class StatDB extends DB
 		// Keep the source of the next view without recording a view or changing its timestamp.
 		if (StatisticsMode.forDocument(docId) == StatisticsMode.OFF)
 		{
+			if (!BrowserDetector.isStatUserAgentAllowed(request)) markSearchEngine(session, request);
 			Tools.sessionSetAttribute(session, "stat_last_doc_id", docId);
 			return;
 		}
@@ -622,8 +623,7 @@ public class StatDB extends DB
 			}
 			else
 			{
-				request.setAttribute("StatDB.isSearchEngine", "true");
-				session.setMaxInactiveInterval(20);
+				markSearchEngine(session, request);
 			}
 			/**
 			 * stat_views sa uklada pre vsetkych navstevnikov stranky, rozdeluju sa na zaklade browser_id
@@ -635,6 +635,12 @@ public class StatDB extends DB
 		{
 			sk.iway.iwcm.Logger.error(ex);
 		}
+	}
+
+	private static void markSearchEngine(HttpSession session, HttpServletRequest request)
+	{
+		request.setAttribute("StatDB.isSearchEngine", "true");
+		session.setMaxInactiveInterval(20);
 	}
 
 	/**
