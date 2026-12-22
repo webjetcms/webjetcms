@@ -116,6 +116,10 @@ public class AiTempFileStorage {
         }
     }
 
+    static String normalizeImageName(String fileName) {
+        return DocTools.removeChars(DB.internationalToEnglish(fileName), true);
+    }
+
     public static String saveTempFile(String tempFileName, String fileName, String destinationFolder, HttpServletRequest request) throws IOException, IllegalStateException {
         Prop prop = Prop.getInstance(request);
 
@@ -123,21 +127,12 @@ public class AiTempFileStorage {
         if(Tools.isEmpty(fileName)) throw new IllegalStateException(prop.getText("components.ai_assistants.temp_file_storage.file_name_empty_err"));
         if(Tools.isEmpty(destinationFolder)) throw new IllegalStateException(prop.getText("components.ai_assistants.temp_file_storage.file_location_empty_err"));
 
-        fileName = DB.internationalToEnglish(fileName);
-        fileName = DocTools.removeChars(fileName, true).toLowerCase();
-
-        if (destinationFolder.startsWith("/images") || destinationFolder.startsWith("/files") || destinationFolder.startsWith("/shared")) {
-            //pre bezpecnost povolujeme len tieto priecinky na upload, kedze ten sa definuje cez parameter destinationFolder
-        } else {
-            throw new IllegalStateException(prop.getText("admin.upload_iframe.wrong_upload_dir"));
-        }
-
         Identity user = UsersDB.getCurrentUser(request);
-        if (user == null || user.isFolderWritable(destinationFolder)==false) {
-            // /files/protected/feedback-form/ je natvrdo povolene, aby bolo mozne nahrat subory k feedback-form
+        if (!UploadFileTools.isAllowedDestinationFolder(destinationFolder) || user == null || !user.isFolderWritable(destinationFolder)) {
             throw new IllegalStateException(prop.getText("admin.upload_iframe.wrong_upload_dir"));
         }
 
+        fileName = normalizeImageName(fileName);
         Path tempFileFolder = getFileFolder();
         Path tempFilePath = resolveTempFile(tempFileFolder, tempFileName, prop);
 

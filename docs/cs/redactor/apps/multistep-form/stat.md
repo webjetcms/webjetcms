@@ -46,6 +46,12 @@ V horní liště stránky je datový filtr **Od - Do**. Po změně rozsahu a kli
 
 Pod souhrnnými kartami se zobrazují grafy pro jednotlivé položky formuláře, které mají povoleno zobrazení statistiky. Pro každou takovou položku se vykreslí samostatný graf s rozdělením odpovědí ve zvoleném období.
 
+Na ose sloupcového grafu se názvy déle než 30 znaků zkrátí. Když přejedete myší nad sloupec, uvidíte celý název i počet odpovědí. Pokud má například možnost **Výzkum a vývoj** ve skupině zaškrtávacích polí hodnotu `R&D`, graf zobrazí `R&D`.
+
+Ve skupině zaškrtávacích polí se každá označená možnost započítá jednou. Pokud jeden návštěvník vybere možnost s hodnotou `A,B` a druhý označí samostatné možnosti `A` a `B`, v grafu přibude po jedné odpovědi pro každou ze tří hodnot. V tabulce odpovědí a v exportu se oba výběry nadále zobrazí jako `A,B`.
+
+U starších odpovědí se čárka v hodnotě ukládala stejně jako čárka mezi možnostmi. Graf proto takovou odpověď nadále počítá jako samostatné možnosti. Pokud potřebujete zkontrolovat konkrétní výběr, otevřete odpověď přes **Zobrazit**. Ve standardním detailu vidíte, která políčka návštěvník označil.
+
 !>**Upozornění:** Graf se zobrazí pouze pro ty položky formuláře, které mají zapnutou možnost **Zobrazit statistiku** v kartě [Statistika](./README.md#statistika) při editaci položky.
 
 Každý graf obsahuje v pravém horním rohu tlačítko<button class="btn btn-sm btn-outline-secondary chart-more-btn"><span><i class="ti ti-settings"></i></span></button> , které otevře dialog s kartou **Statistika** pro konfiguraci grafu. Tato karta je přímo spárována s kartou [Statistika](./README.md#statistika) dostupnou při editaci položky formuláře.

@@ -26,7 +26,7 @@ WebJET CMS masks the `hash` parameter in the request data added to the database 
 Each audit log automatically records the date and time, the logged-in user ID, the IP address, and if reverse DNS is enabled, the computer name. The cluster node name, URI, domain, and the value of the User-Agent http header are automatically inserted into the audit log text.
 
 - ```ADMINLOG_NOTIFY``` - ​​change in the list of notifications in the Audit application.
-- `AI` - ​​changes to AI assistant settings, including instructions and records of assistant calls. [Instructions and responses audit scope](../../redactor/ai/settings/README.md#audit-instrukcií-a-odpovdí)
+- `AI` - changes to AI assistant settings, including instructions and records of assistant and tool calls. [Instructions and responses audit scope](../../redactor/ai/settings/README.md#audit-instruments-and-responses). In the **Audit → Search** section, select the `AI` type and enter, for example, `AI tool: configuration_add` in the **Description** filter. The record contains the assistant's name and ID, HTTP method, path, and response status code. When calling a tool manually, `(manual call)` is listed next to its name. If you clear the type filter, you will also see related audit records from data tables, for example, a `CONF_UPDATE` record about a configuration variable change. In the **User** column, you can see on whose behalf the tool acted.
 - ```BANNER``` - ​​operations in the Banner System application
 - ```BASKET``` - ​​operations in the E-commerce application
 - ```CALENDAR``` - ​​operations in the Event Calendar application

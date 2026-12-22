@@ -16,6 +16,9 @@ function regionsReady() {
 }
 
 async function replaceContent(I, DTE) {
+    I.mockRoute('**/admin/rest/ai/assistant/runtime/?assistantId=-100', route => route.fulfill({
+        json: { provider: 'gemini', action: 'live_chat' }
+    }));
     I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({ json: { items: [], hasMore: false } }));
     I.mockRoute('**/admin/rest/ai/assistant/response/', route => route.fulfill({
         json: { response: '```html\n<h2>Autotest requirements</h2><ol><li>First</li><li>Second</li></ol>\n```', totalTokens: 7 }

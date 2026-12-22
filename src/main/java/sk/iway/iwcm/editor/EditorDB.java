@@ -153,8 +153,8 @@ public class EditorDB
 				//-1 je cisty dokument
 				if (doc_id < -1)
 				{
-					doc = docDB.getDoc(-doc_id, -1, false);
-					doc.setDocId(-1);
+					DocDetails template = docDB.getDoc(-doc_id, -1, false);
+					if (GroupsDB.canUseNewPageTemplate(template, UsersDB.getCurrentUser(request))) doc = template;
 				}
 				doc_id = -1;
 			}
@@ -1054,12 +1054,6 @@ public class EditorDB
 			}
 			else
 			{
-				//premenovanie Groupy ak je stranka defaultna pre Grupu.
-				if(GroupsService.canSyncTitle(my_form.getDocId(), my_form.getGroupId()))
-				{
-					DocDB.changeGroupTitle(my_form.getGroupId(), my_form.getDocId(), my_form.getTitle());
-				}
-
 				//Logger.println(this,"UKLADAM: requestPublish="+requestPublish+" publicable="+my_form.isPublicable());
 
 				if (my_form.isPublicable())
@@ -1084,6 +1078,11 @@ public class EditorDB
 
 				if (requestPublish)
 				{
+					if (GroupsService.canSyncTitle(my_form.getDocId(), my_form.getGroupId()))
+					{
+						DocDB.changeGroupTitle(my_form.getGroupId(), my_form.getDocId(), my_form.getTitle());
+					}
+
 					dt.diff("preparing update data");
 
 					sql = "UPDATE documents SET title=?, data=?, data_asc=?, external_link=?, navbar=?, date_created=?, " +

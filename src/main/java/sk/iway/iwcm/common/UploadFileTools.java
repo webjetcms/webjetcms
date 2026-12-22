@@ -24,8 +24,26 @@ import sk.iway.iwcm.io.IwcmFile;
 
 public class UploadFileTools {
 
+    private static final List<String> UPLOAD_ROOTS = List.of("/images", "/files", "/shared");
+
     private UploadFileTools() {
         //utility class
+    }
+
+    /**
+     * Checks the destination path before the caller verifies the user's write permission.
+     * @param destinationFolder virtual CMS folder
+     * @return whether the folder is an allowed upload root or a subfolder with a valid path
+     */
+    public static boolean isAllowedDestinationFolder(String destinationFolder) {
+        if (Tools.isEmpty(destinationFolder) || destinationFolder.indexOf('\\') >= 0
+                || destinationFolder.contains("//") || FileBrowserTools.hasForbiddenSymbol(destinationFolder)) {
+            return false;
+        }
+        for (String root : UPLOAD_ROOTS) {
+            if (destinationFolder.equals(root) || destinationFolder.startsWith(root + "/")) return true;
+        }
+        return false;
     }
 
     /**

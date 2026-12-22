@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_MOCKS;
@@ -32,11 +33,13 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
+import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -44,8 +47,42 @@ import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
-/** Checks the state an indexer can read synchronously during a folder edit. */
+/** Checks folder history and the state an indexer can read during a folder save. */
 class GroupsAfterSaveTest extends BaseWebjetTest {
+
+    /** A folder-only editor gets one persisted history entry even with automatic page creation enabled. */
+    @Test
+    void createsFolderWithHistoryWithoutAddPage() {
+        String name = "group-history-" + UUID.randomUUID();
+        Object originalGroups = Constants.getServletContext().getAttribute(Constants.A_GROUPS_DB);
+        boolean createPage = Constants.getBoolean("groupCreateBlankWebpageAfterCreate");
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
+             var docs = mockStatic(DocDB.class, RETURNS_MOCKS); var events = mockStatic(WebjetEventPublisher.class)) {
+            Constants.setBoolean("groupCreateBlankWebpageAfterCreate", true);
+            GroupsDB.getInstance(true);
+            var controller = createController();
+            when(controller.getUser().isDisabledItem("addPage")).thenReturn(true);
+            var folder = new GroupDetails();
+            folder.setGroupName(name);
+            folder.setNavbarName(name);
+            var fields = new GroupEditorField();
+            fields.setParentGroupDetails(new GroupDetails());
+            fields.setDefaultDocDetails(new DocDetails());
+            fields.setUseDefaultLogonPage(true);
+            folder.setEditorFields(fields);
+
+            int id = controller.insertItem(folder).getGroupId();
+            assertTrue(id > 0);
+            assertEquals(1, query.forInt("SELECT COUNT(*) FROM groups WHERE group_id=? AND default_doc_id<1", id));
+            assertEquals(1, query.forInt("SELECT COUNT(*) FROM groups_scheduler WHERE group_id=? AND group_name=?", id, name));
+            assertEquals(0, query.forInt("SELECT COUNT(*) FROM documents WHERE group_id=?", id));
+        } finally {
+            query.execute("DELETE FROM groups_scheduler WHERE group_name=?", name);
+            query.execute("DELETE FROM groups WHERE group_name=?", name);
+            Constants.setBoolean("groupCreateBlankWebpageAfterCreate", createPage);
+            Constants.getServletContext().setAttribute(Constants.A_GROUPS_DB, originalGroups);
+        }
+    }
 
     /** The event must expose the saved visibility and search paths for both recursive and parent-only edits. */
     @ParameterizedTest
@@ -242,7 +279,7 @@ class GroupsAfterSaveTest extends BaseWebjetTest {
     }
 
     private GroupsRestController createController() {
-        GroupsRestController controller = new GroupsRestController(null, null, null, mock(ApproveService.class), null);
+        GroupsRestController controller = new GroupsRestController(null, null, mock(EditorFacade.class), mock(ApproveService.class), null);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute(Constants.USER_KEY, mock(Identity.class));
         ReflectionTestUtils.setField(controller, "request", request);

@@ -742,6 +742,38 @@ CREATE TABLE `ai_assistants` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 
+# Dump of table ai_skills
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `ai_skills`;
+
+CREATE TABLE `ai_skills` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `description` varchar(512) DEFAULT NULL,
+  `instructions` mediumtext NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `ix_ai_skills_domain` (`domain_id`,`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
+# Dump of table ai_stats
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `ai_stats`;
+
+CREATE TABLE `ai_stats` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `assistant_id` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `used_tokens` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
 # Dump of table alarm_action
 # ------------------------------------------------------------
 
@@ -2309,6 +2341,10 @@ CREATE TABLE `forms` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `double_optin_confirmation_date` datetime DEFAULT NULL,
   `double_optin_hash` varchar(20) DEFAULT NULL,
+  `form_type` varchar(255) DEFAULT NULL,
+  `duration` int(11) DEFAULT 0,
+  `referer` varchar(255) DEFAULT NULL,
+  `language` varchar(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `id` (`id`),
   KEY `IX_forms_formname` (`form_name`)
@@ -2335,6 +2371,10 @@ CREATE TABLE `forms_archive` (
   `domain_id` int(11) NOT NULL DEFAULT 1,
   `double_optin_confirmation_date` datetime DEFAULT NULL,
   `double_optin_hash` varchar(20) DEFAULT NULL,
+  `form_type` varchar(255) DEFAULT NULL,
+  `duration` int(11) DEFAULT 0,
+  `referer` varchar(255) DEFAULT NULL,
+  `language` varchar(3) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `id` (`id`),
   KEY `IX_forms_archive_formname` (`form_name`)

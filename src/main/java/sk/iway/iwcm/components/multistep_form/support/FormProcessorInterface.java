@@ -18,7 +18,9 @@ import sk.iway.iwcm.components.multistep_form.jpa.FormStepEntity;
  */
 public interface FormProcessorInterface {
     /**
-     * Validates the current step. Normalize its values in {@code stepData}.
+     * Validates the current step. If changing a value in {@code stepData} would affect which fields
+     * are visible or required, ask the visitor to correct it. Put the message in {@code errors}
+     * under the visible field's logical ID. WebJET then skips {@link #runStepInterceptor} for this submission.
      * Changing a previously confirmed answer in the HTTP session can cause WebJET to reject submission with HTTP 400.
      *
      * @param formName logical identifier of the form
@@ -33,6 +35,9 @@ public interface FormProcessorInterface {
 
     /**
      * Runs after validation and before WebJET confirms the current step.
+     * WebJET rechecks conditions after this hook. On validation failure, the browser keeps the
+     * original field values, so a newly required field and its error can remain hidden.
+     * Request corrections to controlling fields in {@link #validateStep}.
      * Keep processor state in separate request or session attributes and defer final external writes to {@link #handleFormSave}.
      *
      * @param formName logical identifier of the form

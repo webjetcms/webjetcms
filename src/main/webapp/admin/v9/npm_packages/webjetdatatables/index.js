@@ -142,6 +142,7 @@ export const dataTableInit = options => {
     DATA.initialData = options.initialData ? options.initialData : null;
     DATA.hideButtons = options.hideButtons ? options.hideButtons : null;
     DATA.onEdit = options.onEdit ? options.onEdit : null;
+    DATA.onActionResult = options.onActionResult ?? null;
     DATA.onRowCallback = options.onRowCallback ? options.onRowCallback : null;
     DATA.onClose = options.onClose ? options.onClose : null;
     DATA.forceVisibleColumns = options.forceVisibleColumns ? options.forceVisibleColumns : null;
@@ -3839,6 +3840,15 @@ export const dataTableInit = options => {
                 }
                 if(typeof json.notify != "undefined" && json.notify != null) {
                     showNotify(json.notify);
+                }
+                if (typeof DATA.onActionResult === "function") {
+                    const result = DATA.onActionResult(TABLE, action, ids, json);
+                    if (result === false) {
+                        $("#"+DATA.id+"_wrapper .dt-processing").hide();
+                        WJ.dispatchEvent('WJ.DT.executeActionCancel', { action, ids, tableId: DATA.id });
+                        return;
+                    }
+                    if (Array.isArray(result)) ids = result;
                 }
                 window.setTimeout(function () {
                     //aby mal filesystem cas na zmenu (napr. obrazkov) pred reloadom

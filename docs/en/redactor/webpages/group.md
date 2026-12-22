@@ -15,8 +15,10 @@ After clicking on a folder in the tree structure, the web pages in the selected 
 - Domain - if you are using Multi Domain WebJET and editing the root directory, enter here the domain for which pages are displayed in this directory (and subdirectories).
   - Change domain redirects, configuration variables and translation texts with domain prefix - if you change the domain and select this option, the domain will also be changed in existing redirects, configuration variables and translation keys with the prefix of the original domain.
   - Change domain in all folders of the original domain - when renaming the root folder domain, it will also include other language branches and the system folder. The pages will get a new domain according to their folder.
-- Parent folder - the folder that is the parent of this folder. It determines where this folder will be located in the tree structure.
+- The parent folder determines the location in the tree structure. When moving, select an existing folder that you have permission to edit. If you select the folder being moved or any of its subfolders, WebJET will reject the move.
 - Folder main page - the web page that will be used as the folder's main web page when you click on the folder name in the menu.
+  - When creating a folder, you can select an existing page. If you do not select one, WebJET will create an empty main page with only the **Add page** permission and the `groupCreateBlankWebpageAfterCreate` setting enabled.
+  - With the **Add subdirectory** right, you can create a folder even without the **Add page** right. In that case, WebJET will skip the automatic page creation.
 - Public folder availability - determines whether it is a public or private (internal) folder. A private folder is not displayed in the navigation tree structure to regular visitors (it is displayed only in the admin section). Pages in a private folder cannot be searched and are not displayed in the menu.
 
 ## Template tab
@@ -66,7 +68,9 @@ Assign page to mass email - the page will be available for mass email of users i
 
 ## Publishing tab
 
-In this tab, you can set the publishing of changes to save the folder in the future. If you set the date and time of the change and select the Schedule changes option and save the folder, the changes you made will not be reflected immediately, but only after the specified date and time. For example, you can publish a new section of the website at a certain time. The published version will have the Menu value set to Do not display, so it will not be displayed in the menu for now. In a timed version, for example, you set the value to Show for tomorrow morning. So the directory will start to appear in the menu tomorrow morning.
+When editing an existing folder, select **Schedule changes** and enter a date and time in the future. If the deadline is missing or has already passed, WebJET rejects the change and the current version of the folder remains unchanged. You cannot schedule the creation or duplication of a folder.
+
+For example, if you want a new section of your website to appear in the menu tomorrow morning, set the **Menu** field to **Do not show** when creating the folder. Then open the folder, select **Show**, and schedule the change for tomorrow morning.
 
 If there is a version scheduled for publication, you will see it in this tab and you can delete it or load its values ​​into the form.
 
@@ -81,6 +85,8 @@ Displays the history of changes to the folder settings with the date and name of
 ## Folder name and website synchronization
 
 The configuration variable `syncGroupAndWebpageTitle` set to the value `true` ensures synchronization of the folder name and the **main** website name. This means that if the folder name changes, the main website name will automatically change to be the same and vice versa.
+
+If you change the title of the main page, the folder will be renamed only when **the page is published**. When saving a draft, while waiting for approval and until the planned publication date, the folder name will remain unchanged.
 
 However, there are exceptions where this synchronization does not occur even if this configuration variable is enabled.
 

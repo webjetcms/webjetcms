@@ -1,12 +1,17 @@
 Feature('apps.forms.multistep-forms');
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { PNG } = require("pngjs");
 const WebjetDteJsTree = require("../../../pages/WebjetDteJsTree");
+const { submitAndCheckFieldErrors } = require("../../../helpers/multistep-form-options");
 
 var randomNumber;
 var newMultistepFormName;
 var duplicatedMultistepFormName;
 var specialFormName;
 var emptyOptionFormName;
+var choiceFormName;
 var stepOrderFormName;
 Before(({ I, DT, login }) => {
     login('admin');
@@ -16,6 +21,7 @@ Before(({ I, DT, login }) => {
         duplicatedMultistepFormName = "multistepform_duplicate_autotest_" + randomNumber;
         specialFormName = "multistep_new_logic_autotest_" + randomNumber;
         emptyOptionFormName = "multistep_empty_option_autotest_" + randomNumber;
+        choiceFormName = "multistep_choice_autotest_" + randomNumber;
         stepOrderFormName = "step_order_autotest_" + randomNumber;
     }
 
@@ -123,7 +129,7 @@ Scenario('Fill and test form content', async ({ I, DT, DTE, Document }) => {
     I.waitForElement("input#f1-vase-priezvisko-1", 10);
     I.seeElement("input#f1-emailova-adresa-1");
     I.seeElement("input#f1-checkboxgroup-1-0");
-    await Document.compareScreenshotElement("div.stepPreviewWrapper > div.stepPreview", "multistep-form/multistep-form-step-1.png", null, null, 5);
+    await compareStepPreview(I, Document, "step-1");
 
     I.say("Preview CSS templates without changing the form settings");
     I.waitForElement("#previewCssTemplate option[value='/apps/form/mvc/styles/template-1.css']", 10);
@@ -139,7 +145,7 @@ Scenario('Fill and test form content', async ({ I, DT, DTE, Document }) => {
     I.waitForElement("div.cleditorToolbar", 20);
     I.seeElement("select#f1-select-pole-1");
     I.waitForElement("textarea#f1-wysiwyg-1"); // special case
-    await Document.compareScreenshotElement("div.stepPreviewWrapper > div.stepPreview", "multistep-form/multistep-form-step-2.png", null, null, 5);
+    await compareStepPreview(I, Document, "step-2");
 });
 
 Scenario('Insert multistep into page and test it', async ({ I, DTE, Document, Apps }) => {
@@ -702,7 +708,7 @@ Scenario('Change form_settings and test it No.2', async ({ I, DT, DTE, TempMail 
     await TempMail.openLatestEmail();
 
     I.say("Because email contains dynamic tech info, we will just check presence of some static texts");
-    I.see("Primarny nadpis");
+    I.waitForText("Primarny nadpis", 15, TempMail.getContentSelector());
     I.see("Skupina zaskrtavacich poli");
     I.see("Email: wjmultistep.user@fexpost.com | User: Tester");
     I.see("penguin.jpg");
@@ -717,7 +723,7 @@ Scenario('Change form_settings and test it No.2', async ({ I, DT, DTE, TempMail 
     await TempMail.login(baseUserMail);
     await TempMail.openLatestEmail();
 
-    I.see("YOUR FORM WAS SAVED");
+    I.waitForText("YOUR FORM WAS SAVED", 15);
 
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseUserMail);
@@ -968,7 +974,7 @@ Scenario('RowView version - test appearance', async ({ I, DT, Document }) => {
     I.waitForElement( locate("table#formStepsDataTable > tbody > tr.selected > td").withText("Krok 1") );
     I.waitForElement(".form-step input#f1-meno-1");
 
-    await Document.compareScreenshotElement("div.stepPreviewWrapper > div.stepPreview", "multistep-form/multistep-form-rowView.png", null, null, 5);
+    await compareStepPreview(I, Document, "rowView");
 
     I.say("Test visual of rowView form on page");
     I.amOnPage("/apps/multistep-formular/rowviewversion.html");
@@ -1047,6 +1053,22 @@ Scenario('Check form stat tab behaviour', ({ I, DT, DTE }) => {
 
     });
 });
+
+async function compareStepPreview(I, Document, name) {
+    const selector = "div.stepPreviewWrapper > div.stepPreview";
+    const screenshot = `multistep-form/multistep-form-${name}.png`;
+    const reference = path.resolve(__dirname, "../../../screenshots/base", screenshot);
+    const { height } = PNG.sync.read(fs.readFileSync(reference));
+
+    // Fields can appear before onResize sets the preview height. Playwright rounds the screenshot bounds outwards.
+    await I.waitForFunction(([selector, expectedHeight]) => {
+        const preview = document.querySelector(selector);
+        if (!preview?.style.height) return false;
+        const { top, bottom } = preview.getBoundingClientRect();
+        return Math.ceil(bottom) - Math.floor(top) === expectedHeight;
+    }, [selector, height], 10);
+    await Document.compareScreenshotElement(selector, screenshot, null, null, 5);
+}
 
 async function getSubmitedFormPreview(I) {
     I.click( locate("a").withChild("i.ti-eye") );
@@ -1342,6 +1364,63 @@ Scenario('Cleanup step order autotest form', ({ I, DT }) => {
     DT.deleteAll('formsDataTable');
 });
 
+Scenario('Standalone choices require a value even when selection is optional', ({ I, DT, DTE }) => {
+    I.amOnPage('/apps/form/admin/');
+    I.clickCss('#formsDataTable_wrapper button.buttons-create');
+    DTE.waitForEditor('formsDataTable');
+    DTE.fillField('formName', choiceFormName);
+    DTE.save();
+    I.waitForVisible('#formStepsDataTable tbody tr.selected');
+
+    const valueField = '#DTE_Field_value';
+    function expectMissingValue() {
+        DTE.save();
+        I.waitForText('Zadajte hodnotu, ktorá sa odošle po označení tejto možnosti.', 10, '.DTE_Field_Name_value.is-invalid');
+        I.seeElement(valueField);
+    }
+
+    for (const [type, label, value] of [
+        ['Zaškrtávacie pole', 'Confirmation autotest', 'Áno'],
+        ['Výberové pole (radio)', 'Delivery autotest', 'Kuriér']
+    ]) {
+        I.click(DT.btn.formItems_add_button);
+        DTE.waitForEditor('formItemsDataTable');
+        selectFieldType(I, type);
+        DTE.fillQuill('label', label);
+        I.checkOption('#DTE_Field_required_0');
+        expectMissingValue();
+        I.clickCss('#pills-dt-formItemsDataTable-basic-tab');
+        I.uncheckOption('#DTE_Field_required_0');
+        expectMissingValue();
+        I.fillField(valueField, '   ');
+        expectMissingValue();
+        I.fillField(valueField, value);
+        DTE.save('formItemsDataTable', true);
+        I.waitForVisible('div.stepPreview input[value="' + value + '"]');
+
+        I.click(locate('#formItemsDataTable tbody td').withText(label));
+        I.click(DT.btn.formItems_edit_button);
+        DTE.waitForEditor('formItemsDataTable');
+        I.checkOption('#DTE_Field_required_0');
+        I.clickCss('#pills-dt-formItemsDataTable-advanced-tab');
+        I.seeInField(valueField, value);
+        I.clearField(valueField);
+        expectMissingValue();
+        I.fillField(valueField, value);
+        DTE.save('formItemsDataTable', true);
+        I.waitForVisible('div.stepPreview input.required[value="' + value + '"]');
+    }
+
+    createAndFillFormItem(I, DT, DTE, 'Súhlas s podmienkami', true, 'Consent autotest', null, null, null);
+    I.waitForVisible('div.stepPreview input[type="checkbox"][value="true"]');
+});
+
+Scenario('Cleanup standalone choices autotest form', ({ I, DT }) => {
+    I.amOnPage('/apps/form/admin/');
+    DT.filterEquals('formName', choiceFormName);
+    DT.deleteAll('formsDataTable');
+});
+
 Scenario('Empty option settings by field type', async ({ I, DT, DTE }) => {
     I.amOnPage('/apps/form/admin/');
     I.clickCss('#formsDataTable_wrapper button.buttons-create');
@@ -1449,17 +1528,18 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     createAndFillFormItem(I, DT, DTE, 'Meno', true, "Vase meno", "!LOGGED_USER_FIRSTNAME!", "Vase prve meno", null, { trimValue: true, checkGeneratedId: true });
     createAndFillFormItem(I, DT, DTE, 'Skupina zaškrtávacích polí', false, null, "labelA:valueA|labelB:valueB,with-comma|labelC:valueC|labelD:valueD", null, null);
 
-    // Special enum must be add separate
     I.click(DT.btn.formItems_add_button);
     DTE.waitForEditor("formItemsDataTable");
     selectFieldType(I, 'Skupina výberových polí');
-    //DTE.fillQuill("label", 'Skupina výberových polí');
-    I.clickCss("#pills-dt-formItemsDataTable-advanced-tab");
-    I.checkOption("#DTE_Field_useValueAsEnumeration_0");
-    DTE.fillEnumerationField("valueAsEnumeration", 5010, "string1", "string2");
-
+    bindToTestEnumeration(I, DTE);
     Document.screenshot("/redactor/apps/multistep-form/form-item-editor-advanced-enum.png");
+    DTE.save();
 
+    I.click(DT.btn.formItems_add_button);
+    DTE.waitForEditor("formItemsDataTable");
+    selectFieldType(I, 'Výberový zoznam - select');
+    DTE.fillQuill("label", "Enumeration select autotest");
+    bindToTestEnumeration(I, DTE);
     DTE.save();
 
     createAndFillFormItem(I, DT, DTE, 'Výberový zoznam - select', false, "Empty option autotest", "labelA:valueA|labelB:valueB", null, null, { emptyOption: true });
@@ -1505,6 +1585,23 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     });
 
     testRadioCheckgroup(I, "f1-radiogroup-1", "valueEnum", "labelEnum");
+
+    I.say("Reject an unlisted value and a display label in the enumeration select");
+    const form = 'form[name="formMailForm-' + specialFormName + '"]';
+    const enumField = "enumeration-select-autotest-1";
+    const enumSelect = "#f1-" + enumField;
+    I.seeTextEquals("labelEnumB", enumSelect + " option[value='valueEnumB']");
+    I.startRecordingTraffic();
+    for (const invalidValue of ["unlisted-autotest", "labelEnumB"]) {
+        await I.executeScript(({ selector, value }) => {
+            document.querySelector(selector).add(new Option("Autotest", value, false, true));
+        }, { selector: enumSelect, value: invalidValue });
+        I.assertEqual(await I.grabValueFrom(enumSelect), invalidValue);
+        await submitAndCheckFieldErrors(I, form, [enumField]);
+    }
+    I.stopRecordingTraffic();
+    I.selectOption(enumSelect, "labelEnumB");
+    I.assertEqual(await I.grabValueFrom(enumSelect), "valueEnumB");
 
     I.say("Test select with an empty option");
     I.seeInField("#f1-empty-option-autotest-1", "");
@@ -1563,6 +1660,7 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
     I.seeCheckboxIsChecked("#f1-checkboxgroup-1-1[value='valueB,with-comma']");
     I.seeCheckboxIsChecked("#f1-checkboxgroup-1-2");
     I.seeCheckboxIsChecked("#f1-radiogroup-1-0");
+    I.assertEqual(await I.grabValueFrom(enumSelect), "valueEnumB");
     I.waitForText(uploadedFileName, 10, fileDropzoneSelector + " [data-dz-name]");
     I.waitForElement(fileButtonSelector + "[disabled]", 5);
     I.seeInField(fileInputSelector, uploadedFileKey);
@@ -1611,6 +1709,8 @@ Scenario("check special form options usage @screenshot", async ({ I, DT, DTE, Ap
         <span class="inputradio emailinput-radio input-unchecked">[&nbsp;]</span> <label for="radiogroup-1-3" class="form-check-label">labelEnumD</label>
         </div>
         </div><div class="form-group mb-3">
+        <label for="enumeration-select-autotest-1">Enumeration select autotest</label><div class="form-hint"></div><span class="form-control emailInput-select">labelEnumB</span>
+        </div><div class="form-group mb-3">
         <label for="empty-option-autotest-1">Empty option autotest</label><div class="form-hint"></div><span class="form-control emailInput-select">&nbsp;</span>
         </div><div class="form-group mb-3">
         <label for="country-autocomplete-autotest-1">Country autocomplete autotest</label><div class="form-hint"></div><span class="form-control emailInput-text">CZ</span>
@@ -1634,6 +1734,12 @@ Scenario('Remove form 2 and test it @screenshot', async ({ I, DT, DTE, Apps }) =
     removeFormDefinition(I, DT, specialFormName);
     I.assertEqual(await getFormSettingsCount(I, specialFormName), 0, "Deleting the unused form must remove its settings");
 });
+
+function bindToTestEnumeration(I, DTE) {
+    I.clickCss("#pills-dt-formItemsDataTable-advanced-tab");
+    I.checkOption("#DTE_Field_useValueAsEnumeration_0");
+    DTE.fillEnumerationField("valueAsEnumeration", 5010, "string1", "string2");
+}
 
 function testRadioCheckgroup(I, field, valuePrefix, labelPrefix) {
     let index = 0;
