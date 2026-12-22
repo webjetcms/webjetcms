@@ -28,8 +28,6 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 @Datatable
 public class ViewsRestController extends DatatableRestControllerV2<VisitsDTO, Long> {
 
-    private FilterHeaderDto filter;
-
     @Autowired
     public ViewsRestController() {
         super(null);
@@ -43,8 +41,8 @@ public class ViewsRestController extends DatatableRestControllerV2<VisitsDTO, Lo
     @Override
     public Page<VisitsDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
-        List<VisitsDTO> items = getDataAndConvertIntoPageItems();
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
+        List<VisitsDTO> items = getDataAndConvertIntoPageItems(filter);
         DatatablePageImpl<VisitsDTO> page = new DatatablePageImpl<>(items);
         return page;
     }
@@ -52,13 +50,13 @@ public class ViewsRestController extends DatatableRestControllerV2<VisitsDTO, Lo
     @Override
     public Page<VisitsDTO> searchItem(Map<String, String> params, Pageable pageable, VisitsDTO search) {
         //Process received params into FilterHeaderDto
-        filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
 
-        DatatablePageImpl<VisitsDTO> page = new DatatablePageImpl<>( getDataAndConvertIntoPageItems() );
+        DatatablePageImpl<VisitsDTO> page = new DatatablePageImpl<>( getDataAndConvertIntoPageItems(filter) );
         return page;
     }
 
-    private List<VisitsDTO> getDataAndConvertIntoPageItems() {
+    private List<VisitsDTO> getDataAndConvertIntoPageItems(FilterHeaderDto filter) {
         //If statType is not set, default option wil be statDays
         if(filter.getStatType() == null || "days".equals( filter.getStatType() ))
             return convertToDaysPageItems(StatNewDB.getDayViews(filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupId(), filter.getFilterBotsOut()));

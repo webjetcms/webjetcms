@@ -103,12 +103,66 @@ Scenario('days-weeks dates setting tests', async ({I, DT}) => {
     DT.checkTableRow("menuDataTable", 1, ["52", "Štvrtok", "23.11.2023", "Polievka", "Fazuľová"]);
     DT.checkTableRow("menuDataTable", 2, ["53", "Štvrtok", "23.11.2023", "Polievka", "Hrachová"]);
     DT.checkTableRow("menuDataTable", 3, ["41", "Štvrtok", "23.11.2023", "Príloha", "Zemiaky"]);
+
+    DT.setExtfilterDate("03.07.2023");
+    await testDateInfoInput(I, "Pondelok - 27. týždeň");
 });
 
-Scenario('priority logic test', async ({I, DT, DTE}) => {
+Scenario('Restaurant menu date reset and navigation', async ({ I, DT, i18n }) => {
+    I.amOnPage("/apps/restaurant-menu/admin/");
+    DT.setExtfilterDate(i18n.getDate("11/29/2023"));
+    I.clickCss("#menuTypeDays");
+    DT.waitForLoader();
+    I.clickCss("button.day-back");
+    await testDateInputValue(I, i18n.getDate("11/28/2023"));
+    DT.checkTableCell("menuDataTable", 1, 3, i18n.getDate("11/28/2023"));
+
+    const invalidDate = i18n.getDate("02/30/2023");
+    I.startRecordingTraffic();
+    DT.setExtfilterDate(invalidDate);
+    I.seeElement("#menuDataTable_extfilter .dt-filter-from-dayDate:invalid");
+    I.pressKey("Escape");
+    await testDateInputValue(I, invalidDate);
+    I.dontSeeTraffic({ name: "Invalid menu date", url: "/admin/rest/restaurant-menu/menu/search/findByColumns" });
+    I.stopRecordingTraffic();
+
+    const shortDate = i18n.getDate("07/03/2023").replace(/\b0/g, "");
+    DT.setExtfilterDate(shortDate);
+    await testDateInputValue(I, i18n.getDate("07/03/2023"));
+    I.clickCss("button.day-forward");
+    await testDateInputValue(I, i18n.getDate("07/04/2023"));
+
+    DT.clearFilter("dayDate");
+    const day = new Date();
+    const formattedDay = () => i18n.getDate(day.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }));
+    await testDateInputValue(I, formattedDay());
+    I.clickCss("button.day-forward");
+    day.setDate(day.getDate() + 1);
+    await testDateInputValue(I, formattedDay());
+});
+
+Data([
+    { pendingDate: "" },
+    { pendingDate: "28.11.2023" },
+    { pendingDate: "20.11.2023", failedReload: true }
+]).Scenario('priority logic test', async ({ I, DT, DTE, current }) => {
     I.amOnPage("/apps/restaurant-menu/admin/");
 
     DT.setExtfilterDate("27.11.2023");
+    // Both unsubmitted and failed searches must leave Create and priority on the displayed day.
+    I.fillField("#menuDataTable_extfilter .dt-filter-from-dayDate", current.pendingDate);
+    I.pressKey("Escape");
+    await testDateInputValue(I, current.pendingDate);
+    if (current.failedReload) {
+        const search = "**/admin/rest/restaurant-menu/menu/search/findByColumns*";
+        await I.mockRoute(search, route => route.fulfill({ json: { error: "autotest menu unavailable" } }));
+        I.clickCss("#menuDataTable_extfilter button.dt-filtrujem-dayDate");
+        I.waitForText("autotest menu unavailable", 10, ".toast-message");
+        await I.stopMockingRoute(search);
+        DT.checkTableCell("menuDataTable", 1, 3, "27.11.2023");
+        await testDateInfoInput(I, "48. týždeň - 2023");
+    }
+
     I.click(DT.btn.menu_add_button);
     DTE.waitForEditor("menuDataTable");
     I.pressKey("Escape"); //close date dialog
@@ -124,6 +178,9 @@ Scenario('priority logic test', async ({I, DT, DTE}) => {
     //Changed cathegory = changed priority (based on date and cathegory max priority + 10)
     priority = await I.grabValueFrom("#DTE_Field_priority");
     I.assertEqual("30", priority);
+    DTE.cancel("menuDataTable");
+    await testDateInputValue(I, "27.11.2023");
+    await testDateInfoInput(I, "48. týždeň - 2023");
 });
 
 Scenario('test of menu link to meal table', ({I, DT, DTE}) => {
@@ -182,8 +239,7 @@ Scenario('all menu types test', async ({I}) => {
 });
 
 async function testDateInfoInput(I, value) {
-    let info_box = await I.grabValueFrom("#dateStatus");
-    I.assertEqual(value, info_box);
+    await I.waitForValue("#dateStatus", value, 10);
 }
 
 async function testDateInputValue(I, value) {

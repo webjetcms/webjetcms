@@ -6,6 +6,8 @@
 
 <script>
     var botsDataTable;
+    let appliedDayDate = "";
+    let appliedRootDir;
     let pieChartVisits;
     let lineChartVisits;
 
@@ -21,7 +23,7 @@
     });
 
     window.getBotDetials = function (botId) {
-        window.location.href="/apps/seo/admin/bots-details/?botId=" + botId + "&rootDir=" + $('#rootDir').val() + "&dayDate=" + ChartTools.getDateRange(null);
+        window.location.href="/apps/seo/admin/bots-details/?botId=" + botId + "&rootDir=" + appliedRootDir + "&dayDate=" + appliedDayDate;
     }
 
     var order = [];
@@ -35,6 +37,9 @@
         $("div#botsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        const chartsReady = window.initAmcharts();
+        WJ.hideLoader();
+        WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         botsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,
@@ -46,77 +51,59 @@
             autoHeight: false,
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
+            },
+            onXhr: function(TABLE, e, settings, json) {
+                appliedDayDate = ChartTools.getAppliedDateRange(TABLE);
+                appliedRootDir = TABLE.DATA.urlLatestParams.find(param => param.name === "searchRootDir").value;
+                updateCharts(TABLE, json);
             }
         });
         botsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
-        //Create and set amcharts
-        createAmcharts();
-
-        //Onchange events - update amcharts
-        $("#botsDataTable_extfilter").on("click", "button.filtrujem", function() {
-            getDataAndUpdateAmcharts();
-        });
-
-        ChartTools.bindFilter(getDataAndUpdateAmcharts);
-
-        async function createAmcharts() {
-            window.initAmcharts().then(module => {
-
-                $.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
-                    pieChartVisits = new ChartTools.PieChartForm("visits", "name", '[[#{components.seo.seBots}]]', "bots-pieVisits", result);
-                    ChartTools.createAmchart(pieChartVisits);
-                }});
-
-                $.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
-                    lineChartVisits = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["visits"], [undefined]), "dayDate", '[[#{seo.admin.bots_visits_chart_title}]]', "bots-lineVisits", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
-                    ChartTools.createAmchart(lineChartVisits);
-
-                    //After last load data
-                    WJ.hideLoader();
-                }});
-            });
-        }
-
-        async function getDataAndUpdateAmcharts() {
-            WJ.showLoader();
-
-            await $.ajax({url: getGraphUrl(ChartTools.ChartType.Pie_Donut), success: function(result) {
-                pieChartVisits.chartData = result;
-                ChartTools.updateChart(pieChartVisits);
-            }});
-
-            await $.ajax({url: getGraphUrl(ChartTools.ChartType.Line), success: function(result) {
-                lineChartVisits.chartData = ChartTools.convertDataForLineChart(result);
-                ChartTools.updateChart(lineChartVisits);
-            }});
-
-            WJ.hideLoader();
-
-            //add table filter params
-            botsDataTable.setAjaxUrl(WJ.urlAddParam(botsDataTable.getAjaxUrl(), "searchRootDir", $('#rootDir').val()));
-
-            //reload table values
-            botsDataTable.ajax.reload();
-        }
-
-        function getGraphUrl(chartType) {
-            let tmpDefURL = "";
-
-            //Load values
-            let rootDir = $('#rootDir').val();
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            if(chartType == ChartTools.ChartType.Pie_Donut) {
-                tmpDefURL = url + "/pieChartData?dayDate=" + searchDateValue;
-                tmpDefURL += "&rootDir=" + rootDir;
-            } else if(chartType == ChartTools.ChartType.Line) {
-                tmpDefURL = url + "/lineChartData?dayDate=" + searchDateValue;
-                tmpDefURL += "&rootDir=" + rootDir;
-            }
-
+        const filter = $("#botsDataTable_extfilter");
+        filter.on("click", ".dt-filtrujem-dayDate", function() {
             ChartTools.saveSearchCriteria(botsDataTable.DATA);
-            return tmpDefURL;
+            botsDataTable.ajax.reload();
+        });
+        ChartTools.bindFilter(() => filter.find(".dt-filtrujem-dayDate").trigger("click"));
+
+        async function updateCharts(table, json) {
+            WJ.showLoader();
+            const params = { dayDate: appliedDayDate, rootDir: appliedRootDir };
+            try {
+                const [pie, line] = await Promise.all([
+                    $.getJSON(url + "/pieChartData", params),
+                    $.getJSON(url + "/lineChartData", params),
+                    chartsReady
+                ]);
+                if (table.DATA.json !== json) return;
+                if (!Array.isArray(pie) || !Object.values(line).every(Array.isArray)) throw new Error("Invalid bot statistics");
+
+                $("#graphsDiv").prop("hidden", false);
+                const lineData = ChartTools.convertDataForLineChart(line);
+                if (pieChartVisits) {
+                    pieChartVisits.chartData = pie;
+                    lineChartVisits.chartData = lineData;
+                    await Promise.all([ChartTools.updateChart(pieChartVisits), ChartTools.updateChart(lineChartVisits)]);
+                } else {
+                    pieChartVisits = new ChartTools.PieChartForm({
+                        yAxeName: "visits", xAxeName: "name", chartTitle: '[[#{components.seo.seBots}]]',
+                        chartDivId: "bots-pieVisits", chartData: pie
+                    });
+                    lineChartVisits = new ChartTools.LineChartForm({
+                        yAxeNames: ChartTools.getLineChartYAxeNameObjs(["visits"], [undefined]),
+                        xAxeName: "dayDate", chartTitle: '[[#{seo.admin.bots_visits_chart_title}]]',
+                        chartDivId: "bots-lineVisits", chartData: lineData
+                    });
+                    await Promise.all([ChartTools.createAmchart(pieChartVisits), ChartTools.createAmchart(lineChartVisits)]);
+                }
+            } catch (error) {
+                if (table.DATA.json !== json) return;
+                $("#graphsDiv").prop("hidden", true);
+                WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
+            } finally {
+                if (table.DATA.json === json) WJ.hideLoader();
+            }
         }
     });
 </script>

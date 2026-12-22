@@ -1423,6 +1423,11 @@ public class DB
 
 				if (isDateRange) params.add(new Timestamp(Tools.getLongValue(value.substring(1), 0)));
 				else params.add(Tools.getIntValue(value.substring(1), 0));
+			} else if (value.endsWith("-")) {
+				sb.append(" >= ? ");
+				String lowerBound = value.substring(0, value.length() - 1);
+				if (isDateRange) params.add(new Timestamp(Tools.getLongValue(lowerBound, 0)));
+				else params.add(Tools.getIntValue(lowerBound, 0));
 			} else if (value.contains("-")) {
 				sb.append(" BETWEEN ? AND ? ");
 
@@ -1441,15 +1446,17 @@ public class DB
 				else params.add(Tools.getIntValue(value, 0));
 			}
 		} else {
-			String operator = "LIKE";
-			if (searchText.startsWith("^") && searchText.endsWith("$")) operator = "";
-
-			sb.append(operator).append(" ? ");
-
-			if (searchText.startsWith("^") && searchText.endsWith("$")) params.add(searchText);
-			else if (searchText.startsWith("^")) params.add(searchText.substring(1) + "%");
-			else if (searchText.endsWith("$")) params.add("%" + searchText.substring(0, searchText.length() - 1));
-			else params.add("%" + searchText.substring(1, searchText.length() - 1) + "%");
+			boolean startsWith = searchText.startsWith("^");
+			boolean endsWith = searchText.endsWith("$");
+			if (startsWith && endsWith) {
+				sb.append("= ? ");
+				params.add(searchText.substring(1, searchText.length() - 1));
+			} else {
+				sb.append("LIKE ? ");
+				if (startsWith) params.add(searchText.substring(1) + "%");
+				else if (endsWith) params.add("%" + searchText.substring(0, searchText.length() - 1));
+				else params.add("%" + searchText + "%");
+			}
 		}
 
 		return sb.toString();

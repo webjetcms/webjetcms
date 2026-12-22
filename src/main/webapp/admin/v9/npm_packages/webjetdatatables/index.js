@@ -3787,41 +3787,20 @@ export const dataTableInit = options => {
                 dtWJ.filtrujemClick(this, TABLE, DATA, false);
             });
 
-            //Reset field after removed
+            // Clear both copies of the column filter and apply it through the external control when present.
             $('#' + DATA.id + '_wrapper .dt-filter-labels').on('click', '.dt-filter-labels__link', function () {
+                const index = $(this).attr("data-dt-column");
+                const header = $('#' + DATA.id + '_wrapper .dt-scroll-headInner tr:last-child th[data-dt-column="' + index + '"]');
+                const external = $('#' + DATA.id + '_extfilter .dt-extfilter[data-dt-column="' + index + '"]');
+                const filters = header.add(external);
 
-                var index = $(this).attr("data-dt-column");
-                var th = $('#' + DATA.id + '_wrapper .dt-scroll-headInner tr:last-child th[data-dt-column="' + index + '"]');
-
-                //console.log("Reset filter for column index=", index, " th=", th);
-
-                $(th).find(".form-control-sm").val("");
-                //console.log("Selectpickers=", $(th).find("select"), " index=", index);
-                $(th).find("select").selectpicker("val", "");
-                $(th).find("select").selectpicker("val", "contains");
-                $(th).find(".min").val("");
-                $(th).find(".max").val("");
-
-                //reset extfilter
-                var extfilter = $('#' + DATA.id + '_extfilter div[data-dt-column="' + index + '"]')
-                if (extfilter.length > 0) {
-                    var extfilterSelect = extfilter.find("select");
-                    extfilterSelect.val("");
-                    //console.log("Resetting extfilter=", extfilter, " selectpicker=", extfilterSelect.data("selectpicker"));
-                    if (typeof extfilterSelect.data("selectpicker") !== "undefined") {
-                        //console.log("Updating selectpicker 2");
-                        extfilterSelect.selectpicker('refresh');
-                    }
-                }
+                filters.find("input.filter-input").val("").removeClass("has-value");
+                filters.find("select.filter-input").val("").filter(".selectpickerbinded").selectpicker("refresh");
+                filters.find("select.filter-input-prepend").selectpicker("val", "contains");
 
                 TABLE.column(index).search("");
-                var searchBtn = $(th).find(".filtrujem");
-                if (searchBtn.length > 0) {
-                    searchBtn.trigger("click")
-                } else if (extfilter.length > 0) {
-                    //try extfilter
-                    extfilter.find(".filtrujem").trigger("click");
-                }
+                const activeFilter = external.length > 0 ? external : header;
+                activeFilter.find(".filtrujem").trigger("click");
 
                 dtWJ.fixTableSize(TABLE);
             });

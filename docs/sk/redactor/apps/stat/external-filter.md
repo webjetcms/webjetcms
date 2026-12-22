@@ -10,28 +10,16 @@ Takýto prípad môžete vidieť na nasledujúcom obrázku, kde externý filter 
 
 ![](ext-filter-2.png)
 
-> Nastavené údaje si hlavný filter v hornej časti **pamätá v prehliadači pokiaľ ho nezatvoríte**. Ak teda nastavíte obdobie od-do môžete prechádzať cez jednotlivé časti sekcií **Štatistika** a **SEO**, pričom všetky externé filtre obsahujúce filtrovanie podľa obdobia sa automaticky nastavia podľa Vami zadanej hodnoty. Dáta sú v takomto prípade automaticky filtrované pri načítaní zo servera. To isté platí aj pre filtrovanie pomocou priečinka atď.
+> Zvolené obdobie si prehliadač pamätá aj po zatvorení. Keď prejdete na inú kartu v sekcii **Štatistika** alebo **SEO**, použije sa tam rovnaký rozsah dátumov. Ostatné nastavenia hlavného filtra, napríklad vybraný priečinok, sa prenášajú v rámci relácie.
 
 ## Filter dátumu
 
-Filter dátumu umožňuje nastaviť rozsah dátumov pre zobrazenie dát (napr. návštevnosti u Štatistiky).
+Filter dátumu umožňuje nastaviť rozsah dátumov pre zobrazenie dát (napr. návštevnosti u Štatistiky). Kliknutím na krížik pri štítku **Dátum** nad tabuľkou vymažete obe hranice rozsahu. Údaje sa znova načítajú za predvolené obdobie.
 
-Ak filter nie je zadaný, načítajú sa údaje za:
+Ak nevyberiete dátumy, v sekciách **Štatistika** a **SEO** sa zobrazia údaje za posledný mesiac až do dneška. Pri zoskupení návštevnosti podľa mesiacov je predvolené obdobie šesť mesiacov.
 
-**SEO**
-- posledných 30 dní
-
-**Štatistika**
-- posledných 30 dní v prípade zoskupenia podľa dní, týždňov a hodín
-- posledných 6 mesiacov v prípade zoskupenia podľa mesiacov.
-
-Ak je zadaná iba časť "od", zobrazí sa návštevnosť od zadaného dátumu do aktuálneho dňa. Ak je nastavená iba časť do, zobrazí sa :
-
-**SEO**
-- posledných 30 dní k danému dátumu.
-
-**Štatistika**
-- posledných 30 dní k danému dátumu v prípade štatistiky pre dni, týždne a hodiny a 6 mesiacov v prípade štatistiky mesiacov.
+- Ak vyplníte iba **Od**, uvidíte údaje od zvoleného dátumu do dneška.
+- Ak vyplníte iba **Do**, predvolené obdobie sa končí zvoleným dátumom.
 
 ![](stats-extFilter.png)
 

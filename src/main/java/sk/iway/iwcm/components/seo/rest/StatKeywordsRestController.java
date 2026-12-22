@@ -61,12 +61,12 @@ public class StatKeywordsRestController extends DatatableRestControllerV2<StatKe
             @RequestParam("rootDir") Integer rootDir,
             @RequestParam("webPage") Integer webPage) {
 
-        return SeoService.getSearchEnginesSelectValues(dayDate, rootDir, webPage);
+        return SeoService.getSearchEnginesSelectValues(dayDate, StatService.getReportingRootGroupId(rootDir, getUser()), webPage);
     }
 
     @RequestMapping(value="/webPageSelect", params={"rootDir"})
     @ResponseBody
     public Map<Integer, String> getWebPageSelectValues(@RequestParam("rootDir") int rootGroupId) {
-        return SeoService.getWebPageSelectValues(rootGroupId, docDetailsRepository);
+        return SeoService.getWebPageSelectValues(StatService.getReportingRootGroupId(rootGroupId, getUser()), docDetailsRepository);
     }
 }

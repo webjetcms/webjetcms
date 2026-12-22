@@ -316,7 +316,7 @@ public class SeoService {
 		sql.append(" AND search_date >= ? AND search_date <= ? ");
 
 		if(Tools.isNotEmpty(filter.getSearchEngineName()))
-			sql.append(" AND server = '").append(filter.getSearchEngineName()).append("' ");
+			sql.append(" AND server = ? ");
 
 		if (filter.getWebPageId() > 0)
 			sql.append(" AND doc_id = ").append(filter.getWebPageId()).append(" ");
@@ -331,9 +331,16 @@ public class SeoService {
 	private static Map<String, StatKeywordsDTO> getFilterSeoKeywords(FilterHeaderDto filter) {
 		Map<String, StatKeywordsDTO> mapData = new HashMap<>();
 		List<String> seoKeywords = getDistinctSeoKeywords();
-		Object[] params = {"", filter.getDateFrom(), filter.getDateTo()};
+		// Keep tracked keywords visible with zero visits even when no month has recorded searches.
+		for (String keyword : seoKeywords) {
+			String key = keyword.toLowerCase();
+			mapData.put(key, new StatKeywordsDTO(key, 0));
+		}
+		Object[] params = Tools.isNotEmpty(filter.getSearchEngineName())
+			? new Object[] {"", filter.getDateFrom(), filter.getDateTo(), filter.getSearchEngineName()}
+			: new Object[] {"", filter.getDateFrom(), filter.getDateTo()};
 
-		for (String suffix : StatNewDB.getTableSuffix("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
+		for (String suffix : StatNewDB.getExistingTableSuffixes("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
 			for (String seoKeyword : seoKeywords) {
 
 				String sql = getFilterSeoKeywordsSql(filter, suffix);
@@ -343,20 +350,11 @@ public class SeoService {
 				new ComplexQuery().setSql(sql).setParams(params).list(new Mapper<StatKeywordsDTO>() {
 					@Override
 					public StatKeywordsDTO map(ResultSet rs) throws SQLException {
-						if(mapData.get(key) == null) mapData.put(key, new StatKeywordsDTO(key, rs.getInt("total")));
-						else {
-							StatKeywordsDTO tmp = mapData.get(key);
-							tmp.setQueryCount( tmp.getQueryCount() + rs.getInt("total") );
-							mapData.put(key, tmp);
-						}
-
+						StatKeywordsDTO keyword = mapData.get(key);
+						keyword.setQueryCount(keyword.getQueryCount() + rs.getInt("total"));
 						return null;
 					}
 				});
-
-				//If there was no data for this seoKeyword
-				if(mapData.get(key) == null)
-					mapData.put(key, new StatKeywordsDTO(key, 0));
 			}
 		}
 		return mapData;
@@ -408,7 +406,7 @@ public class SeoService {
 	private static Map<String, SearchEnginesDTO> getStatKeywordsDetails(FilterHeaderDto filter) {
 		Map<String, SearchEnginesDTO> mapData = new HashMap<>();
 
-		for (String suffix : StatNewDB.getTableSuffix("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
+		for (String suffix : StatNewDB.getExistingTableSuffixes("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
 			String sql = getSearchEnginesCountSql(filter, suffix);
 
 			new ComplexQuery().setSql(sql).setParams(filter.getDateFrom(), filter.getDateTo(), DB.fixAiCiValue(filter.getUrl())).setMaxSize(MAX_ROWS).list(new Mapper<SearchEnginesDTO>() {
@@ -518,8 +516,8 @@ public class SeoService {
 		String rootGroupIdQuery = FilterHeaderDto.groupIdToQuery(rootDir);
 		webPageId = Tools.getIntValue(webPageId, -1);
 
-		String[] suffixis = StatNewDB.getTableSuffix("stat_searchengine", dateRangeArr[0].getTime(), dateRangeArr[1].getTime());
-		for(String suffix : suffixis) {
+		String[] suffixes = StatNewDB.getExistingTableSuffixes("stat_searchengine", dateRangeArr[0].getTime(), dateRangeArr[1].getTime());
+		for(String suffix : suffixes) {
 			List<String> searchEngines = new SimpleQuery().forListString(getSearchEnginesSelectSql(suffix, webPageId, rootGroupIdQuery), dateRangeArr[0], dateRangeArr[1]);
 
 			finalList.addAll(searchEngines);

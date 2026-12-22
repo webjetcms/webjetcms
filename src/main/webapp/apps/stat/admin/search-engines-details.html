@@ -28,21 +28,22 @@
         $("#pills-dateRange-tab").html("");
         $("div#searchEnginesDetailsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
-        let queryName;
-        let dayDate;
+        const params = new URLSearchParams(window.location.search);
+        const rootDir = params.get("rootDir") || "-1";
+        let queryName = params.get("queryName") || "";
+        $("#searchQuery").val(queryName);
 
-        //Set params from url
-        setParams();
-
+        WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         searchEnginesDetailsDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
             columns: columns,
             id: "searchEnginesDetailsDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
+            defaultSearch: ChartTools.getDetailSearchCriteria(ChartTools.getSearchCriteria(), params.get("dayDate"), "L HH:mm"),
             onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchUrl = $("#searchQuery").val();
+                data.fixed_searchRootDir = rootDir;
+                data.fixed_searchUrl = queryName;
             }
         });
 
@@ -55,24 +56,15 @@
 
         dtWJ.fixTableSize(searchEnginesDetailsDataTable);
 
-        //Onchange events - update table
-        $("#searchEnginesDetailsDataTable_extfilter").on("click", "button.filtrujem", function() {
-            //reload table values
-            ChartTools.saveSearchCriteria(searchEnginesDetailsDataTable.DATA);
+        const filter = $("#searchEnginesDetailsDataTable_extfilter");
+        filter.on("click", ".dt-filtrujem-query", function() {
+            filter.find(".dt-filtrujem-dayDate").trigger("click");
+        });
+        filter.on("click", ".dt-filtrujem-dayDate", function() {
+            queryName = $("#searchQuery").val();
+            ChartTools.saveDetailSearchCriteria(searchEnginesDetailsDataTable.DATA, { queryName, rootDir });
             searchEnginesDetailsDataTable.ajax.reload();
         });
-
-        function setParams() {
-            const queryString = window.location.search;
-            const urlParams = new URLSearchParams(queryString);
-            const queryUrl = urlParams.get('queryName');
-            queryName = queryUrl;
-            const dayDateUrl = urlParams.get('dayDate');
-            dayDate = dayDateUrl;
-
-            //Set header value
-            $("#searchQuery").val(queryName);
-        }
     });
 </script>
 

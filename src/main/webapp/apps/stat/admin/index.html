@@ -25,11 +25,15 @@
 
             let url = "/admin/rest/stat/views";
             let lineChartVisits;
+            let displayedStatType;
 
             var order = [];
             order.push([1, 'desc']);
 
             const defaultSearch = await ChartTools.initReportingFilter();
+            const chartsReady = window.initAmcharts();
+            WJ.hideLoader();
+            WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
             statsDataTable = WJ.DataTable({
                 url: url,
                 serverSide: false, //false lebo sa nevyužíva repositár
@@ -43,6 +47,37 @@
                     data.fixed_searchFilterBotsOut = $('#botFilterOut').is(':checked');
                     data.fixed_searchRootDir = $('#rootDir').val();
                     data.fixed_statType = getStatType();
+                },
+                onXhr: async function(TABLE, e, settings, json) {
+                    const statType = TABLE.DATA.urlLatestParams.find(param => param.name === "statType").value;
+                    if (statType !== displayedStatType) {
+                        changeColumnsVisibility(statType);
+                        displayedStatType = statType;
+                    }
+                    await chartsReady;
+                    if (TABLE.DATA.json !== json) return;
+                    const dateTypes = {
+                        days: ChartTools.DateType.Days, weeks: ChartTools.DateType.Weeks,
+                        months: ChartTools.DateType.Months, hours: ChartTools.DateType.Day_1
+                    };
+                    const chartData = ChartTools.convertDataForLineChart({ "": [...json.data] });
+                    if (lineChartVisits) {
+                        lineChartVisits.dateType = dateTypes[statType];
+                        lineChartVisits.chartData = chartData;
+                        await ChartTools.updateChart(lineChartVisits);
+                    } else {
+                        lineChartVisits = new ChartTools.LineChartForm({
+                            yAxeNames: ChartTools.getLineChartYAxeNameObjs(
+                                ["visits", "sessions", "uniqueUsers"],
+                                ["stat.visits.js", "stat.sessions.js", "stat.unique_users.js"]
+                            ),
+                            xAxeName: "dayDate",
+                            chartTitle: '[[#{stat.top.lineChart}]]',
+                            chartDivId: "stat-lineVisits",
+                            chartData, dateType: dateTypes[statType]
+                        });
+                        await ChartTools.createAmchart(lineChartVisits);
+                    }
                 },
                 summary: {
                     mode: "all",
@@ -58,30 +93,26 @@
             statsDataTable.hideButton("celledit");
             statsDataTable.hideButton("remove");
 
-            //Create and set amcharts
-            createAmcharts();
-
-            //Onchange events - update amcharts
-            $("#statsDataTable_extfilter").on("click", "button.filtrujem", function() {
-                getDataAndUpdateAmcharts();
+            const filter = $("#statsDataTable_extfilter");
+            filter.on("click", ".dt-filtrujem-dayDate", function() {
+                ChartTools.saveSearchCriteria(statsDataTable.DATA);
+                statsDataTable.ajax.reload();
             });
 
+            const applyFilter = () => filter.find(".dt-filtrujem-dayDate").trigger("click");
             $("#statType button").on("click", function() {
                 $("#statType button").removeClass("active");
                 $(this).addClass("active");
-                getDataAndUpdateAmcharts();
+                applyFilter();
             });
+            ChartTools.bindFilter(applyFilter);
 
             function getStatType() {
-                let statType = $("#statType button.active").data("stat-type");
-                return statType;
+                return $("#statType button.active").data("stat-type");
             }
 
-            ChartTools.bindFilter(getDataAndUpdateAmcharts);
-
             //Hide/show columns depending on selected stat type
-            function changeColumnsVisibility() {
-                let statType = getStatType();
+            function changeColumnsVisibility(statType) {
                 if(statType == "days") {
                     statsDataTable.column(1).visible(true);
                     statsDataTable.column(2).visible(false);
@@ -108,135 +139,11 @@
                     statsDataTable.column(5).visible(true);
                 }
 
-                if(statType == "hours") {
-                    //order by hour column asc
-                    statsDataTable.order([5, 'asc']);
-                } else {
-                    //order by dayDate column desc
-                    statsDataTable.order([1, 'desc']);
+                // A saved sort by year, week, month or hour is meaningless on the initial daily report.
+                const hiddenSort = statsDataTable.order().some(([index]) => !statsDataTable.column(index).visible());
+                if (displayedStatType || hiddenSort) {
+                    statsDataTable.order(statType === "hours" ? [5, "asc"] : [1, "desc"]);
                 }
-            }
-
-            async function getDataAndUpdateAmcharts() {
-                WJ.showLoader();
-
-                var statType = getStatType()
-                if(statType == "days") lineChartVisits.dateType = ChartTools.DateType.Days;
-                else if(statType == "weeks") lineChartVisits.dateType = ChartTools.DateType.Weeks;
-                else if(statType == "months") lineChartVisits.dateType = ChartTools.DateType.Months;
-                else lineChartVisits.dateType = ChartTools.DateType.Day_1;
-
-                await $.ajax({url: getGraphUrl(), success: function(result){
-                    lineChartVisits.chartData = convertData(result['content']);
-                    ChartTools.updateChart(lineChartVisits);
-                }});
-
-                WJ.hideLoader();
-
-                //add table filter params
-                statsDataTable.setAjaxUrl(WJ.urlAddParam(url, "searchRootDir", $('#rootDir').val()));
-                statsDataTable.setAjaxUrl(WJ.urlAddParam(statsDataTable.getAjaxUrl(), "searchFilterBotsOut", $('#botFilterOut').is(':checked')));
-                statsDataTable.setAjaxUrl(WJ.urlAddParam(statsDataTable.getAjaxUrl(), "statType", getStatType()));
-
-                //reload table values
-                statsDataTable.ajax.reload();
-
-                changeColumnsVisibility();
-            }
-
-            //Return url composed of set params
-            function getGraphUrl() {
-                let rootDir = $('#rootDir').val();
-                let filterBotsOut = $('#botFilterOut').is(':checked');
-                let statType = getStatType();
-                let tmpDefURL = "/admin/rest/stat/views/search/findByColumns?";
-                let searchDateValue = ChartTools.getDateRange(null);
-
-                tmpDefURl = tmpDefURL + "searchDayDate=" + searchDateValue;
-
-                //add root dir param
-                tmpDefURl = tmpDefURl + "&searchRootDir=" + rootDir;
-
-                //add filter bots param
-                tmpDefURl = tmpDefURl + "&searchFilterBotsOut=" + filterBotsOut;
-
-                //add stat type param
-                tmpDefURl = tmpDefURl + "&statType=" + statType;
-
-                //add url tail
-                tmpDefURl = tmpDefURl + "&size=999999&page=0&sort=order%2Cdesc&pagination=true";
-
-                ChartTools.saveSearchCriteria(statsDataTable.DATA);
-
-                return tmpDefURl;
-            }
-
-            function convertData(dataToConvert) {
-                let tmpObject = {};
-                let tmpMapArray = [];
-                let emptyArray = [];
-                let convertedData;
-
-                let convertedDataMap = new Map();
-
-                //Return empty array if there are no any data to convert
-                if(dataToConvert == undefined || dataToConvert === null) {
-                    return [];
-                }
-                //Loop dataToConvertn and transform them to array of objects (needed data format for charts !!)
-                for(i = 0; i < dataToConvert.length; i++) {
-                    tmpObject = {
-                                'visits' : dataToConvert[i]['visits'],
-                                'sessions' : dataToConvert[i]['sessions'],
-                                'uniqueUsers' : dataToConvert[i]['uniqueUsers'],
-                                'dayDate' : dataToConvert[i]['dayDate'],
-                                'hour' : dataToConvert[i]['hour']
-                                };
-
-                    tmpMapArray[tmpMapArray.length] = tmpObject;
-                }
-
-                //Need too be converted to map (line chart logic requires)
-                //In this case we want 3 different lines in 1 graph (visits/session/uniqueUser) so mapKey is empty ""
-                //Reason is that this key is used for setting line name and we want line name be set by used value
-
-                convertedDataMap.set("", tmpMapArray);
-                return convertedDataMap;
-            }
-
-            function convertHour(hourToConvert) {
-                var newDate = new Date();
-                return new Date(newDate.getFullYear(), 0o1, 0o1, hourToConvert, 0o0, 0o0);
-            }
-
-            async function createAmcharts() {
-                window.initAmcharts().then(module => {
-
-                    let yAxeNames =
-                        ChartTools.getLineChartYAxeNameObjs(
-                            ["visits", "sessions", "uniqueUsers"],
-                            ["stat.visits.js", "stat.sessions.js", "stat.unique_users.js"]
-                        );
-
-                    $.ajax({url: getGraphUrl(), success: function(result) {
-
-                        const lineConfig = {
-                            yAxeNames: yAxeNames,
-                            xAxeName: "dayDate",
-                            chartTitle: '[[#{stat.top.lineChart}]]',
-                            chartDivId: "stat-lineVisits",
-                            chartData: convertData(result['content']),
-                            dateType: ChartTools.DateType.Days
-                        }
-
-                        lineChartVisits = new ChartTools.LineChartForm(lineConfig);
-
-                        ChartTools.createAmchart(lineChartVisits);
-
-                        WJ.hideLoader();
-                    }});
-
-                });
             }
         });
     </script>

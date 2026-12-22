@@ -9,6 +9,7 @@
 <script>
     var searchEnginesQueryDataTable;
     var searchEnginesDataTable;
+    let appliedFilters;
     let barChartQueries;
     let wordCloudChartQueries;
     let pieChartEngines;
@@ -30,9 +31,8 @@
     });
 
     window.getSearchEnginesDetails = function (order) {
-        let dayDate = ChartTools.getDateRange(null);
-        let queryName = searchEnginesQueryDataTable.DATA.json.data[order - 1]['queryName']
-        window.location.href="/apps/stat/admin/search-engines-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (searchEnginesQueryDataTable.DATA.columns[1].searchVal);
+        const queryName = searchEnginesQueryDataTable.DATA.json.data[order - 1].queryName;
+        window.location.href = "/apps/stat/admin/search-engines-details/?" + $.param({ queryName, ...appliedFilters });
     }
 
     window.domReady.add(async function () {
@@ -43,6 +43,9 @@
         $("div#searchEnginesQueryDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        const chartsReady = window.initAmcharts();
+        WJ.hideLoader();
+        WJ.DataTable.mergeColumns(searchEnginesColumns, { name: "dayDate", filter: false });
         searchEnginesQueryDataTable = WJ.DataTable({
             url: searchEnginesQueryUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -55,12 +58,16 @@
                 data.fixed_searchRootDir = $('#rootDir').val();
                 data.fixed_searchWebPage = $('#webPageSelect').val();
                 data.fixed_searchEngine = $('#searchEngineSelect').val();
+            },
+            onXhr: async function(TABLE, e, settings, json) {
+                appliedFilters = {
+                    dayDate: ChartTools.getAppliedDateRange(TABLE),
+                    rootDir: TABLE.DATA.urlLatestParams.find(param => param.name === "searchRootDir").value
+                };
+                await chartsReady;
+                if (TABLE.DATA.json === json) await updateQueryCharts(json.data);
             }
         });
-
-        //Init all selects
-        ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
-        ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), $('#searchEngineSelect').val());
 
         searchEnginesQueryDataTable.hideButton("import");
         searchEnginesQueryDataTable.hideButton("create");
@@ -69,7 +76,6 @@
         searchEnginesQueryDataTable.hideButton("celledit");
         searchEnginesQueryDataTable.hideButton("remove");
 
-        const chartsReady = window.initAmcharts();
         searchEnginesDataTable = WJ.DataTable({
             url: searchEnginesUrl,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -77,13 +83,13 @@
             id: "searchEnginesDataTable",
             idAutoOpener: false,
             autoHeight: false,
-            defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchDayDate = ChartTools.getDateRange(null),
+                data.fixed_searchDayDate = ChartTools.getDateRange(null);
                 data.fixed_searchRootDir = $('#rootDir').val();
             },
             onXhr: async function(TABLE, e, settings, json) {
                 await chartsReady;
+                if (TABLE.DATA.json !== json) return;
                 if (pieChartEngines) {
                     pieChartEngines.chartData = json.data;
                     await ChartTools.updateChart(pieChartEngines);
@@ -101,156 +107,40 @@
         searchEnginesDataTable.hideButton("celledit");
         searchEnginesDataTable.hideButton("remove");
 
-        let latestQueryRequest;
-        searchEnginesQueryDataTable.ready(updateQueryCharts);
+        ChartTools.bindSearchEngineFilters(searchEnginesQueryDataTable, searchEnginesQueryUrl, searchEnginesDataTable);
 
-        //Onchange events
-        $("#searchEnginesQueryDataTable_extfilter").on("click", "button.filtrujem", function() {
-            updateTablesAndCharts("dayDate");
-        });
-
-        $("#rootDir").on("change", function() {
-            updateTablesAndCharts("rootDir");
-        });
-
-        $("#searchEngineSelect").on("change", function() {
-            updateTablesAndCharts("searchEngineSelect");
-        });
-
-        $("#webPageSelect").on("change", function() {
-            updateTablesAndCharts("webPageSelect");
-        });
-
-        async function updateQueryCharts() {
-            const request = $.getJSON(getUrl(ChartTools.ChartType.Bar_Horizontal));
-            latestQueryRequest = request;
-            WJ.showLoader();
-            try {
-                const [result] = await Promise.all([request, chartsReady]);
-                if (request !== latestQueryRequest) return;
-                if (barChartQueries) {
-                    barChartQueries.chartData = result.content;
-                    wordCloudChartQueries.chartData = result.content;
-                    await ChartTools.updateChart(barChartQueries);
-                    await ChartTools.updateChart(wordCloudChartQueries);
-                    return;
-                }
-
-                const barConfig = {
-                    yAxeName: "queryName",
-                    xAxeName: "queryCount",
-                    chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
-                    chartDivId: "searchEngines-barQueries",
-                    chartData: result.content
-                };
-
-                barChartQueries = new ChartTools.BarChartForm(barConfig);
-
-                const wordCloudConfig = {
-                    chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
-                    chartDivId: "searchEngines-wordCloudQueries",
-                    chartData: result.content,
-                    yAxeName: "queryCount",
-                    xAxeName: "queryName",
-                    mode: "line"
-                };
-
-                wordCloudChartQueries = new ChartTools.WordCloudChartForm(wordCloudConfig);
-                await Promise.all([ChartTools.createAmchart(barChartQueries), ChartTools.createAmchart(wordCloudChartQueries)]);
-            } finally {
-                if (request === latestQueryRequest) WJ.hideLoader();
-            }
-        }
-
-        async function updateTablesAndCharts(refreshType) {
-            // Persist the selection even if the user leaves while the report is loading.
-            if (refreshType === "rootDir") $("#webPageSelect").val("-1");
-            if (refreshType !== "searchEngineSelect") $("#searchEngineSelect").val("");
-            ChartTools.saveSearchCriteria(searchEnginesQueryDataTable.DATA);
-
-            if(refreshType == "rootDir")
-                await ChartTools.setWebPagesSelect(getUrl("webPageSelect"), null);
-
-            if(refreshType != "searchEngineSelect")
-                await ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), null);
-
-            reloadQueryTable();
-
-            //Search engine section should not be influenced by webPageSelect and searchEngineSelect
-            if(refreshType != "webPageSelect" && refreshType != "searchEngineSelect")
-                reloadSearchEngineTable();
-
-            await updateQueryCharts();
-        }
-
-        function reloadSearchEngineTable() {
-            //set table filter params
-            searchEnginesDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesUrl, "searchRootDir", $('#rootDir').val()));
-            //reload tables values
-            searchEnginesDataTable.ajax.reload();
-        }
-
-        function reloadQueryTable() {
-            //set table filter params
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryUrl, "searchRootDir", $('#rootDir').val()));
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryDataTable.getAjaxUrl(), "searchEngine", $('#searchEngineSelect').val()));
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryDataTable.getAjaxUrl(), "searchWebPage", $('#webPageSelect').val()));
-            //reload tables values
-            searchEnginesQueryDataTable.ajax.reload();
-        }
-
-        function getUrl(type) {
-            let tmpDefURL = "";
-
-            //Load values
-            let rootDir = $('#rootDir').val();
-            let filterEngine = $('#searchEngineSelect').val();
-            let filterWebPage = $('#webPageSelect').val();
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            if(type == ChartTools.ChartType.Bar_Horizontal) {
-                tmpDefURL += searchEnginesQueryUrl + "/search/findByColumns?chartType=" + ChartTools.ChartType.Bar_Horizontal;
-                tmpDefURL += "&searchDayDate=" + searchDateValue;
-                tmpDefURL += "&searchRootDir=" + rootDir;
-                tmpDefURL += "&searchEngine=" + filterEngine;
-                tmpDefURL += "&searchWebPage=" + filterWebPage;
-            } else if(type == "searchEngineSelect") {
-                tmpDefURL += searchEnginesQueryUrl + "/searchEnginesSelect?";
-                tmpDefURL += "dayDate=" + searchDateValue;
-                tmpDefURL += "&rootDir=" + rootDir;
-                tmpDefURL += "&webPage=" + filterWebPage;
-            } else if(type == "webPageSelect") {
-                tmpDefURL += searchEnginesQueryUrl + "/webPageSelect?";
-                tmpDefURL += "rootDir=" + rootDir;
+        async function updateQueryCharts(rows) {
+            // The bar chart and word cloud show the ten most frequent queries.
+            const chartData = rows.slice(0, 10);
+            if (barChartQueries) {
+                barChartQueries.chartData = chartData;
+                wordCloudChartQueries.chartData = chartData;
+                await ChartTools.updateChart(barChartQueries);
+                await ChartTools.updateChart(wordCloudChartQueries);
+                return;
             }
 
-            return tmpDefURL;
-        }
+            const barConfig = {
+                yAxeName: "queryName",
+                xAxeName: "queryCount",
+                chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
+                chartDivId: "searchEngines-barQueries",
+                chartData: chartData
+            };
 
-        function setSearchEnginesSelect(inputData) {
-            let searchEngineSelect =  document.getElementById("searchEngineSelect");
-            //Remove all options except the default one
-            while(searchEngineSelect.options.length > 1)
-                searchEngineSelect.remove(1);
-            //Add new options
-            for(let i = 0; i < inputData.length; i++)
-                searchEngineSelect.add(new Option(inputData[i]['serverName'], inputData[i]['serverName']));
-            //Refresh object
-            $("#searchEngineSelect").selectpicker('refresh');
-        }
+            barChartQueries = new ChartTools.BarChartForm(barConfig);
 
-        function setWebPagesSelect(mapOfDirs) {
-            //Get object, select
-            let webPageSelect = document.getElementById('webPageSelect');
-            //Remove all options except the default one
-            while(webPageSelect.options.length > 1)
-                webPageSelect.remove(1);
-            //Add new options
-            for (const [key, value] of Object.entries(mapOfDirs)) {
-                webPageSelect.add(new Option(value, key));
-            }
-            //Refresh object
-            $("#webPageSelect").selectpicker('refresh');
+            const wordCloudConfig = {
+                chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
+                chartDivId: "searchEngines-wordCloudQueries",
+                chartData: chartData,
+                yAxeName: "queryCount",
+                xAxeName: "queryName",
+                mode: "line"
+            };
+
+            wordCloudChartQueries = new ChartTools.WordCloudChartForm(wordCloudConfig);
+            await Promise.all([ChartTools.createAmchart(barChartQueries), ChartTools.createAmchart(wordCloudChartQueries)]);
         }
     });
 

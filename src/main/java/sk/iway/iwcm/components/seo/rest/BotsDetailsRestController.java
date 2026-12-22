@@ -71,6 +71,7 @@ public class BotsDetailsRestController extends DatatableRestControllerV2<BotsDet
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
 
-        return SeoService.getBotsDetailsLineChartData(dateRangeArr[0], dateRangeArr[1], botId, rootGroupId);
+        int permittedRoot = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        return SeoService.getBotsDetailsLineChartData(dateRangeArr[0], dateRangeArr[1], botId, permittedRoot);
     }
 }

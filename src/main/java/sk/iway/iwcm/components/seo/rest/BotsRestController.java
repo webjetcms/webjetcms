@@ -27,8 +27,6 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 @Datatable
 public class BotsRestController extends DatatableRestControllerV2<BotsDTO, Long> {
 
-    private FilterHeaderDto filter;
-
     @Autowired
     public BotsRestController() {
         super(null);
@@ -37,7 +35,7 @@ public class BotsRestController extends DatatableRestControllerV2<BotsDTO, Long>
     @Override
     public Page<BotsDTO> getAllItems(Pageable pageable) {
         //Process params from request into FilterHeaderDto
-        filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
         DatatablePageImpl<BotsDTO> page = new DatatablePageImpl<>(SeoService.getBotsTableData(filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupId()));
         return page;
     }
@@ -45,7 +43,7 @@ public class BotsRestController extends DatatableRestControllerV2<BotsDTO, Long>
     @Override
     public Page<BotsDTO> searchItem(Map<String, String> params, Pageable pageable, BotsDTO search) {
         //Process received params into FilterHeaderDto
-        filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
+        FilterHeaderDto filter = StatService.processMapToStatFilter(params, null, getUser(), GroupsTreeScope.reporting(getUser()));
         DatatablePageImpl<BotsDTO> page = new DatatablePageImpl<>(SeoService.getBotsTableData(filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupId()));
         return page;
     }

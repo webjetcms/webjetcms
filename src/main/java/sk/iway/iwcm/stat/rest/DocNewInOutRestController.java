@@ -40,6 +40,7 @@ public class DocNewInOutRestController extends DatatableRestControllerV2<InOutDT
     public Page<InOutDTO> findByColumns(Map<String, String> params, Pageable pageable, InOutDTO search) {
         String type = Tools.getStringValue(getRequest().getParameter("type"), "");
         Integer docId = Tools.getIntValue(getRequest().getParameter("docId"), -1);
+        DocNewRestController.requireReportingPage(docId, getUser());
         String dayDate = Tools.getStringValue(getRequest().getParameter("dayDate"), "");
         Date[] dateRangeArr = StatService.processDateRangeString(dayDate);
 

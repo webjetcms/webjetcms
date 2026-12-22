@@ -52,7 +52,7 @@ public class SearchEnginesDetailsRestController extends DatatableRestControllerV
     private List<SearchEnginesDetailsDTO> convertColumnsIntoItems() {
 
         FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
-        List<Column> columns = StatTableDB.getQueries(filter.getDateFrom(), filter.getDateTo(), filter.getUrl());
+        List<Column> columns = StatTableDB.getQueries(filter.getDateFrom(), filter.getDateTo(), filter.getUrl(), filter.getRootGroupId());
 
         List<SearchEnginesDetailsDTO> items = new ArrayList<>();
 

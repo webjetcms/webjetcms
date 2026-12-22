@@ -5,6 +5,7 @@
 </script>
 <script>
     var statKeywordsDataTable;
+    let appliedFilters;
     let barChartKeywords;
 
     WJ.breadcrumb({
@@ -24,10 +25,8 @@
     });
 
     window.getSearchEnginesDetails = function (order) {
-        let daydate = statKeywordsDataTable.DATA.columns[1].searchVal;
-        if(daydate == null && daydate == undefined) daydate = "";
-        let queryName = statKeywordsDataTable.DATA.json.data[order - 1]['queryName'];
-        window.location.href="/apps/seo/admin/stat-keywords-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (statKeywordsDataTable.DATA.columns[1].searchVal);
+        const queryName = statKeywordsDataTable.DATA.json.data[order - 1].queryName;
+        window.location.href = "/apps/seo/admin/stat-keywords-details/?" + $.param({ queryName, ...appliedFilters });
     }
 
     window.domReady.add(async function () {
@@ -38,6 +37,9 @@
         $("div#statKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        const chartsReady = window.initAmcharts();
+        WJ.hideLoader();
+        WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         statKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false, //false lebo sa nevyužíva repositár
@@ -50,104 +52,30 @@
                 data.fixed_searchWebPage = $('#webPageSelect').val();
                 data.fixed_searchEngine = $('#searchEngineSelect').val();
             },
+            onXhr: async function(TABLE, e, settings, json) {
+                // Both the chart and the detail links belong to the last successful table response.
+                appliedFilters = {
+                    dayDate: ChartTools.getAppliedDateRange(TABLE),
+                    rootDir: TABLE.DATA.urlLatestParams.find(param => param.name === "searchRootDir").value
+                };
+                await chartsReady;
+                if (TABLE.DATA.json !== json) return;
+                if (barChartKeywords) {
+                    barChartKeywords.chartData = json.data;
+                    await ChartTools.updateChart(barChartKeywords);
+                } else {
+                    barChartKeywords = new ChartTools.BarChartForm({
+                        yAxeName: "queryName", xAxeName: "queryCount", chartTitle: '[[#{stat.graph.searchQueriesBars}]]',
+                        chartDivId: "statKeywords-barKeywords", chartData: json.data
+                    });
+                    await ChartTools.createAmchart(barChartKeywords);
+                }
+            },
             autoHeight: false
         });
         statKeywordsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
-        //Init all selects
-        ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
-        ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), $('#searchEngineSelect').val());
-
-        //Create and set amcharts
-        createAmcharts();
-
-        //Onchange events
-        $("#statKeywordsDataTable_extfilter").on("click", "button.filtrujem", function() {
-            updateTablesAndCharts("dayDate");
-        });
-
-        $("#rootDir").on("change", function() {
-            updateTablesAndCharts("rootDir");
-        });
-
-        $("#searchEngineSelect").on("change", function() {
-            updateTablesAndCharts("searchEngineSelect");
-        });
-
-        $("#webPageSelect").on("change", function() {
-            updateTablesAndCharts("webPageSelect");
-        });
-
-        async function createAmcharts() {
-            window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                    barChartKeywords = new ChartTools.BarChartForm("queryName", "queryCount", '[[#{stat.graph.searchQueriesBars}]]', "statKeywords-barKeywords", result['content']);
-                    ChartTools.createAmchart(barChartKeywords);
-
-                    WJ.hideLoader();
-                }});
-
-            });
-        }
-
-        async function updateTablesAndCharts(refreshType) {
-            if(refreshType == "rootDir")
-                await ChartTools.setWebPagesSelect(getUrl("webPageSelect"), null);
-
-            if(refreshType != "searchEngineSelect")
-                await ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), null);
-
-            //Reload bar chart data
-            WJ.showLoader();
-            await $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                barChartKeywords.chartData = result['content'];
-                ChartTools.updateChart(barChartKeywords);
-            }});
-            WJ.hideLoader();
-
-            //If update type is all we refreshing both tables, else onlz query table
-            await reloadQueryTable();
-
-            ChartTools.saveSearchCriteria(statKeywordsDataTable.DATA);
-        }
-
-        function reloadQueryTable() {
-            //add table filter params
-            statKeywordsDataTable.setAjaxUrl(WJ.urlUpdateParam(url, "searchRootDir", $('#rootDir').val()));
-            statKeywordsDataTable.setAjaxUrl(WJ.urlUpdateParam(statKeywordsDataTable.getAjaxUrl(), "searchEngine", $('#searchEngineSelect').val()));
-            statKeywordsDataTable.setAjaxUrl(WJ.urlUpdateParam(statKeywordsDataTable.getAjaxUrl(), "searchWebPage", $('#webPageSelect').val()));
-            //reload tables values
-            statKeywordsDataTable.ajax.reload();
-        }
-
-        function getUrl(type) {
-            let tmpDefURL = "";
-
-            //Load values
-            let rootDir = $('#rootDir').val();
-            let filterEngine = $('#searchEngineSelect').val();
-            let filterWebPage = $('#webPageSelect').val();
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            if(type == ChartTools.ChartType.Bar_Horizontal) {
-                tmpDefURL += url + "/search/findByColumns?";
-                tmpDefURL += "searchDayDate=" + searchDateValue;
-                tmpDefURL += "&searchRootDir=" + rootDir;
-                tmpDefURL += "&searchEngine=" + filterEngine;
-                tmpDefURL += "&searchWebPage=" + filterWebPage;
-            }
-            else if(type == "searchEngineSelect") {
-                tmpDefURL += url + "/searchEnginesSelect?";
-                tmpDefURL += "dayDate=" + searchDateValue;
-                tmpDefURL += "&rootDir=" + rootDir;
-                tmpDefURL += "&webPage=" + filterWebPage;
-            }
-            else if(type == "webPageSelect") {
-                tmpDefURL += url + "/webPageSelect?";
-                tmpDefURL += "rootDir=" + rootDir;
-            }
-            return tmpDefURL;
-        }
+        ChartTools.bindSearchEngineFilters(statKeywordsDataTable, url);
     });
 
 </script>

@@ -1,7 +1,6 @@
 package sk.iway.iwcm.components.banner;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -50,7 +49,7 @@ public class BannerStatRestController extends DatatableRestControllerV2<BannerBe
         if(bannerId > -1) {
             Optional<BannerBean> optBanner = bannerRepository.findFirstByIdAndDomainId(Long.valueOf(bannerId), CloudToolsForCore.getDomainId());
             if(optBanner.isPresent()) optBanner.get().setNameLink(optBanner.get().getName());
-            return new DatatablePageImpl<>( Arrays.asList(optBanner.orElse(null)) );
+            return new DatatablePageImpl<>(optBanner.stream().toList());
         }
 
         return new DatatablePageImpl<>(getDataAndConvertIntoPageItems(null));
@@ -121,6 +120,9 @@ public class BannerStatRestController extends DatatableRestControllerV2<BannerBe
                 @RequestParam("dayDate") String stringRange,
                 @RequestParam("dataType") String dataType) {
 
+        if (bannerRepository.findFirstByIdAndDomainId((long) bannerId, CloudToolsForCore.getDomainId()).isEmpty()) {
+            return Map.of();
+        }
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
 
         Map<String,  Map<Date, Number>> data;

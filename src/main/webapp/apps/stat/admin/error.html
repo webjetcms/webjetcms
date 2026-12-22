@@ -54,17 +54,14 @@
         errorDataTable.hideButton("celledit");
         errorDataTable.hideButton("remove");
 
-        //Onchange events - update table
-        $("#errorDataTable_extfilter").on("click", "button.filtrujem", function() {
-            //reload table values
+        // The server-side date filter already draws the table. Apply the other controls through it too.
+        const filter = $("#errorDataTable_extfilter");
+        filter.on("click", ".dt-filtrujem-dayDate", function() {
             ChartTools.saveSearchCriteria(errorDataTable.DATA);
-            errorDataTable.ajax.reload();
         });
-
-        $("#botFilterOut").on("change", function() {
-            ChartTools.saveSearchCriteria(errorDataTable.DATA);
-            errorDataTable.ajax.reload();
-        });
+        const applyFilter = () => filter.find(".dt-filtrujem-dayDate").trigger("click");
+        filter.on("click", ".dt-filtrujem-url", applyFilter);
+        $("#botFilterOut").on("change", applyFilter);
 
         dtWJ.fixTableSize(errorDataTable);
     });
@@ -74,7 +71,7 @@
     label[for=botFilterOut]::after {
         content: "\f00b" !important;
     }
-    th.dt-th-order form, th.dt-th-year form, th.dt-th-week form {
+    th.dt-th-order form {
         display: none;
     }
     #errorDataTable > tbody > tr > td > div.datatable-column-width {

@@ -35,6 +35,8 @@
         $("#pills-dateRange-tab").html("");
         $("div#menuDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
+        let appliedDate = moment().startOf("day").toDate();
+        WJ.DataTable.mergeColumns(columns, { name: "dayDate", filter: false });
         menuDataTable = WJ.DataTable({
             url: WJ.urlUpdateParam(url, "menuType", $("#menuType button.active").data("menu-type")),
             serverSide: true,
@@ -42,6 +44,14 @@
             columns: columns,
             id: "menuDataTable",
             onXhr: function( TABLE, e, settings, json, xhr ) {
+                // The menu accepts one timestamp and expands it to a day or week on the server.
+                const day = /^(?:daterange:)?(-?\d+)$/.exec(ChartTools.getAppliedDateRange(TABLE));
+                if (day) {
+                    const date = new Date(Number(day[1]));
+                    if (!Number.isNaN(date.getTime())) appliedDate = date;
+                }
+                setDateInfo(appliedDate);
+
                 //DT is not sortable, it's sorted by days, cathegory and sort priority server side
                 $(".dt-format-selector").removeClass("dt-ordering-asc");
                 setTimeout(()=> {
@@ -51,21 +61,24 @@
         });
         menuDataTable.hideButton("celledit");
 
-        $("#menuDataTable_extfilter").on("click", "button.filtrujem", function() {
-            setDateInfo();
+        $("#menuDataTable_extfilter .dt-filter-from-dayDate").on("input change", function() {
+            this.setCustomValidity("");
+        });
+
+        // Validate and normalize the date before the delegated DataTable handler reads it.
+        $("#menuDataTable_extfilter button.dt-filtrujem-dayDate").on("click", function() {
+            if (!validateDateFilter()) return false;
         });
 
         $("#menuType button").on("click", function() {
+            const date = validateDateFilter();
+            if (!date) return;
             $("#menuType button").removeClass("active");
             $(this).addClass("active");
 
             let menuType = $("#menuType button.active").data("menu-type");
             menuDataTable.setAjaxUrl(WJ.urlUpdateParam(menuDataTable.getAjaxUrl(), "menuType", menuType));
-
-            //reload table values
-            menuDataTable.ajax.reload();
-
-            setDateInfo();
+            setDateFilter(date);
         });
 
         //On change meal cathegory
@@ -100,12 +113,10 @@
                 }
             });
 
-            //Set max priority based on selected meal cathegory + actual date -> do BE request
-            if('create' == actualAction) {
-                let currentDate = getDateValue();
-                if(currentDate == null || !(currentDate instanceof Date)) currentDate = null;
+            // Use the same applied day for the initial priority and subsequent category changes.
+            if (actualAction === "create") {
                 $.ajax({
-                    url: url + "/getMaxPriority?cathegory=" + cathegory + "&dayDate=" + (currentDate != null ? currentDate.getTime() : ""),
+                    url: url + "/getMaxPriority?cathegory=" + cathegory + "&dayDate=" + appliedDate.getTime(),
                     success: function(result) {
                         if(result != undefined && result != null)
                             $("#DTE_Field_priority").val(Number(result));
@@ -114,38 +125,35 @@
             }
         });
 
-        /**
-         * Disable dayDate input in editor if action is create + put actual date from filter into input
-         */
+        menuDataTable.EDITOR.on("preOpen", function(e, mode, action) {
+            if (action === "create" && !validateDateFilter()) return false;
+        });
+
         menuDataTable.EDITOR.on('open', function (e, mode, action) {
-            //Save actual action
             actualAction = action;
 
-            if(action == "create")
-                $("#DTE_Field_dayDate").val( $( "input.datepicker.min" ).val() );
+            // Pending edits to the filter do not change the displayed menu.
+            if (action === "create") {
+                $("#DTE_Field_dayDate, #menuDataTable_extfilter .dt-filter-from-dayDate").val(WJ.formatDate(appliedDate.getTime()));
+            }
         });
 
         //Set actual date into filter and trigger change
         $("#DTE_Field_editorFields-selectedMealId").ready(function() {
-            setDateFilter(new Date());
+            setDateFilter(appliedDate);
         });
 
         /**
          * Set date info into disabled input
          */
-        function setDateInfo() {
+        function setDateInfo(currentDate) {
             let menuType = $("#menuType button.active").data("menu-type");
-            let currentDate = getDateValue();
-
-            //
-            if(currentDate == null) return;
-            let startDate = new Date(currentDate.getFullYear(), 0, 1);
-            var days = Math.floor((currentDate - startDate) / (24 * 60 * 60 * 1000));
-            var weekNumber = Math.ceil(days / 7);
+            const date = moment(currentDate);
+            const weekNumber = date.isoWeek();
 
             let value = null;
             if(menuType == "weeks")
-                value = weekNumber + WJ.translate("components.restaurant_menu.week.js") + " - " + currentDate.getFullYear();
+                value = weekNumber + WJ.translate("components.restaurant_menu.week.js") + " - " + date.isoWeekYear();
             else
                 value = WJ.translate("dayfull." + (currentDate.getDay() + 1)) + " - " + weekNumber + WJ.translate("components.restaurant_menu.week.js");
 
@@ -158,7 +166,8 @@
      * @param {String} type - "remove" or "add" default 1 day (1 week if menuType is weeks)
      */
     function changeCurrentDay(type) {
-        let currentDate = getDateValue();
+        const currentDate = validateDateFilter();
+        if (!currentDate) return;
 
         let menuType = $("#menuType button.active").data("menu-type");
         let dayJump = 1;
@@ -171,17 +180,18 @@
     }
 
     /**
-     * Get date from filter
-     * @returns {Date} - return null if date is not valid
+     * An empty filter resets to today when applied.
+     * @returns {Date|null} Local date or null if the typed value is invalid.
      */
-    function getDateValue() {
-        let dateValue = $( "input.datepicker.min" ).val();
-        if(dateValue != null && dateValue != undefined) {
-            let dateArr = dateValue.split(".");
-            if(dateArr.length == 3)
-                return new Date( dateArr[2] + "-" + dateArr[1] + "-" + dateArr[0] );
-        }
-        return null;
+    function validateDateFilter() {
+        const input = document.querySelector("#menuDataTable_extfilter .dt-filter-from-dayDate");
+        const value = input.value.trim();
+        // Pad single digits so strict localized parsing also accepts typed dates such as 3.7.2023.
+        const date = value === "" ? moment().startOf("day") : moment(value.replace(/\b\d\b/g, "0$&"), "L", true);
+        input.setCustomValidity(date.isValid() ? "" : "[[#{components.counter.datum_chybny_format}]] " + moment.localeData().longDateFormat("L"));
+        if (!input.reportValidity()) return null;
+        input.value = date.format("L");
+        return date.toDate();
     }
 
     /**
@@ -189,11 +199,8 @@
      * @param {Date} currentDate
      */
     function setDateFilter(currentDate) {
-        let dd = String(currentDate.getDate()).padStart(2, '0');
-        let mm = String(currentDate.getMonth() + 1).padStart(2, '0'); //January is 0!
-        let yyyy = currentDate.getFullYear();
-        $( "input.datepicker.min" ).val(dd + "." + mm + "." + yyyy);
-        $("button.dt-filtrujem-dayDate").trigger('click');
+        $("#menuDataTable_extfilter .dt-filter-from-dayDate").val(WJ.formatDate(currentDate.getTime()));
+        $("#menuDataTable_extfilter button.dt-filtrujem-dayDate").trigger('click');
     }
 
 </script>
@@ -203,7 +210,6 @@
     input.disabled { width: auto; font-weight: bold;}
     li.disabled { display: none; }
     tr.menuStyle_1 td { background-color: #F3F3F6 !important; }
-    .datatableInit thead tr:nth-child(2) .dt-th-dayDate form { display: none; }
 </style>
 
 <div id="menuDataTable_extfilter">

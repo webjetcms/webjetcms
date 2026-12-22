@@ -449,6 +449,78 @@ const STAT_FILTER_STORAGE_KEY = "webjet.apps.stat.filter";
 const STAT_DATE_RANGE_STORAGE_KEY = "webjet.apps.stat.filter.dateRange";
 const STAT_DATE_RANGE_INPUTS = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];
 
+/** Refresh a report's line charts together and discard superseded responses. */
+export function createLineChartLoader(endpoint, charts) {
+    const chartsReady = window.initAmcharts();
+    let latest;
+    return async function load(params) {
+        WJ.showLoader();
+        const request = Promise.all(charts.map(chart => $.getJSON(endpoint, { ...params, ...chart.params })));
+        latest = request;
+        try {
+            const [results] = await Promise.all([request, chartsReady]);
+            if (request !== latest) return;
+            if (results.some(result => !result || !Object.values(result).every(Array.isArray))) {
+                throw new Error("Invalid line chart data");
+            }
+            $("#graphsDiv").prop("hidden", false);
+            await Promise.all(charts.map((chart, index) => {
+                const chartData = convertDataForLineChart(results[index]);
+                if (chart.form) {
+                    chart.form.chartData = chartData;
+                    return updateChart(chart.form);
+                }
+                chart.form = new LineChartForm({
+                    yAxeNames: getLineChartYAxeNameObjs([chart.field], [chart.label]),
+                    xAxeName: "dayDate", chartTitle: chart.title, chartDivId: chart.id, chartData
+                });
+                return createAmchart(chart.form);
+            }));
+        } catch (error) {
+            if (request !== latest) return;
+            $("#graphsDiv").prop("hidden", true);
+            WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
+        } finally {
+            if (request === latest) WJ.hideLoader();
+        }
+    };
+}
+
+/** Capture the period in onXhr, when the table accepts new rows. */
+export function getAppliedDateRange(table) {
+    return table.DATA.urlLatestParams.find(param => param.name === "searchDayDate")?.value ?? "";
+}
+
+/** A detail link overrides both saved bounds, including an explicitly cleared range. */
+export function getDetailSearchCriteria(criteria, dayDate, format = "L") {
+    const [, from, to] = /^daterange:(\d{1,13})?(?:-(\d{1,13}))?$/.exec(dayDate) || [];
+    const hasRange = (from || to) && !(from && to && Number(from) > Number(to));
+    if (dayDate === "" || hasRange) {
+        return {
+            ...criteria,
+            [STAT_DATE_RANGE_INPUTS[0]]: from ? moment(Number(from)).format(format) : "",
+            [STAT_DATE_RANGE_INPUTS[1]]: to ? moment(Number(to)).format(format) : ""
+        };
+    }
+
+    // Older links may omit the period or contain a literal "undefined".
+    if (!criteria || format === "L") return criteria;
+    const result = { ...criteria };
+    for (const name of STAT_DATE_RANGE_INPUTS) {
+        if (result[name]) result[name] = moment(result[name], "L").format(format);
+    }
+    return result;
+}
+
+/** Keep the detail link in sync with the filters applied on the page. */
+export function saveDetailSearchCriteria(DATA, params, dateParam = "dayDate") {
+    saveSearchCriteria(DATA);
+    const url = new URL(window.location.href);
+    url.searchParams.set(dateParam, getDateRange(null));
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    window.history.replaceState(window.history.state, "", url);
+}
+
 /**
  * Save the last search criteria so all statistics pages can reuse them.
  * Date range values are persisted in local storage, while other filters remain in session storage.
@@ -2135,6 +2207,8 @@ export async function initReportingFilter(requestedGroupId = null) {
                 resolve();
             });
         });
+        // The regular change handler is registered only after the table is created.
+        saveSearchCriteria("#pills-dateRange-tab");
         WJ.showLoader();
     }
     return criteria;
@@ -2166,6 +2240,48 @@ export function bindFilter(callback) {
 
     $("#botFilterOut").on("change", function() {
         callback();
+    });
+}
+
+/** Apply date, folder, page and engine changes through the same date filter on both reports. */
+export function bindSearchEngineFilters(table, url, countsTable) {
+    function pagesUrl() {
+        return url + "/webPageSelect?rootDir=" + $("#rootDir").val();
+    }
+
+    function enginesUrl() {
+        return url + "/searchEnginesSelect?" + $.param({
+            dayDate: getDateRange(null),
+            rootDir: $("#rootDir").val(),
+            webPage: $("#webPageSelect").val()
+        });
+    }
+
+    setWebPagesSelect(pagesUrl(), $("#webPageSelect").val());
+    setSearchEnginesSelect(enginesUrl(), $("#searchEngineSelect").val());
+
+    const filter = $("#" + table.DATA.id + "_extfilter");
+    filter.on("change", "#rootDir, #searchEngineSelect, #webPageSelect", function() {
+        filter.find(".dt-filtrujem-dayDate").trigger("click", [this.id]);
+    });
+    filter.on("click", ".dt-filtrujem-dayDate", async function(event, changed) {
+        if (changed === "rootDir") $("#webPageSelect").val("-1");
+        if (changed !== "searchEngineSelect") $("#searchEngineSelect").val("");
+        saveSearchCriteria(table.DATA);
+        WJ.showLoader();
+        try {
+            if (changed === "rootDir") await setWebPagesSelect(pagesUrl(), null);
+            if (changed !== "searchEngineSelect") await setSearchEnginesSelect(enginesUrl(), null);
+            table.ajax.reload();
+            // Counts span every page and search engine, within the same period and folder.
+            if (countsTable && (!changed || changed === "rootDir" || getDateRange(null) !== getAppliedDateRange(countsTable))) {
+                countsTable.ajax.reload();
+            }
+        } catch (error) {
+            WJ.notifyError(WJ.translate("datatables.error.title.js"), WJ.translate("datatables.error.network.js"));
+        } finally {
+            WJ.hideLoader();
+        }
     });
 }
 
