@@ -54,10 +54,14 @@ class HeatMapPreviewControllerTest extends BaseWebjetTest {
         request.addParameter("historyid", "999");
         StripesRequestWrapper adminRequest = new StripesRequestWrapper(request);
         MockHttpServletResponse response = new MockHttpServletResponse();
+        DocDetails document = mock(DocDetails.class);
+        when(document.getVirtualPath()).thenReturn("/articles.html");
         when(history.resolve(adminRequest, 10, null, null)).thenReturn(
-                new PreviewSelection(7, 100L, "history", false, List.of(), new HeatMapHistoryService.ReportRange(1, 101), mock(DocDetails.class)));
-        try (MockedStatic<TemplatesDB> templates = mockStatic(TemplatesDB.class)) {
+                new PreviewSelection(7, 100L, "history", false, List.of(), new HeatMapHistoryService.ReportRange(1, 101), document));
+        try (MockedStatic<TemplatesDB> templates = mockStatic(TemplatesDB.class);
+                MockedStatic<SetCharacterEncodingFilter> context = mockStatic(SetCharacterEncodingFilter.class)) {
             templates.when(TemplatesDB::getInstance).thenReturn(mock(TemplatesDB.class));
+            context.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(new RequestBean());
             new HeatMapPreviewController(history).preview(10, null, null, adminRequest, response);
         }
 
