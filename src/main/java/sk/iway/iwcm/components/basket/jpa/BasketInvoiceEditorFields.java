@@ -127,7 +127,7 @@ public class BasketInvoiceEditorFields extends BaseEditorFields {
 
     public void fromBasketInvoice(BasketInvoiceEntity originalEntity, HttpServletRequest request) {
 
-        Prop prop = Prop.getInstance(request);
+        Prop prop = Prop.getInstance(originalEntity.resolveEmailLanguage());
 
         sender = UsersDB.getCurrentUser(request).getEmail();
         subject = prop.getText("components.basket.invoiceDetail.subject", originalEntity.getBasketInvoiceId() + "");

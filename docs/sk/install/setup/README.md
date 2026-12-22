@@ -1,6 +1,6 @@
 # Zriadenie novej inštalácie
 
-Návod na zriadenie novej inštalácie/čistej databázy pre nový projekt vo WebJETe. Inštalácia je z bezpečnostných dôvodov povolená len na doméne `localhost`, po inštalácii môžete používať štandardné doménové meno.
+Pri novej inštalácii WebJET CMS môžete prázdnu databázu naplniť cez inštalačný formulár. Setup môžete spustiť lokálne aj vzdialene. Pred štartom ho musíte výslovne povoliť a nastaviť prihlasovací token.
 
 ## Predpoklady
 
@@ -143,47 +143,42 @@ Príklad nastavenia špecifických vlastností:
 </poolman>
 ```
 
-## Naplnenie DB schémy
+## Aktivácia režimu setup
 
-WebJET obsahuje vstavanú konfiguráciu, ktorá vie naplniť prázdnu DB schému.
+Pri bežnom štarte je setup vypnutý. Ak sa WebJET nedokáže pripojiť k databáze, inštalačný formulár sa automaticky nesprístupní. Na úspešne inicializovanom WebJETe zostáva setup vypnutý aj pri nastavenom prepínači. Obnova licencie má vlastný postup a nevyžaduje zapnutie setupu.
 
-- spustite WebJET / Tomcat
-- pri štarte WebJET zahlási chybu (viacero chýb)
+Token musí mať **aspoň 16 znakov a najviac 72 bajtov v kódovaní UTF-8**. Znak s diakritikou môže zaberať viac bajtov. Odporúčame náhodný token so 64 hexadecimálnymi znakmi. V prostredí, v ktorom spúšťate Tomcat, ho vygenerujete a nastavíte bez vypísania do konzoly nasledujúcimi príkazmi.
 
-```log
-[27.11 8:32:49 {webjet} {InitServlet}] -----------------------------------------------
-[27.11 8:32:49 {webjet} {InitServlet}] WebJET initializing, root: ...
-[27.11 8:32:49 {webjet} {InitServlet}]
-[27.11 8:32:49 {webjet} {InitServlet}] Checking database connection:
-[27.11 8:32:49 {webjet} {InitServlet}]    Database connection: [OK]
-java.sql.SQLSyntaxErrorException: Table 'MENO-SCHEMY._conf_' doesn't exist
-...
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-[27.11 8:32:49 {webjet} {InitServlet}] ERROR: Server not configured.
-...
+```sh
+export WEBJET_SETUP_ENABLED=true
+export WEBJET_SETUP_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Pri pokuse o prihlásenie alebo prístup k web stránke WebJET-u zobrazí chybové hlásenie:
+Zodpovedajúce vlastnosti JVM sú `webjet.setup.enabled` a `webjet.setup.token`. Token uložte do správcu tajomstiev, z ktorého ho môžete bezpečne získať pri prihlásení. Ak token chýba, je prázdny alebo nespĺňa požiadavky na dĺžku, inštalátor sa nespustí.
 
-![](./error.png)
+!> **Dôležité** – Pri vzdialenej inštalácii povoľte prístup iba cez HTTPS a obmedzte ho na správcov. Token nevkladajte do URL adresy, repozitára ani logov. V klastri spustite počas inštalácie iba jeden uzol.
 
-- V prehliadači otvorte URL adresu [inštalácie](http://localhost/wjerrorpages/setup/setup).
+## Naplnenie DB schémy
 
-> WebJET všetko čo začína na `/wjerrorpages/` spracuje aj keď nie je naštartovaný. Automaticky poskytuje statický súbor [/wjerrorpages/dberror.html](http://localhost/wjerrorpages/dberror.html) pri akejkoľvek GET požiadavke. V adresári `/wjerrorpages/` je možné mať aj obrázky, odporúčame ich ale radšej vložiť cez `data:` zápis priamo do `dberror.html`.
-
-- Vyššie uvedená URL má výnimku a je povolené jej použitie aj pri nekorektne naštartovanom WebJETe (ale len na doméne `localhost` alebo `iwcm.interway.sk`).
-- Zobrazí sa vám dialóg inštalácie WebJETu:
+1. Spustite Tomcat s nastavenými premennými pre setup.
+2. V prehliadači otvorte `https://MENO-SERVERA/wjerrorpages/setup/setup`. Pri lokálnej inštalácii môžete použiť [localhost](http://localhost/wjerrorpages/setup/setup).
+3. Na prihlasovacej stránke zadajte používateľské meno `setup` a ako heslo použite hodnotu `WEBJET_SETUP_TOKEN`. Tento účet platí iba pre inštaláciu.
+4. Po prihlásení sa zobrazí inštalačný formulár.
 
 ![](./setup.png)
 
-- Skontrolujte/zadajte údaje pre nastavenie databázového pripojenia (predvolia sa hodnoty zo súboru poolman.xml). Inštalácia vytvára spojenie priamo na uvedené hodnoty (ignoruje hodnoty v poolman.xml), preto ich potrebuje. Ak ale súbor `poolman.xml` už existuje, neprepíše ho, čiže pre ďalší štart sa už použijú hodnoty v `poolman.xml`. Ak súbor neexistuje, vytvorí sa podľa zadaných hodnôt.
-- Zadajte unikátny názov inštalácie (bez medzier a diakritiky, napr. `interway2023`) a licenčné číslo (ak nepoužívate Open Sorce verziu) a skontrolujte ostatné hodnoty.
-- Kliknite na OK pre spustenie inštalácie. Ak validácia zadaných hodnôt prebehne úspešne, uvidíte nasledujúce hlásenie:
+- Skontrolujte databázový server, port, názov databázy a používateľa. WebJET ich môže predvyplniť zo súboru `poolman.xml`. Zadajte heslo a skontrolujte doplnkové parametre JDBC. Heslá sa nepredvypĺňajú ani po chybe. Z parametrov sa predvyplní len `currentSchema` pre PostgreSQL alebo `encoding` pre Microsoft SQL Server.
+- WebJET overí pripojenie podľa údajov vo formulári. Súbor `poolman.xml` vytvorí až po úspešnom pripojení. Ak súbor už existuje, WebJET ho použije pri plnení databázy aj pri štarte. Chybné údaje v existujúcom súbore opravte priamo v ňom.
+- Zadajte jedinečný názov inštalácie bez medzier a diakritiky, napríklad `interway2023`. Pri komerčnej verzii zadajte aj licenčné číslo.
+- Kliknite na **OK**. WebJET naplní databázu podľa `/WEB-INF/sql/blank_web_DBTYPE.sql` a zobrazí potvrdenie.
 
 ![](./setup-saved.png)
 
-Na pozadí WebJET naplní iniciálne dáta (podľa `/WEB-INF/sql/blank_web_DBTYPE.sql`) a následne vykoná reštart. Ak sa reštart nevykoná automaticky (server nemá nastavené automatické reštartovanie) reštartnite aplikačný server manuálne.
+Po úspešnej inštalácii WebJET ukončí prihlasovaciu reláciu a zablokuje ďalšie spustenie setupu až do reštartu. Pri chybe môžete údaje opraviť a uloženie zopakovať.
+
+1. Zastavte aplikačný server.
+2. Odstráňte `WEBJET_SETUP_ENABLED` a `WEBJET_SETUP_TOKEN` z prostredia servera alebo odstráňte zodpovedajúce vlastnosti JVM.
+3. Znova spustite aplikačný server v bežnom režime.
 
 V logu by ste mali vidieť niečo ako:
 
@@ -326,8 +321,73 @@ V karte **Práva** povoľte potrebné práva. Minimálne pridajte práva:
 
 Po nastavení práv sa odhláste pre aplikovanie nových práv a znova sa prihláste. Po prihlásení prejdite do sekcie [Nastavenia/Konfigurácia](http://localhost/admin/v9/settings/configuration/) a nastavte nasledovné konf. premenné:
 
-- Ak je server v prostredí InterWay, alebo je umiestnený za proxy serverom/load balancerom nastavte premennú `serverBeyoundProxy` na hodnotu `true`. WebJET v tomto režime očakáva IP adresu návštevníka v HTTP hlavičke `x-forwarded-for` a použitý protokol v `x-forwarded-proto`.
 - Môžete nastaviť premennú `logLevel` na hodnotu `debug` pre podrobnejšie logovanie.
 - Odporúčame nastaviť premennú `webEnableIPs` na zoznam prefixov IP adries, z ktorých budete na web pred spustením pristupovať (napr. 127.0.0.1,10.,192.168.,195.168.35.4,195.168.35.5).
+
+## Reverzná proxy a load balancer
+
+Pri priamom prístupe na Tomcat ponechajte predvolenú hodnotu `serverBeyoundProxy=false`. Ak používate reverznú proxy alebo load balancer (LB), vyberte, kde sa spracujú HTTP hlavičky.
+
+- **Tomcat s `RemoteIpValve`** – ponechajte `serverBeyoundProxy=false`. V Tomcate nastavte adresy dôveryhodných proxy. Tento režim použite aj vtedy, keď sa klienti môžu pripojiť na Tomcat priamo z internej siete alebo VPN.
+- **WebJET CMS** – nastavte `serverBeyoundProxy=true` až po obmedzení prístupu na konektor Tomcatu výhradne na dôveryhodné proxy. V tomto režime nepoužívajte `RemoteIpValve`.
+
+!> **Dôležité** – WebJET CMS pri `serverBeyoundProxy=true` sám neoveruje odosielateľa hlavičiek. Na vstupnom LB odmietnite požiadavky s neznámou doménou v hlavičke `Host` a prepíšte hodnoty `X-Forwarded-*` dodané klientom. Inak môže klient ovplyvniť IP obmedzenia, záznamy v audite aj doménu použitú pri sťahovaní obrázkov do e-mailov.
+
+Tabuľka uvádza hodnoty pre jeden LB, na ktorý sa návštevník pripája priamo.
+
+| HTTP hlavička | Hodnota odovzdaná aplikačnému serveru |
+| --- | --- |
+| `Host` | Ak to smerovanie na uzol umožňuje, zachovajte overenú doménu webu. |
+| `X-Forwarded-Host` | Pôvodná overená doména webu, aj keď LB v hlavičke `Host` posiela internú adresu uzla. |
+| `X-Forwarded-For` | Zdrojová IP adresa spojenia návštevníka s LB. Vo WebJET CMS názov hlavičky určuje `xForwardedForHeader`. |
+| `X-Forwarded-Proto` | Protokol medzi návštevníkom a LB (`http` alebo `https`), aj keď LB komunikuje s Tomcatom cez HTTP. Vo WebJET CMS názov hlavičky určuje `requestIsSecureHeaderName`. |
+
+### Nastavenie RemoteIpValve v Tomcate
+
+Ak hlavičky spracúva Tomcat, vo WebJET CMS ponechajte `serverBeyoundProxy=false`. V súbore `conf/server.xml` vložte do elementu `<Host>` pre daný web nasledujúci `<Valve>`. Príklad pre Tomcat 11.0.13 a novší predpokladá, že LB posiela v hlavičke `Host` internú adresu uzla.
+
+```xml
+<Valve className="org.apache.catalina.valves.RemoteIpValve"
+       internalProxies="192.0.2.10/32"
+       remoteIpHeader="X-Forwarded-For"
+       protocolHeader="X-Forwarded-Proto"
+       hostHeader="X-Forwarded-Host" />
+```
+
+- V `internalProxies` nahraďte `192.0.2.10` zdrojovou IP adresou LB, ktorú vidí Tomcat. Prípona `/32` označuje jedinú adresu IPv4. Ak atribút vynecháte, [Tomcat predvolene dôveruje aj privátnym sieťam](https://tomcat.apache.org/tomcat-11.0-doc/config/valve.html#Remote_IP_Valve).
+- Ak LB v hlavičke `Host` zachováva overenú doménu webu, atribút `hostHeader` vynechajte.
+- V starších verziách radu 11.0 použite namiesto zápisu CIDR regulárny výraz `internalProxies="192\.0\.2\.10"`. Celý príklad s elementom `<Host>` nájdete v [externej konfigurácii](../external-configuration.md#context-parameter).
+
+Po zmene `server.xml` reštartujte Tomcat.
+
+### Interné HTTP spojenia a baseHrefLoopback
+
+Ak WebJET CMS načítava obsah z vlastného webu cez HTTP, základnú adresu pre tieto spojenia môžete nastaviť v časti **Nastavenia → Konfigurácia** v premennej `baseHrefLoopback`. Využíva ju napríklad pri načítaní dynamických obrázkov do PDF, ako sú grafy alebo náhľady.
+
+Pri exporte cez `/topdf/` alebo `/to.pdf/` WebJET CMS vykreslí stránku interne v aktuálnej relácii návštevníka. Jazyk exportovanej stránky použije iba na vytvorenie PDF. Jazyk návštevníka v relácii aj v cookie zostane zachovaný. Platí to aj pri tlači cez `_printAsPdf=true`.
+
+WebJET CMS interne vykreslí aj detail objednávky v potvrdzovacom e-maile a v [notifikácii o zmene stavu objednávky](../../redactor/apps/eshop/invoice/README.md#karta-notifikácia). Na vykreslenie týchto šablón nepotrebujete `baseHrefLoopback`.
+
+Ak používate vlastnú verziu `/components/basket/invoice_email.jsp`, údaje zákazníka načítajte z objednávky podľa parametrov `invoiceId` a `auth`. Pri odoslaní notifikácie z administrácie má šablóna prístup k relácii administrátora. Údaje prihláseného používateľa preto nemusia patriť zákazníkovi.
+
+Ak je web dostupný priamo na danom uzle cez `http://127.0.0.1:8080`, nastavte túto adresu ako pevnú. WebJET CMS sa potom pripojí priamo k lokálnemu Tomcatu bez prechodu cez LB.
+
+```properties
+baseHrefLoopback=http://127.0.0.1:8080
+```
+
+Uveďte protokol, adresu a prípadný port bez koncovej lomky. Ak je aplikácia nasadená pod cestou `/webjet`, použite napríklad `http://127.0.0.1:8080/webjet`.
+
+- Ak je `baseHrefLoopback` prázdne, WebJET CMS použije `httpServerName`. Ak sú obe hodnoty prázdne, doménu odvodí z aktuálnej HTTP požiadavky.
+- Pri viacerých doménach môžete použiť napríklad `http://SERVER_NAME:8080`. WebJET CMS nahradí `SERVER_NAME` názvom servera z aktuálnej požiadavky. Pre úlohy na pozadí bez HTTP požiadavky použite pevnú adresu.
+- Ak používate aj `natUrlTranslate`, skontrolujte, či pravidlá pre preklad adries nemenia cieľ interného spojenia.
+
+!> **Dôležité** – Ak sa doména odvodzuje z požiadavky, povoľte na vstupe iba domény obsluhované daným webom. Pri použití LB overte `Host` a prepíšte `X-Forwarded-Host` overenou hodnotou. Inak môže návštevník ovplyvniť, na ktorý server sa WebJET CMS pripojí.
+
+### Overenie nastavenia
+
+V oboch režimoch overte IP adresu návštevníka v audite a v odkazoch generovaných WebJET CMS skontrolujte doménu aj protokol. Príklad konfigurácie NGINX a podrobný postup overenia nájdete v časti [Nastavenie Load Balancera](../../sysadmin/pentests/README.md#nastavenie-load-balancera).
+
+Po nastavení `baseHrefLoopback` vygenerujte napríklad PDF stránky s dynamickým grafom a skontrolujte, či sa graf zobrazil. Pri viacerých doménach overte pre každú z nich, že sa načítal obsah správneho webu.
 
 Ďalej pokračujte podľa návodu pre [nastavenie šablón](../../frontend/setup/README.md).

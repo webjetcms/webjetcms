@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -19,7 +18,6 @@ import static sk.iway.iwcm.test.AvifAssertions.assertAnimation;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -84,14 +82,14 @@ class ImageToolsAvifTest extends BaseWebjetTest {
             Constants.setString("imageMagickDir", System.getenv().getOrDefault("AVIF_TEST_IMAGEMAGICK_DIR", "/usr/bin"));
             requireCodec();
             Constants.setString("imageMagickCustomParams_resize_png", "-invalid-image-test-option");
-            Path source = directory.resolve("source." + extension);
+            Path source = directory.resolve("Draft B · 08 (B11a–c)." + extension);
             if ("avif".equals(extension)) {
                 Files.copy(Path.of("src/test/webapp/tests/webpages/autotest-transparent.avif"), source);
             } else {
                 ImageIO.write(new BufferedImage(120, 80, BufferedImage.TYPE_INT_ARGB), "png", source.toFile());
             }
             byte[] original = Files.readAllBytes(source);
-            Path target = directory.resolve("new folder/thumbnail.AVIF");
+            Path target = directory.resolve("Galéria – leto/thumbnail.AVIF");
 
             assertEquals(0, ImageTools.executeImageMagick(new IwcmFile(source.toFile()), new IwcmFile(target.toFile()),
                 List.of("from", "-resize", "60x40", "to")));
@@ -255,16 +253,17 @@ class ImageToolsAvifTest extends BaseWebjetTest {
 
             if (databaseWatermark) {
                 List<Path> staged = new ArrayList<>();
-                try (var storage = mockStatic(IwcmFsDB.class, CALLS_REAL_METHODS)) {
+                try (var storage = mockStatic(IwcmFsDB.class, CALLS_REAL_METHODS);
+                     var files = mockStatic(FileTools.class, CALLS_REAL_METHODS)) {
                     storage.when(() -> IwcmFsDB.useDBStorage(anyString()))
                         .thenAnswer(call -> "/watermarks/default.svg".equals(call.getArgument(0)));
                     storage.when(IwcmFsDB::getFatIdTable).thenReturn(Map.of("/watermarks/default.svg", 1));
-                    storage.when(() -> IwcmFsDB.writeFileToDisk(any(File.class), any(File.class), eq(true)))
+                    files.when(() -> FileTools.copyToTempFile(any(IwcmFile.class), any(Path.class)))
                         .thenAnswer(call -> {
-                            Path temporary = ((File) call.getArgument(1)).toPath();
+                            Path temporary = call.getArgument(1);
                             staged.add(temporary);
                             Files.copy(directory.resolve("watermarks/default.svg"), temporary, StandardCopyOption.REPLACE_EXISTING);
-                            return null;
+                            return true;
                         });
                     GalleryDB.applyWatermarkOnUpload(new IwcmFile(target.toFile()));
                 }

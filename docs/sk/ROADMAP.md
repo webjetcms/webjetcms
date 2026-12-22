@@ -90,7 +90,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [x] +Možnosť zmeniť poradie polí v datatables editore, kartu v ktorej sa pole nachádza, prípadne aj vytvoriť novú kartu do ktorej sa polia vložia. Teda konfiguračne upraviť hodnoty čo sa dnes nastavujú cea anotácie (#366).
 - [x] +Predpripravené bloky - pridať možnosť upraviť vybranú webovú stránku v dialógu a vrátiť sa k rozpracovanému bloku (#430).
 - [ ] +Ak vytváram veľký ZIP súbor často sa preruší spojenie so serverom (ak tam je napr. proxy), zobrazí sa chyba ale po nejakom čase ZIP vznikne. Buď upraviť chybovú správu aby používateľ vedel, že sa len prerušilo spojenie, alebo zo servera to spojenie nejako udržiavať posielaním nejakých status info aby proxy spojenie neprerušila.
-- [ ] +Vykonávanie úloh z AI četu – redaktor bude môcť priamo v čete požiadať asistenta, aby napríklad vytvoril pracovnú verziu stránky vo vybranom priečinku. Asistent bude používať pridelené nástroje v rozsahu oprávnení redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
+- [x] +Vykonávanie úloh z AI četu – redaktor môže priamo v čete požiadať asistenta, aby napríklad vytvoril pracovnú verziu stránky vo vybranom priečinku. Asistent používa pridelené nástroje v rozsahu oprávnení redaktora ([#401](https://github.com/webjetcms/webjetcms/pull/401)).
 
 ## 2025
 
@@ -221,7 +221,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [ ] ~~Pridať možnosť autorizácie cez `OAuth2`, možnosť použiť `mock` server https://github.com/navikt/mock-oauth2-server alebo https://github.com/patientsknowbest/fake-oauth2-server (#56665).~~
 - [ ] ~~Autorizácia cez ```SAML``` - integrovať knižnicu [Spring SAML](https://spring.io/projects/spring-security-saml) pre možnosť autentifikácie voči ```ADFS/SAML``` serveru.~~
 - [x] Web stránky - pridať možnosť obnovenia zmazaného priečinka tak, aby sa korektne nastavil web stránkam atribút `available` (#55937).
-- [ ] Prieskumník - upraviť do nového dizajnu, aktualizovať JS kód elfinder (#55849).
+- [x] Prieskumník - upraviť do nového dizajnu, aktualizovať JS kód elFinder (#420).
 - [x] Web stránky - pri vytváraní odkazov v dialógovom okne zapamätať posledný adresár a pri pridaní ďalšieho odkazu ho rovno použiť (#54953-29).
 - [x] Kalendár udalostí - ak sa zadá udalosť v októbri na november kedy dochádza k posunu času zobrazuje sa s o hodinu posunutým časom (#56857).
 - [ ] upraviť posielanie správ medzi administrátormi z vyskakovacieho okna na lepšie používateľské rozhranie.

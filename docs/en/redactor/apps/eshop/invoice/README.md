@@ -43,13 +43,15 @@ Provides an overview of personal data such as **contact**, **billing address**, 
 
 ### Notification tab
 
-Provides a preview of the email notification to the customer, with the option to change the text. The notification will only be sent if the **Send notification to client** option is selected in the [Basic tab](#basic-tab).
+On this tab, you can edit the subject and text of the email to the customer. The notification will be sent after the order is saved if you have selected the **Send notification to client** option on the [Basic tab](#basic-tab).
+
+WebJET CMS will pre-fill the subject and text in the language of the order. It will also fill in the order status and overview in the same language. If the language is not saved for an older order, it will use the default website language.
 
 - **Sender** - automatically filled in with the email of the currently logged in user. It serves as the email of the notification sender and it is possible to change this address.
 - **Subject** - automatically filled in value with the text **Change of order status (order id)**. It serves as the subject of the sent email (notification) and can be changed.
 - **Notification text** - body/text of the sent email.
   - The value `{STATUS}` will be replaced with the current order status upon submission.
-  - The value `{ORDER_DETAILS}` will be replaced by the overall order overview, which can be found in the [Order View Tab](#order-view-tab).
+  - The value `{ORDER_DETAILS}` will be replaced with [order overview](#order-view-tab). The same template will be used as for confirming a new order. If you only want to send a status change message, remove `{ORDER_DETAILS}` from the text.
 
 ![](editor_notify.png)
 

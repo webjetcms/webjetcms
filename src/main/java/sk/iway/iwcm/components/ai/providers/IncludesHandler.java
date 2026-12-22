@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.StringUtils;
+
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.ai.dto.InputDataDTO;
 
@@ -161,7 +163,7 @@ public class IncludesHandler {
 
         String restored = value;
         for (Map.Entry<String, String> entry : includes.entrySet()) {
-            int count = countOccurrences(value, entry.getKey());
+            int count = StringUtils.countMatches(value, entry.getKey());
             if (count > 0 && occurrences.containsKey(entry.getKey())) occurrences.merge(entry.getKey(), count, Integer::sum);
             restored = restored.replace(entry.getKey(), entry.getValue());
         }
@@ -225,15 +227,5 @@ public class IncludesHandler {
             prefix = TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "") + "_";
         } while (inputText.contains(prefix));
         return prefix;
-    }
-
-    private static int countOccurrences(String value, String token) {
-        int count = 0;
-        int index = value.indexOf(token);
-        while (index >= 0) {
-            count++;
-            index = value.indexOf(token, index + token.length());
-        }
-        return count;
     }
 }

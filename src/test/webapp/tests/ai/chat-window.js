@@ -11,24 +11,44 @@ const field = '#DTE_Field_htmlData';
 Before(({ login }) => login('admin'));
 
 /** Uses page-local assistant metadata and mocked responses without changing server configuration. */
-function openChat(I, DTE) {
+function openChat(I, DTE, description = 'Chat window autotest') {
     I.mockRoute('**/admin/rest/ai/chat/threads?*', route => route.fulfill({
         status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], hasMore: false })
     }));
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=16');
     DTE.waitForEditor();
     I.clickCss('#pills-dt-datatableInit-perex-tab');
-    I.executeScript(() => {
+    I.executeScript(description => {
         const editor = window.webpagesDatatable.EDITOR;
         const column = editor.TABLE.DATA.fields.find(item => item.name === 'htmlData');
         column.ai = [{ assistantId: -100, action: 'live_chat', provider: 'gemini', providerTitle: 'Gemini',
-            description: 'Chat window autotest', icon: 'sparkles', from: 'htmlData', to: 'htmlData', persistentChat: false }];
+            description, icon: 'sparkles', from: 'htmlData', to: 'htmlData', persistentChat: false }];
         editor.editorAi.bindEditorButtons();
-    });
+    }, description);
     I.clickCss('.DTE_Field_Name_htmlData .btn-ai');
-    I.click(locate(`${container} .btn-ai-action`).withText('Chat window autotest'));
+    I.click(locate(`${container} .btn-ai-action`).withText(description));
     I.waitForVisible(input, 10);
 }
+
+Scenario('Preview the editor source before sending a message @screenshot', ({ I, DTE, Document, i18n }) => {
+    openChat(I, DTE, i18n.get('Web page creation – autotest'));
+    I.resizeWindow(1440, 1000);
+    I.mockRoute('**/admin/rest/ai/assistant/runtime/?assistantId=-100', route => route.fulfill({ json: { provider: 'gemini', action: 'live_chat' } }));
+    I.mockRoute('**/admin/rest/ai/assistant/response/', route => route.fulfill({ json: {
+        response: i18n.get('Join us at 9:00 to practice editing pages, working with images and using AI assistants in WebJET CMS.'), totalTokens: 35
+    } }));
+    I.fillField(field, i18n.get("Training invitation for editors."));
+    I.fillField(input, i18n.get("Add the 9:00 start time to the invitation."));
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.waitForText(i18n.get("Training invitation for editors."), 5, `${container} .ai-chat-source pre`);
+    Document.screenshotElement(dialog, '/redactor/ai/chat/chat-source.png');
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.clickCss(`${container} .btn-ai-chat-send`);
+    I.waitForVisible(`${container} .ai-chat-assistant .ai-chat-message-actions button`, 15);
+    Document.screenshot('/redactor/ai/chat/chat-editor.png');
+    I.clickCss(`${container} .toast-close-button`);
+    DTE.cancel();
+});
 
 Scenario('Moving and resizing the chat keeps the draft and the editor usable', async ({ I, DTE }) => {
     openChat(I, DTE);
@@ -59,6 +79,17 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
     I.assertEqual(await I.grabAttributeFrom(maximize, 'aria-pressed'), 'true');
     I.clickCss(maximize);
     I.assertEqual(await I.executeScript(left), moved);
+    const sourceLabel = await I.executeScript(() => {
+        const field = window.webpagesDatatable.EDITOR.TABLE.DATA.fields.find(item => item.name === 'htmlData');
+        return WJ.htmlToText(field.label);
+    });
+    I.see(sourceLabel, `${container} .ai-chat-source summary`);
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.waitForText('Editor remains editable autotest', 5, `${container} .ai-chat-source pre`);
+    I.fillField(field, 'Updated source autotest');
+    I.dontSeeElement(`${container} .ai-chat-source[open]`);
+    I.clickCss(`${container} .ai-chat-source summary`);
+    I.waitForText('Updated source autotest', 5, `${container} .ai-chat-source pre`);
 
     I.resizeWindow(600, 700);
     I.clickCss(minimize);
@@ -66,7 +97,7 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
     I.seeInField(input, 'Draft autotest');
     I.see('program-skolenia-autotest.csv', `${container} .ai-chat-composer`);
     I.clickCss(`${container} .toast-close-button`);
-    I.seeInField(field, 'Editor remains editable autotest');
+    I.seeInField(field, 'Updated source autotest');
     DTE.cancel();
     I.wjSetDefaultWindowSize();
 });
@@ -74,6 +105,9 @@ Scenario('Moving and resizing the chat keeps the draft and the editor usable', a
 Scenario('A pending answer completes while minimized and closing the chat removes the launcher', async ({ I, DTE }) => {
     openChat(I, DTE);
     // Hold the mocked response until the UI proves the chat is minimized; no request reaches an AI provider.
+    I.mockRoute('**/admin/rest/ai/assistant/runtime/?assistantId=-100', route => route.fulfill({
+        json: { provider: 'gemini', action: 'live_chat' }
+    }));
     I.executeScript(() => { window.autotestChatMinimized = false; });
     I.mockRoute('**/admin/rest/ai/assistant/response/', async route => {
         await route.request().frame().page().waitForFunction(() => window.autotestChatMinimized === true);
