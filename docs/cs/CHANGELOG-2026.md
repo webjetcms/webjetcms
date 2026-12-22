@@ -54,8 +54,9 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 - Při přesunu stránky do Koše se její soubory zachovají. Při trvalém smazání z Koše můžete [zkontrolovat seznam souborů](redactor/webpages/README.md#smazání-souborů-stránky) pro každou stránku a rozhodnout se, zda smažete i nepoužívané soubory. WebJET před smazáním znovu ověří, zda se ještě používají (#58674) (#281).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
 
-### Průzkumník
+### Průzkumník souborů
 
+- [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenou lištu a nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě (#420).
 - Kontrola [nepoužívaných souborů](redactor/files/fbrowser/folder-settings/README.md#co-se-kontroluje) zohledňuje i pracovní verze, stránky čekající na schválení nebo zveřejnění a odkazy ve vložených dokumentech a HTML kódu (#58674) (#281).
 
 ## Oprava chyb

@@ -1,23 +1,31 @@
 # Průzkumník
 
-Průzkumník je aplikace pro správu a práci se soubory.
+Průzkumník slouží k nahrávání, vyhledávání a správu souborů a složek.
 
 Sestává z několika částí:
 
 - panel nástrojů
-- navigační lišta
+- strom složek
 - hlavní plocha
-- patička
+- patička s cestou k otevřené složce a údaji o položkách
 
 ![](page.png)
 
+## Vyhledávání složek
+
+Nad stromem složek je pole **Název složky**, které funguje podobně jako v galerii. Vyberte způsob porovnání **Obsahuje**, **Začíná na**, **Končí na** nebo **Rovná se**, zadejte název a stiskněte Enter nebo tlačítko s lupou. Vyhledávání prohledá i nerozbalené složky v dostupných větvích a nerozlišuje velká písmena ani diakritiku.
+
+Během vyhledávání je strom složek neaktivní. Průzkumník zvýrazní nalezené složky tučným písmem a rozbalí je nadřazené složky. Pokud se některou větev nepodaří prohledat, zobrazí se upozornění a výsledky z ostatních větví zůstanou dostupné.
+
+Klepnutím na název otevřete složku. Filtr zrušíte tlačítkem s křížkem nebo stisknutím klávesy Escape ve vyhledávacím poli. Vyhledávání souborů na panelu nástrojů funguje nezávisle na tomto filtru.
+
+![Vyhledávání složek se zachovanou hierarchií](folder_search.png)
+
 ## Panel nástrojů
 
-Panel nástrojů nabízí široký výběr nástrojů/funkcí pro práci se soubory a složkami daných souborů. Každé tlačítko, nabízí jiný jedinečný nastroj.
+Dostupnost tlačítek závisí na vybraných položkách a oprávnění k práci s nimi. Název akce se zobrazí v bublinové nápovědě po podržení kurzoru nad tlačítkem. Stejnou nápovědu používají i soubory, strom složek a dialogy.
 
-!>**Upozornění:** jednotlivá tlačítka se aktivují pouze za specifických podmínek, takže nejsou vždy dostupná. Panel nástrojů obsahuje také vyhledávání.
-
-Dané nástroje jsou pole logiky rozděleny do 3 karet:
+Nástroje jsou rozděleny do tří karet:
 
 - Soubor
 - Nástroje
@@ -27,20 +35,13 @@ Dané nástroje jsou pole logiky rozděleny do 3 karet:
 
 Karta Soubor nabízí základní možnosti pro práci jako:
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-arrow-left"></i></span></button> , **Zpět**, navigace o krok zpět ve stromové struktuře. Možnost je k dispozici pouze tehdy, byla-li před aktuálně zvolenou složkou zvolena jiná složka.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-arrow-up"></i></span></button> , **Přejít do nadřazené složky**, navigace ve stromové struktuře o úroveň výš. Možnost dostupná, pouze pokud aktuálně zvolenou složkou má rodičovskou složku, na kterou umíme přejít.
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-arrow-right"></i></span></button> , **Dále**, navigace o krok dopředu ve stromové struktuře. Možnost dostupná, pouze pokud použili **Zpět**.
+-<button class="btn btn-sm btn-success"><span><i class="ti ti-upload"></i></span></button> , **Nahrát soubory**, nahraje soubory do otevřené složky.
+-<button class="btn btn-sm btn-success"><span><i class="ti ti-folder-plus"></i></span></button> , **Nová složka**, vytvoří složku v aktuálním umístění.
+-<button class="btn btn-sm btn-danger"><span><i class="ti ti-cut"></i></span></button> , **Vystřihnout**, připraví označené položky k přesunu. Po vložení do cílové složky se odstraní z původního umístění.
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-copy"></i></span></button> , **Kopírovat**, připraví označené položky ke kopírování.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-clipboard"></i></span></button> , **Vložit**, vloží zkopírované nebo vystřižené položky do otevřené složky.
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-clipboard"></i></span></button> , **Vložit**, vloží do aktuálně zvolené lokace zkopírovaný/vystižený soubor nebo složku.
--<button class="btn btn-sm btn-danger"><span><i class="ti ti-cut"></i></span></button> , **Vystřihnout**, zkopíruje označený soubor/složku ze zdrojové lokace. Po vložení do cílové lokace se originál ze zdrojové lokace vymaže.
--<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-copy"></i></span></button> , **Kopírovat**, zkopíruje označený soubor/složku
-<br><br>
-
--<button class="btn btn-sm btn-success"><span><i class="ti ti-plus"></i></span></button> , **Nahrát soubory**, umožní do aktuálně zvolené lokace nahrát soubory.
--<button class="btn btn-sm btn-success"><span><i class="ti ti-folder-plus"></i></span></button> , **Nová složka**, umožní v aktuálně zvolené lokaci vytvořit novou složku.
-<br><br>
-
--<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-list"></i></span></button> , **Seznam**, změní zobrazení souborů/složek v pracovní zóně na listové zobrazení.
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-list"></i></span></button> , **Seznam**, změní zobrazení souborů/složek v pracovní zóně na tabulkové zobrazení.
 - <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-layout-grid"></i></span></button> , **Ikony**, změní zobrazení souborů/složek v pracovní zóně pro zobrazení pomocí ikon.
 
 Seznam | Ikony
@@ -56,7 +57,9 @@ Seznam | Ikony
 
 ### Karta Nástroje
 
-Nabízí rozšířené nástroje pro práci se složkami/soubory.
+Karta **Nástroje** obsahuje náhled, informace o položce, stahování, přejmenování, úpravu, duplikování, práci s archivy a vymazání. Přepínač zobrazení, řazení a vyhledávání jsou dostupné i na této kartě.
+
+![Panel na kartě Nástroje](toolbar_tools.png)
 
 - <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-file-download"></i></span></button> , **Stáhnout**, umožňuje stažení vybraného souboru (POUZE souboru).
 
@@ -72,7 +75,7 @@ Složka/soubor            |  Textové soubory           | Obrázek
 
   |  ![](quicklook_file.png)  | ![](quicklook_image.png)
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> , **Získat info**, poskytuje podrobné informace o zvoleném souboru/složce, které se zobrazí v okně. Těchto oken může být více (na rozdíl oproti **Náhledu**). Pokud zvolíte více souborů/složek, získáte pouze informaci o jejich počtu a společné velikosti.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-info-square-rounded"></i></span></button> **Získat info** otevře okno s podrobnostmi o vybraném souboru nebo složce. Najednou můžete otevřít více takových oken. Při výběru více souborů uvidíte jejich počet a společnou velikost. Pokud výběr obsahuje také složky, společná velikost se nezobrazí.
 
 Složka | Soubor
 :-------------------------:|:-------------------------:
@@ -81,7 +84,11 @@ Složka | Soubor
 
  | ![](info_file.png)
 
-!>**Upozornění:** velikost složky počítá velikost souborů v dané složce, nepočítá soubory v podsložkách.
+Velikost složky se po otevření okna **Získat info** vypočítá na pozadí včetně souborů v podsložkách, ke kterým máte přístup. Během výpočtu se zobrazuje průběžná velikost a počet zkontrolovaných složek. Zavřením okna se probíhající výpočet zastaví. Při chybě jej můžete zopakovat tlačítkem **Zkusit znovu**.
+
+Výpočet je dostupný pro složky souborového systému. Pokud vidíte název složky, ale nemáte přístup k jejímu obsahu, okno **Získat info** jeho velikost nezobrazí. Průzkumník také vynechá symbolické odkazy, virtuální kořeny a položky webových stránek.
+
+Tlačítkem **Kopírovat odkaz** zkopírujete adresu souboru. Pokud jsou k dispozici kontrolní součty souboru, najdete je v rozbalovací části **Technické údaje**.
 
 <br><br>
 
@@ -91,8 +98,8 @@ Složka | Soubor
 -<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-abc"></i></span></button> , **Přejmenovat**, umožňuje přejmenovat složku/soubor. Zvolena může být ve stejnou chvíli pouze jedna složka/soubor.
 <br><br>
 
-- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive-off"></i></span></button> , **Vytvořit archiv**, umožňuje archivovat všechny označené složky/soubory do jednoho ZIP archivu (ZIP je jediný podporován). Archiv se uloží do stejné lokace jako zvolené složky/soubory.
--<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive"></i></span></button>, **Extrahovat soubory z archivu**, umožňuje extrahování dat z označených ZIP archivů. Extrahování se provede ve stejné lokalitě, ve které se archiv nachází.
+-<button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive"></i></span></button>, **Vytvořit archiv**, umožňuje archivovat všechny označené složky/soubory do jednoho ZIP archivu (ZIP je jediný podporován). Archiv se uloží do stejné lokace jako zvolené složky/soubory.
+- <button class="btn btn-sm btn-outline-secondary"><span><i class="ti ti-archive-off"></i></span></button> , **Extrahovat soubory z archivu**, umožňuje extrahování dat z označených ZIP archivů. Extrahování se provede ve stejné lokalitě, ve které se archiv nachází.
 
 ### Karta Export - Import
 
@@ -102,18 +109,30 @@ Klikem na kartu Export - Import se otevře dialogové okno k exportu/importu/rol
 
 ### Vyhledávání
 
-V pravé části panelu nástrojů je dostupné vyhledávání souborů ![](search.png ":no-zoom"). Soubory jsou vyhledávány pod názvy i přípony. Přednastaven je mód "Zde" kdy se vyhledávají pouze soubory v aktuálně zvolené složce. V módu "V podsložkách", se vyhledávají soubory i aktuální složky i ve všech podsložkách (a to ve všech úrovních vnoření).
+V poli **Hledat ve složce…** zadáte název souboru nebo jeho část včetně přípony a stisknete Enter. Ve výchozím nastavení se prohledává aktuální složka. V nabídce pod polem můžete zvolit i vyhledávání **V podsložkách**.
 
-Mód "Zde" | Mód "V podsložkách"
-:-------------------------:|:-------------------------:
+![Volba rozsahu vyhledávání](search.png)
+
+Nejsou-li nalezeny žádné soubory, hlavní plocha zobrazí hlášení a tlačítka **Zrušit vyhledávání** a **Hledat i v podsložkách**. Druhé tlačítko rozšíří hledání stejného výrazu na vnořené složky; při již zapnutém rekurzivním hledání se nezobrazuje.
+
+Hledání v aktuální složce | Hledání iv podsložkách
+:----------------------------:|:---------------------------:
 
 ![](search_normal.png)
 
  | ![](search_recursive.png)
 
+Vyhledávání zrušíte tlačítkem s křížkem v poli nebo tlačítkem **Zrušit vyhledávání** na hlavní ploše. Vyhledávání souborů je nezávislé na filtru názvu složky nad stromem.
+
 ## Navigační lišta
 
-Obsahuje seřazené složky se soubory ve formě stromové struktury. Pokud mají složky pod-složky (děti) je možné je rozbalit/sbalit pojď potřeby. Pro potřebu navigace v této stromové struktuře existují i ​​nástroje **Zpět**, **Přejít do nadřazené složky** a **Dále** ze sekce [panel nástrojů](#karta-soubor).
+Vlevo v patičce vidíte cestu k otevřené složce. Klepnutím na název nadřazené složky do něj přejdete. Ikona domku otevře nabídku kořenů, například **Média všech stránek**, **Všechny soubory** a **Webové stránky**, podle vašich oprávnění.
+
+Tlačítkem **Kopírovat cestu** vedle názvu složky zkopírujete jeho URL adresu, i když máte označený soubor. Pokud například otevřete **Média všech stránek / Foto galerie / o-spolecnosti**, do schránky se zkopíruje cesta bez domény `/images/gallery/o-spolocnosti`.
+
+Pokud složka v části **Webové stránky** nemá vlastní URL adresu, zkopíruje se cesta z navigační lišty.
+
+Vlevo je strom složek. Šipkou při názvu rozbalíte nebo sbalíte podsložky; kliknutím na název otevřete složku na hlavní ploše.
 
 Šířka navigační lišty není fixní, a lze ji měnit podle potřeby. Stromová struktura podporuje také `Drag and Drop`, čili umožňuje přesouvání složek. Každý řádek se složkou může obsahovat ikony:
 
@@ -126,8 +145,9 @@ Obsahuje seřazené složky se soubory ve formě stromové struktury. Pokud maj�
 
 ## Hlavní plocha
 
-Na hlavní ploše máme všechny složky a soubory aktuálně zvolené složky.
-!>**Upozornění:** nezobrazují se vnořené složky a soubory.
+Hlavní plocha zobrazuje přímý obsah otevřené složky. Vnořené soubory uvidíte až po otevření podsložky nebo při vyhledávání v podsložkách.
+
+V prázdné složce se zobrazí oznámení. Máte-li oprávnění nahrávat soubory, zobrazí se také výzva k jejich přesunutí a tlačítko k nahrání.
 
 Jako "Navigační lišta", "Hlavní plocha" také podporuje `Drag and Drop` akci.
 !>**Upozornění:** akce `Drag and Drop` funguje také mezi "Hlavní plocha" a "Navigační lišta", takže můžete složku/soubor přesunout z plochy přímo do složky navigační lišty.
@@ -140,7 +160,7 @@ Jako "Navigační lišta", "Hlavní plocha" také podporuje `Drag and Drop` akci
 - na textový soubor typů `text/plain`, `text/html`, `text/jsp`, `text/javascript`, `text/css`, `text/xml`, `text/x-js`, `text/markdown`, spustí akci úpravy
 - na jiné nepodporované soubory jako `.tld`, neudělá nic
 
-**Pravý klik** slouží hlavně k zobrazení nejpoužívanějších nástrojů z [Panelu nástrojů](#panel-nástrojů). Zobrazí se malé okno s dostupnými nástroji, které se mohou lišit podle toho, na jak elementu se provedli pravý klik.
+**Pravý klik** slouží hlavně k zobrazení nejpoužívanějších nástrojů z [Panelu nástrojů](#panel-nástrojů). Zobrazí se malé okno s dostupnými nástroji, které se mohou lišit podle toho, na které položce jste klikli. U souboru nebo složky je v záhlaví nabídky jeho název.
 
 Pravý klik na plochu       |  Pravý klik na složku  | Pravý klik na soubor
 :-------------------------:|:-------------------------:|:-------------------------:
@@ -153,13 +173,19 @@ Jak můžete vidět z předchozí série obrázků, zobrazené nástroje se liš
 Také jste si mohli všimnout nástrojů, které jsme si v sekci [Panelu nástrojů](#panel-nástrojů) nezmínili, protože nemají vlastní tlačítko v panelu. Jedná se o nástroje:
 
 -<span><i class="ti ti-reload"></i></span> , **Obnovit**, je to akce nad hlavní plochou, která provede opětovné načtení dat aktuální složky.
--<span><i class="ti ti-file-plus"></i></span> , **Nový textový soubor**, je to akce nad hlavní plochou, umožňuje okamžitě v aktuální složce vytvořit textový soubor těchto typů `TEXT, CSS, HTML`.
+-<span><i class="ti ti-file-plus"></i></span> , **Nový soubor**, je to akce nad hlavní plochou, umožňuje okamžitě v aktuální složce vytvořit textový soubor těchto typů `TEXT, CSS, HTML`.
 - <span><i class="ti ti-folder-cog"></i></span> **[Nastavení složky](folder-settings/README.md)** – na kartě **Nepoužívané soubory** můžete vyhledat a smazat soubory, na které WebJET nenašel odkaz.
 -<span><i class="ti ti-maximize"></i></span> , **Zobrazit soubor**, otevře soubor v nové kartě.
 -<span><i class="ti ti-file-upload"></i></span> , **Aktualizovat soubor**, je to akce nad souborem, umožňuje nahrát nový soubor, který nahradí zvolený soubor (nad kterém jsme volali tuto akci).
 -<span><i class="ti ti-file-settings"></i></span> , **Nastavení souboru**, je to akce nad souborem, bližší informace v části [Nastavení souboru](../fbrowser/file-settings/README.md).
 
+## Patička
+
+Při procházení složek vidíte v patičce počet položek a údaj o velikosti otevřené složky. Po označení položek se zobrazí i údaje o výběru. Chcete-li zjistit celkovou velikost složky včetně podsložek, vyberte ji a klikněte na **Získat info**.
+
 ## Konfigurace
+
+Pokud administrace běží na více serverech, nastavte směrování požadavků jedné relace na stejný server (`sticky sessions`). Průběh výpočtu velikosti složky můžete sledovat a výpočet zrušit pouze na serveru, který jej spustil. Platí to i pro sdílení relací přes Redis.
 
 - `editorDeleteUnusedPageFilesDefault` – při výchozí hodnotě `true` je [smazání nepoužívaných souborů stránky](../../webpages/README.md#smazání-souborů-stránky) předem zaškrtnuté. Při trvalém smazání složky WebJET smaže nepoužívané soubory automaticky. Při hodnotě `false` je ponechá a u jednotlivých stránek můžete volbu zapnout ručně.
 

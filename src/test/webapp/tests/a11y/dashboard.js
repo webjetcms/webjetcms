@@ -276,7 +276,8 @@ Scenario('Every widget settings form and action menu is accessible', async ({ I,
         await audit(I, a11y, `${card} .dropdown-menu.show`);
         I.clickCss(`${card} [data-dashboard-action="settings"]`);
         waitForDialog(I);
-        I.waitForEnabled(`${modal} .modal-footer button`, 20);
+        I.waitForEnabled(`${modal} .modal-footer .btn-primary`, 20);
+        I.waitForElement(`${modal} .md-dashboard__widget-preview .md-dashboard__widget-body[aria-busy="false"]`, 20);
         await audit(I, a11y, modal);
         closeDialog(I, trigger);
     }

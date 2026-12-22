@@ -7,6 +7,7 @@ import java.nio.file.AccessDeniedException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsItem;
@@ -26,7 +27,6 @@ import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.FileIndexerTools;
 import sk.iway.iwcm.io.IwcmFile;
-import sk.iway.iwcm.io.IwcmFileFilter;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -46,6 +46,7 @@ import sk.iway.iwcm.users.UsersDB;
 public class IwcmFsVolume implements FsVolume
 {
 	public static final String VOLUME_ID_ACTUAL_PAGE = "iwcm_fs_ap_volume";
+	private static final Predicate<IwcmFile> ALLOWED_PATH = file -> !FileBrowserTools.hasForbiddenSymbol(file.getVirtualPath());
 
 	protected String _name; //NOSONAR
 
@@ -335,21 +336,27 @@ public class IwcmFsVolume implements FsVolume
 		return _rootDir;
 	}
 
+	/**
+	 * Calculates the size shown in listings. For folders, only visible files directly inside the folder count.
+	 * The Info dialog requests a separate recursive total from {@link FolderSizeService}.
+	 *
+	 * @param fsi file or folder in this volume
+	 * @return size in bytes, or zero for virtual roots and when fast loading is enabled
+	 */
 	@Override
 	public long getSize(FsItem fsi)
 	{
 		if(Constants.getBoolean("elfinderUseFastLoading")) return 0;
 		IwcmFile file = asFile(fsi);
-		long size = file.getLength();
-		if (file.isDirectory())
-		{
-			size = 0;
-			//iterate over files in directory and sum their sizes
-			IwcmFile[] files = file.listFiles();
-			for (IwcmFile f : files)
-			{
-				size += f.getLength();
-			}
+		if (!file.isDirectory()) return file.getLength();
+		// A virtual root represents only its configured mounts.
+		if (!FolderSizeService.supports(this, isRoot(fsi))) return 0;
+		IwcmFile[] files = file.listFiles();
+		if (files == null) return 0;
+		Predicate<IwcmFile> visible = metadataVisibility();
+		long size = 0;
+		for (IwcmFile child : files) {
+			if (visible.test(child) && child.isFile()) size += child.getLength();
 		}
 		return size;
 	}
@@ -363,19 +370,12 @@ public class IwcmFsVolume implements FsVolume
 	@Override
 	public boolean hasChildFolder(FsItem fsi)
 	{
-		if(!Constants.getBoolean("elfinderUseFastLoading"))
-		{
-			return asFile(fsi).isDirectory() && asFile(fsi).listFiles(new IwcmFileFilter()
-			{
-				@Override
-				public boolean accept(IwcmFile arg0)
-				{
-					return arg0.isDirectory();
-				}
-			}).length > 0;
-		}
-		else
-			return true;
+		if (Constants.getBoolean("elfinderUseFastLoading")) return true;
+		if (!isFolder(fsi)) return false;
+		if (!FolderSizeService.supports(this, isRoot(fsi))) return listChildren(fsi).length > 0;
+		Predicate<IwcmFile> visible = metadataVisibility();
+		IwcmFile[] folders = asFile(fsi).listFiles(child -> child.isDirectory() && visible.test(child));
+		return folders != null && folders.length > 0;
 	}
 
 	@Override
@@ -412,76 +412,107 @@ public class IwcmFsVolume implements FsVolume
 			return new FsItem[0];
 		}
 
-		boolean fbrowserShowOnlyWritableFolders = Constants.getBoolean("fbrowserShowOnlyWritableFolders");
-		if (CloudToolsForCore.isControllerDomain()) fbrowserShowOnlyWritableFolders = false;
-
-		Identity user = sk.iway.iwcm.system.elfinder.FsService.getCurrentUser();
-		Logger.debug(IwcmFsVolume.class, "listChildren, user="+user+" cs.length="+cs.length+" fbrowserShowOnlyWritableFolders="+fbrowserShowOnlyWritableFolders);
-		if (user!=null)
-		{
-			String path = fsiFile.getVirtualPath();
-			if (path.endsWith("/")==false) path = path+"/"; //NOSONAR
-
-			List<IwcmFile> writableFolders = user.getWritableFoldersList();
-			String fbrowserAlwaysShowFolders = Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders");
-			if (Tools.isNotEmpty(fbrowserAlwaysShowFolders))
-			{
-				String[] fbrowserAlwaysShowFoldersList = fbrowserAlwaysShowFolders.split("\n");
-				if (fbrowserAlwaysShowFoldersList.length > 0) {
-					for (String fbrowserAlwaysShowFolder : fbrowserAlwaysShowFoldersList) {
-						writableFolders.add(new IwcmFile(Tools.getRealPath(fbrowserAlwaysShowFolder)));
-					}
-				}
-			}
-
-			for (IwcmFile c : cs)
-			{
-				if (FileBrowserTools.hasForbiddenSymbol(c.getVirtualPath())) {
-					continue;
-				}
-
-				if (fbrowserShowOnlyWritableFolders && !isFolderWritable(writableFolders, c.getVirtualPath())) {
-						continue;
-				}
-
-				list.add(fromFile(c));
-			}
+		Predicate<IwcmFile> visible = visibleEntries(FsService.getCurrentUser());
+		for (IwcmFile child : cs) {
+			if (visible.test(child)) list.add(fromFile(child));
 		}
-
 		return list.toArray(new FsItem[0]);
 	}
 
-	private boolean isFolderWritable(List<IwcmFile> writableFolders, String path) {
-		IwcmFile pathFile = new IwcmFile(Tools.getRealPath(path));
-		String pathVirtualPath = pathFile.getVirtualPath();
-		if (!pathVirtualPath.endsWith("/") && pathFile.isDirectory()) {
-			pathVirtualPath += "/";
+	private boolean onlyWritableFolders() {
+		return Constants.getBoolean("fbrowserShowOnlyWritableFolders") && !CloudToolsForCore.isControllerDomain();
+	}
+
+	/** Avoid fetching a session identity for every folder when no folder grants need checking. */
+	private Predicate<IwcmFile> metadataVisibility() {
+		return onlyWritableFolders() ? visibleEntries(FsService.getCurrentUser()) : ALLOWED_PATH;
+	}
+
+	/** A configured mount can be listed even when its contents are hidden from the current user. */
+	public boolean isRestrictedMount(FsItem folder) {
+		return (this instanceof IwcmLibraryFsVolume || this instanceof IwcmActualPageFsVolume)
+				&& !metadataVisibility().test(asFile(folder));
+	}
+
+	/**
+	 * Captures the current domain's visibility rules for both directory listings and background scans.
+	 * A parent folder can be visible solely to let the user reach a permitted descendant.
+	 *
+	 * @param user identity requesting the listing or starting the scan
+	 * @return a filter that rejects every entry if the identity is missing
+	 */
+	Predicate<IwcmFile> visibleEntries(Identity user) {
+		return visibleEntries(user, false);
+	}
+
+	/**
+	 * Selects the Explorer visibility rules for directory contents or the mounts of a virtual root.
+	 * When both the user's writable folders and {@code fbrowserDefaultWritableFolders} are empty,
+	 * {@code defaultDisableUpload=false} permits uploads to unassigned folders. Using that write
+	 * permission for listings would expose files the restricted Explorer previously hid.
+	 * The check uses the original settings because parsing folder roots strips an explicit {@code *}.
+	 *
+	 * @param user identity requesting the listing or scan
+	 * @param listingMounts true when listing the folders configured under a virtual root
+	 * @return a filter for visible entries that rejects every entry if the identity is missing
+	 */
+	private Predicate<IwcmFile> visibleEntries(Identity user, boolean listingMounts) {
+		if (user == null) return file -> false;
+		if (!onlyWritableFolders()) return ALLOWED_PATH;
+		String alwaysShowFolders = Constants.getStringExecuteMacro("fbrowserAlwaysShowFolders");
+		if (Tools.isEmpty(user.getWritableFolders()) && Tools.isEmpty(Constants.getStringExecuteMacro("fbrowserDefaultWritableFolders"))) {
+			return alwaysShownEntries(alwaysShowFolders, listingMounts);
 		}
-
-		for (IwcmFile folder : writableFolders) {
-			IwcmFile actualFolder = folder;
-			if (!actualFolder.exists()) {
-				actualFolder = new IwcmFile(Tools.replace(folder.getAbsolutePath(), "*", ""));
+		List<String> writable = DirTreeRestController.getWritableFolderRoots(user, true);
+		List<String> alwaysShown = DirTreeRestController.getFolderRoots(alwaysShowFolders);
+		return ALLOWED_PATH.and(file -> {
+			if (file.isDirectory()) {
+				return DirTreeRestController.isFolderVisible(user, file.getVirtualPath(), writable, alwaysShown);
 			}
+			// Showing an ancestor for navigation does not grant access to its files.
+			return DirTreeRestController.isFolderSelectable(user, file.getVirtualParent(), true, false, alwaysShown);
+		});
+	}
 
-			if (!actualFolder.exists()) {
-				continue;
-			}
-
-			String folderVirtualPath = actualFolder.getVirtualPath();
-			if (!folderVirtualPath.endsWith("/")) {
-				folderVirtualPath += "/";
-			}
-
-			if (pathFile.isDirectory() && pathVirtualPath.startsWith(folderVirtualPath) || folderVirtualPath.startsWith(pathVirtualPath)) {
-					return true;
-			}
-
-			if (pathFile.isFile() && pathVirtualPath.startsWith(folderVirtualPath)) {
-					return true;
-			}
+	/**
+	 * Builds the restricted listing from existing {@code fbrowserAlwaysShowFolders} paths.
+	 * Ancestor directories are visible so users can reach an exception. Files are visible only
+	 * within an exception. A missing exception therefore leaves no empty navigation branch.
+	 *
+	 * @param configuredFolders newline-separated exception paths after configuration macro expansion
+	 * @param listingMounts true to also show the names of configured mount directories, even if their contents are hidden
+	 * @return a filter for entries visible when no user or default writable folders are configured
+	 */
+	private static Predicate<IwcmFile> alwaysShownEntries(String configuredFolders, boolean listingMounts) {
+		List<String> existingRoots = new ArrayList<>();
+		for (String path : Tools.getTokens(configuredFolders, "\n")) {
+			if (path.isEmpty()) continue;
+			IwcmFile root = IwcmFile.fromVirtualPath(path);
+			if (root.exists()) existingRoots.add(root.getVirtualPath());
 		}
-		return false;
+		if (!listingMounts && existingRoots.isEmpty()) return file -> false;
+		return ALLOWED_PATH.and(file -> {
+			boolean directory = file.isDirectory();
+			if (listingMounts && directory) return true;
+			return DirTreeRestController.isPathInFolderRoots(file.getVirtualPath(), existingRoots, directory);
+		});
+	}
+
+	/**
+	 * Lists the configured folders under the Library or current-page virtual root.
+	 * Opening a listed folder applies the ordinary content filter in {@link #listChildren(FsItem)}.
+	 *
+	 * @param paths virtual paths mounted under the root
+	 * @return existing entries visible to the current user, in configuration order
+	 */
+	protected FsItem[] listMountedFolders(String[] paths) {
+		Predicate<IwcmFile> visible = visibleEntries(FsService.getCurrentUser(), true);
+		List<FsItem> folders = new ArrayList<>();
+		for (String path : paths) {
+			IwcmFile folder = IwcmFile.fromVirtualPath(path);
+			if (folder.exists() && visible.test(folder)) folders.add(fromFile(folder));
+		}
+		return folders.toArray(new FsItem[0]);
 	}
 
 	@Override

@@ -54,8 +54,9 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 - Moving a page to the Trash keeps its files. When you permanently delete pages from the Trash, you can [review the files for each page](redactor/webpages/README.md#deleting-page-files) and choose whether to delete unused files. WebJET checks again for links before deleting the files (#58674) (#281).
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
-### File browser
+### File Explorer
 
+- [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
 - The [unused file scan](redactor/files/fbrowser/folder-settings/README.md#what-is-being-checked) now includes drafts, versions awaiting approval or publication, and links in embedded documents and HTML (#58674) (#281).
 
 ## Bug fixes
