@@ -77,7 +77,49 @@ Pokud označíte najednou více navzájem zrcadlených stránek nebo složek, ka
 
 ![Potvrzení smazání složky se seznamem zrcadlených složek](mirroring/delete-groups.png)
 
-Seznam obsahuje přímo propojené stránky nebo složky bez podsložek.
+Seznam obsahuje přímo propojené stránky nebo složky bez podsložek. Volba smazání souborů platí jen pro stránky, které jste sami označili. Pokud chcete smazat i soubory zrcadlené stránky, označte ji také.
+
+### Smazání souborů stránky
+
+Při přesunu stránky nebo složky do Koše zůstanou soubory na původním místě. Budou tak dostupné i po [obnovení z Koše](./recover.md).
+
+!> Soubory smazané spolu se stránkou nebo složkou nelze obnovit.
+
+1. Na kartě **Smazané** označte jednu nebo více stránek a klikněte na **Smazat**.
+2. Zkontrolujte seznam pod volbou **Smazat také nepoužívané soubory stránky**. Při výběru více stránek uvidíte soubory seskupené podle původní cesty každé stránky.
+3. Ve výchozím nastavení je volba zaškrtnutá. Pokud chcete všechny soubory ponechat, zrušte zaškrtnutí. Potvrďte smazání tlačítkem **Smazat**.
+
+![Potvrzení smazání dvou stránek se seznamem souborů podle původní cesty stránky](delete-page-files.png)
+
+Volba se zobrazí pouze tehdy, pokud můžete alespoň jednu z označených stránek trvale smazat bez schválení jiným uživatelem a máte přístup ke správě souborů. Pokud musí smazání stránky schválit jiný uživatel, její soubory zůstanou zachované. Smazat můžete pouze soubory ve složkách, do kterých máte právo zapisovat.
+
+Pokud se seznam souborů nepodaří načíst nebo je prázdný, WebJET zruší zaškrtnutí a volbu vypne. Stránky můžete smazat bez jejich souborů.
+
+Pokud je volba zaškrtnutá, WebJET znovu prověří použití souborů. Smaže pouze ty soubory ze seznamu, které se už nikde jinde nepoužívají. Soubory, které do složky mezitím přibyly, ponechá.
+
+Po dokončení uvidíte počet smazaných a ponechaných souborů i případných chyb. Oznámení o úspěšném dokončení po 15 sekundách zmizí. Pokud se hromadné mazání přeruší, WebJET dokončí kontrolu u již smazaných stránek a zobrazí jejich ID.
+
+Pokud z ukázky výše smažete jen první stránku, WebJET smaže `program.txt`. Na soubor `kontakt.txt` stále odkazuje druhá stránka, proto ho WebJET vynechá už v náhledu. Nezapočítá ho ani mezi ponechané soubory.
+
+![Jeden soubor smazaný bez chyb. Sdílený soubor se do výsledku nezapočítal.](delete-page-files-result.png)
+
+**Které soubory WebJET kontroluje**
+
+- V části **Média této stránky** prověří soubory přímo ve složkách **Obrázky**, **Soubory** a **Fotogalerie**. Podsložky a média plánovaného publikování ponechá.
+- Pokud složku může používat více stránek, prověří pouze soubory, na které mazaná stránka odkazuje. Pokud nedokáže určit původní složku nebo k ní vede více cest, soubory ponechá.
+- Soubory v [Manažeru dokumentů](../files/file-archive/README.md) a ve složkách `protected` WebJET ponechá.
+- Soubory používané jinde ponechá. [Kontrola použití](../files/fbrowser/folder-settings/README.md#co-se-kontroluje) zahrnuje i ostatní stránky v Koši, koncepty a verze čekající na schválení nebo publikování. Odkazy z externích systémů a cesty vytvořené vlastním kódem nemusí WebJET rozpoznat.
+
+**Trvalé smazání složky**
+
+Pokud je historie vypnutá (`editorDisableHistory=true`) nebo Koš chybí, už první smazání složky je trvalé.
+
+Při trvalém smazání celé složky se volba ani seznam souborů nezobrazí. Správce nastaví výchozí chování pomocí proměnné `editorDeleteUnusedPageFilesDefault`.
+
+| Hodnota | Při smazání stránky z Koše | Při trvalém smazání složky |
+| --- | --- | --- |
+| `true` (výchozí) | Volba je zaškrtnutá. | WebJET automaticky smaže nepoužívané soubory stránek ve složce i v jejích podsložkách, pokud k tomu máte oprávnění. |
+| `false` | Volba je nezaškrtnutá. Můžete ji zapnout. | WebJET ponechá všechny soubory. |
 
 ### Obnovení web stránek a adresářů z koše
 

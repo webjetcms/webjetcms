@@ -52,6 +52,8 @@ At `enableStaticFilesExternalDir=false`, all domains use the prefix `defaulthost
 
 If both `multiDomainEnabled` and `enableStaticFilesExternalDir` are enabled, each website has its own prefix. For example, on `www.example.org` the file is saved as `example.org/files/manual.pdf`. WebJET converts the domain name to lowercase and removes the leading `www.`. The cloud installation also adds subfolders based on the first three letters. The `/shared` folder and its previews are common to all domains. When working with domain files outside of HTTP requests, set the domain in `RequestBean` before opening the file or stream.
 
+When [deleting files with a page](../redactor/webpages/README.md#deleting-page-files), WebJET checks whether the original page domain uses the same S3 prefix as the active domain. If the prefixes differ or the original prefix is unknown, WebJET keeps the files in S3.
+
 Changing the mode will change the keys under which WebJET searches for files. If the bucket already contains files under the original prefixes, they must be moved before switching. When merging domains into `defaulthost/`, first check whether files with the same path also have the same content.
 
 ### Empty bucket

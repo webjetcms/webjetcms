@@ -9,6 +9,7 @@ import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -20,7 +21,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.editor.rest.*;
 
-/** Real repositories and SimpleQuery SQL, committed and reloaded using only a new empty scratch MariaDB. */
+/**
+ * Tests recovery permissions and historical media locations in a new, empty MariaDB database.
+ * A distinct persistence unit keeps EclipseLink from reusing another suite's mappings for this schema.
+ */
 @EnabledIfEnvironmentVariable(named = "WEBJET_F103_JDBC_URL",
     matches = "jdbc:mariadb://localhost/f103_test\\?localSocket=/[^?&]+")
 class RecoverTargetIntegrationTest extends RecoverTargetContract {
@@ -35,6 +39,7 @@ class RecoverTargetIntegrationTest extends RecoverTargetContract {
             assertFalse(tables.next(), "Use a NEW EMPTY disposable f103_test database");
         }
         factory = new LocalContainerEntityManagerFactoryBean();
+        factory.setPersistenceUnitName(RecoverTargetIntegrationTest.class.getName());
         factory.setDataSource(source);
         factory.setJpaVendorAdapter(new EclipseLinkJpaVendorAdapter());
         factory.setManagedTypes(PersistenceManagedTypes.of(DocDetails.class.getName(), DocHistory.class.getName(), GroupSchedulerDto.class.getName(),
@@ -53,6 +58,26 @@ class RecoverTargetIntegrationTest extends RecoverTargetContract {
 
     @AfterAll
     static void closeFactory() { if (factory != null) factory.destroy(); }
+
+    /**
+     * Folder history skips pending and rejected moves and returns the newest eligible parent first.
+     * With no published page revision, cleanup falls back to the last location before a rejected move.
+     */
+    @Test
+    void mediaCleanupIgnoresUnappliedMoves() {
+        execute("UPDATE groups_scheduler SET group_id=44, disapproved_by=57 WHERE schedule_id=900");
+        execute("UPDATE groups_scheduler SET when_to_publish=NULL, awaiting_approve=',57,' WHERE schedule_id=901");
+        var parents = schedules.findParentsForRecovery(List.of(44));
+        assertEquals(List.of(22, 66), parents.stream().map(GroupSchedulerDtoRepository.GroupParent::getParentGroupId).toList());
+
+        // A page without a published version falls back to the latest usable revision.
+        execute("UPDATE documents_history SET actual=0 WHERE history_id=7");
+        execute("UPDATE documents_history SET group_id=66, disapproved_by=57 WHERE history_id=8");
+        var locations = histories.findGroupsBeforeTrash(Set.of(11));
+        assertEquals(1, locations.size());
+        assertEquals(101, locations.get(0).getDocId());
+        assertEquals(22, locations.get(0).getGroupId());
+    }
 
     @Override protected void openStore() {
         for (DocDetails row : initialPages()) execute("INSERT INTO documents (doc_id,group_id,title,data,available,virtual_path,sync_status) VALUES (?,?,?,?,?,?,?)",

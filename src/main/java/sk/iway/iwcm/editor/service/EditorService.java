@@ -92,6 +92,8 @@ public class EditorService {
 	private DocAtrDefRepository docAtrDefRepository;
 
 	//service
+    @Autowired
+    private PageMediaCleanup fileCleanup;
 	private MediaService mediaService;
 	private ApproveService approveService;
 
@@ -1652,13 +1654,56 @@ public class EditorService {
 		return approveService.approveDocDelAction(historyRepo, docRepo, this);
 	}
 
+    /**
+     * Checks whether to offer file cleanup in the deletion preview.
+     * Deleting an existing page also requires {@code pageSave}, which the delete branch of
+     * {@link #isPageEditable} skips. A later approval runs in a separate request and cannot
+     * use the cleanup selection from this preview.
+     *
+     * @param doc page shown in the deletion preview
+     * @return true if storage and permission checks pass and the deletion needs no further approval
+     */
+    public boolean canChooseFileCleanup(DocDetails doc) {
+        if (!isPageEditable(currentUser, doc, true) || currentUser.isDisabledItem("pageSave") || !fileCleanup.canClean(doc, currentUser)) return false;
+        approveService.loadApproveTables(doc.getGroupId());
+        return !approveService.needApprove() || approveService.isSelfApproved();
+    }
+
+    /**
+     * Registers the page for file cleanup in the current deletion batch.
+     * A submitted preview can only narrow the server's selection. Each confirmed
+     * path must still pass the cleanup checks at deletion time.
+     *
+     * @param docId page selected for cleanup
+     * @param previewed paths shown for the page, or null for a direct request without a preview
+     * @return true on first selection, false if cleanup is already scheduled for this page in the batch
+     */
+    public boolean selectForFileCleanup(int docId, List<String> previewed) {
+        return fileCleanup.select(docId, previewed);
+    }
+
+    /**
+     * Processes unused files for selected pages whose deletion completed.
+     *
+     * @param interrupted whether the deletion batch stopped on an error
+     * @return localized cleanup notification, or {@code null} when there is nothing to report
+     */
+    public NotifyBean finishFileCleanup(boolean interrupted) {
+        return fileCleanup.finish(currentUser, prop, interrupted);
+    }
+
 	/** A null destination means permanent deletion. Tool calls must stop before approval or mirror events. */
 	private GroupDetails pageTrashDestination(int groupId, boolean toolRequest) {
 		GroupDetails trash = Constants.getBoolean("editorDisableHistory") ? null : groupsDB.getTrashGroup();
-		if (trash != null && (!toolRequest || trash.getGroupId() > 0 && !groupsDB.isInTrash(groupId))) {
-			String path = DB.internationalToEnglish(groupsDB.getURLPath(groupId)).toLowerCase();
-			String trashPath = DB.internationalToEnglish(groupsDB.getURLPath(trash.getGroupId())).toLowerCase();
-			if (!path.startsWith(trashPath)) return trash;
+		if (trash != null && groupsDB.getParentGroups(groupId, true).stream()
+				.noneMatch(parent -> parent.getGroupId() == trash.getGroupId())) {
+			// A similar URL alone must never trigger permanent deletion in the editor.
+			if (!toolRequest) return trash;
+			if (trash.getGroupId() > 0 && !groupsDB.isInTrash(groupId)) {
+				String path = DB.internationalToEnglish(groupsDB.getURLPath(groupId)).toLowerCase();
+				String trashPath = DB.internationalToEnglish(groupsDB.getURLPath(trash.getGroupId())).toLowerCase();
+				if (!path.startsWith(trashPath)) return trash;
+			}
 		}
 		if (toolRequest) throw new ResponseStatusException(HttpStatus.CONFLICT, prop.getText("editor.aiTrashOnly"));
 		return null;
@@ -1698,6 +1743,8 @@ public class EditorService {
 		if(approveService.needApprove()==false || approveService.isSelfApproved()) {
 			//Doc, do not need approve OR
 			//current user IS self approver, can do delete action
+			if (!toolRequest) trashGroupDetails = pageTrashDestination(docDetails.getGroupId(), false);
+			GroupDetails group = groupsDB.getGroup(docDetails.getGroupId());
 
 			if (publishEvents) {
 				// Check every mirror before ON_DELETE listeners can delete any member of the mirrored set.
@@ -1713,11 +1760,11 @@ public class EditorService {
 						}
 					}
 				}
-				(new WebjetEvent<DocDetails>(docDetails, WebjetEventType.ON_DELETE)).publishEvent();
 			}
 
-			if (!toolRequest) trashGroupDetails = pageTrashDestination(docDetails.getGroupId(), false);
-			GroupDetails group = groupsDB.getGroup(docDetails.getGroupId());
+			// Delete listeners can change mirror and media records needed to identify the page's files.
+			if (trashGroupDetails == null) fileCleanup.capture(docDetails, currentUser);
+			if (publishEvents) (new WebjetEvent<DocDetails>(docDetails, WebjetEventType.ON_DELETE)).publishEvent();
 
 			if (trashGroupDetails == null) {
 				//Permanent DOC delete

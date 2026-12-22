@@ -18,13 +18,15 @@ It is not possible to create new records in the data table, their number is fixe
 
 To start the deletion, select one or more rows and click the **Start** button. A confirmation dialog will display a list of the selected record types.
 
-**Websites and folders in Recycle Bin** will permanently delete the item from the Recycle Bin. This includes old pages, old folders including their subfolders and pages, and folders that are left empty after the old items are deleted. Deleted pages and folders will no longer be recoverable from the Recycle Bin.
+**Websites and folders in the Trash** permanently deletes old pages, old folders with all their subfolders and pages, and folders left empty after deletion.
 
-!> **Warning:** Deleting pages and folders from the Recycle Bin is irreversible. Please verify that the selected period is correct before proceeding.
+When you run deletion manually, WebJET keeps the files of pages it deletes individually. When it deletes an entire folder, WebJET automatically removes [unused page files](../../webpages/README.md#deleting-page-files) in that folder and its subfolders if you have the required permissions and `editorDeleteUnusedPageFilesDefault` is set to `true` (the default). With `false`, WebJET keeps all files.
+
+!> Check the retention period before you start. Permanently deleted pages, folders and files cannot be restored.
 
 ## Automated task
 
-The automated task `sk.iway.iwcm.components.gdpr.GdprDataDeleting` without parameters will run all types of deletions, including pages and folders in the Recycle Bin.
+Without parameters, the scheduled task `sk.iway.iwcm.components.gdpr.GdprDataDeleting` runs all deletion types, including pages and folders in the Trash. When the task runs without a signed-in user, it keeps page files even when deleting an entire folder.
 
 If the task should process only selected types, a comma-separated list of values ​​can be specified:
 
@@ -34,7 +36,7 @@ If the task should process only selected types, a comma-separated list of values
 | `oldFormData` | Forms |
 | `oldBasketOrders` | E-commerce orders |
 | `unusedUsers` | Inactive user accounts |
-| `oldDocAndGroups` | Websites and folders in the Recycle Bin |
+| `oldDocAndGroups` | Websites and folders in the Trash |
 
 ## Configuration variables
 

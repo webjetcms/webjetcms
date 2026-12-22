@@ -19,10 +19,12 @@ Mazání dat z vybraných databázových tabulek, mazání je možné z následu
 - **Monitorování serveru**: Odstraňuje zaznamenaná data z monitorování serveru, jako jsou výkonnostní metriky a logy.
 - **Audit**: Maže záznamy auditu, které monitorují aktivity uživatelů a systémové události, smazat lze pouze vybrané typy záznamů.
 - **Koš webových stránek**: Umožňuje trvale odstranit Webové stránky v koši a Složky webových stránek v koši nacházející se v Koši. Mazání je trvalé a odstraněné položky již nebude možné z Koše obnovit. Automatické mazání lze nastavit také v aplikaci [GDPR / Mazání dat](../../redactor/apps/gdpr/data-deleting.md).
-  - Položka **Webové stránky v koši** maže stránky v koši, které byly vytvořeny ve zvoleném období.
+  - Položka **Webové stránky v koši** smaže stránky vytvořené ve zvoleném období. Jejich soubory ponechá.
   - Položka **Složky webových stránek v koši** maže:
     - staré složky v koši, které byly vytvořeny ve zvoleném období včetně podsložek a stránek v nich
     - složky v koši, které jsou prázdné, nebo ty, které zůstanou prázdné po smazání starých stránek a složek v nich
+
+!> Pokud ručně smažete celou složku a `editorDeleteUnusedPageFilesDefault` má výchozí hodnotu `true`, WebJET bez dalšího potvrzení smaže i [nepoužívané soubory stránek](../../redactor/webpages/README.md#smazání-souborů-stránky) v ní a jejích podsložkách. Potřebujete právo mazat složky, přístup ke správě souborů a právo na zápis do příslušných složek. Při hodnotě `false` zůstanou soubory zachované.
 
 Při každém smazání se provádí i optimalizace dané databázové tabulky, aby se fyzicky uvolnilo místo na disku a optimalizovalo se pořadí záznamů v databázové tabulce.
 

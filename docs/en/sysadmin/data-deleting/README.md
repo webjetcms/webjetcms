@@ -18,11 +18,13 @@ Deleting data from selected database tables, deletion is possible from the follo
 - **Page History**: Deletes recorded historical versions of web pages, which are saved each time a web page is published. They are displayed in the History tab when editing a web page. Deleting does not affect the currently displayed pages, historical versions are deleted.
 - **Server Monitoring**: Deletes recorded server monitoring data, such as performance metrics and logs.
 - **Audit**: Deletes audit logs that monitor user activities and system events, only selected log types can be deleted.
-- **Website Recycle Bin**: Allows you to permanently delete Websites in the Recycle Bin and Website Folders in the Recycle Bin. The deletion is permanent and the deleted items can no longer be restored from the Recycle Bin. Automatic deletion can also be set in the [GDPR / Data Deletion] application (../../redactor/apps/gdpr/data-deleting.md).
-  - The **Websites in Trash** item deletes pages in the trash that were created in the selected period.
-  - The **Website Folders in Trash** item deletes:
+- **Webpages Trash** permanently deletes pages and folders from the Trash. You can also schedule deletion in [GDPR / Data Deletion](../../redactor/apps/gdpr/data-deleting.md).
+  - **Webpages in Trash** deletes pages created in the selected period and keeps their files.
+  - **Webpages Folders in Trash** deletes
     - old folders in the trash that were created in the selected period, including subfolders and pages within them
     - folders in the trash that are empty, or those that remain empty after deleting old pages and folders in them
+
+!> When you manually delete an entire folder with `editorDeleteUnusedPageFilesDefault` set to its default value of `true`, WebJET also deletes [unused page files](../../redactor/webpages/README.md#deleting-page-files) in that folder and its subfolders without a separate confirmation. This requires permission to delete folders, access to the file manager and write access to the relevant folders. With `false`, WebJET keeps all files.
 
 With each deletion, an optimization of the given database table is also performed to physically free up disk space and optimize the order of records in the database table.
 

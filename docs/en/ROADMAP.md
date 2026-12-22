@@ -45,7 +45,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [x] Statistics - adjust write to `seo_bots` via `StatWriteBuffer` for fewer conflicts under high load and cluster database (#303).
 - [x] Scripts - add option to set whether the script should also be inserted in the page editor or not (#58349).
 - [x] Forms - add a group of selection and checkbox fields `radio/checkbox` connected to the number list, similar to what we have for the `select` field (#58517).
-- [ ] Delete files associated with a web page when I delete it - but ask the user in advance if they want to delete the files. Check if they are not being used somewhere else.
+- [x] Web pages – offer to delete files that are no longer used elsewhere when permanently deleting a page (#58674) (#281).
 - [x] Data deletion - add the option to delete pages and folders from the trash. Also fix the option to run data deletion as an automated task (#58617) (#271).
 - [x] Unused files - make it possible to get a list of unused files - they are not used anywhere on the page, not even in media, etc. There was an API for this `FileTools.getDirFileUsage(currentDir, request)`. Add as a tab to folder properties in explorer (#58621).
 - [x] Explorer - prevent working with the Document Manager folder so that files cannot be manipulated outside of the Document Manager (#298).

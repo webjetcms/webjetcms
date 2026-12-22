@@ -1,6 +1,7 @@
 package sk.iway.iwcm.editor.rest;
 
 import java.util.Optional;
+import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+/** Accesses folder history, scheduled changes and approval requests stored in the same table. */
 @Repository
 public interface GroupSchedulerDtoRepository extends JpaRepository<GroupSchedulerDto, Long>, JpaSpecificationExecutor<GroupSchedulerDto> {
 
@@ -20,6 +22,24 @@ public interface GroupSchedulerDtoRepository extends JpaRepository<GroupSchedule
 
     //get latest scheduler/history for group
     GroupSchedulerDto findFirstByGroupIdAndWhenToPublishNullOrderBySaveDateDesc(Long groupId);
+
+    /** A historical parent link for reconstructing a folder's original upload path. */
+    interface GroupParent {
+        Integer getGroupId();
+        Integer getParentGroupId();
+    }
+
+    /**
+     * Excludes scheduled, pending and rejected moves so a proposed parent cannot redirect media cleanup.
+     * Cleanup uses the first row for each folder, with the higher history ID winning equal save times.
+     *
+     * @param ids folders moved directly under a Trash root
+     * @return historical parent links ordered by save time and history ID, newest first
+     */
+    @Query("SELECT h.groupId AS groupId, h.parentGroupId AS parentGroupId FROM GroupSchedulerDto h "
+        + "WHERE h.groupId IN :ids AND h.whenToPublish IS NULL AND h.awaitingApprove IS NULL AND h.disapprovedBy IS NULL "
+        + "ORDER BY h.saveDate DESC, h.id DESC")
+    List<GroupParent> findParentsForRecovery(@Param("ids") List<Integer> ids);
 
     //find all pending approval records for a group (awaiting_approve IS NOT NULL)
     java.util.List<GroupSchedulerDto> findByGroupIdAndAwaitingApproveIsNotNull(Integer groupId);

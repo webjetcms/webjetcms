@@ -56,23 +56,30 @@ Before invoking `ON_DELETE`, `EditorService.deleteWebpageLogic` through `checkPe
 
 The `sk.iway.iwcm.editor.service.DeleteMirrorsService` service provides data for the deletion confirmation window. It only retrieves the data, the deletion itself continues to execute the existing procedure via `ON_DELETE` events.
 
-| Requirement | Result |
+| Request | Result |
 | --- | --- |
-| `POST /admin/rest/web-pages/deletion-preview` | Directly mirrored versions of selected websites. |
+| `POST /admin/rest/web-pages/deletion-preview` | Direct mirrors of the selected pages. |
 | `POST /admin/rest/groups/deletion-preview` | Directly mirrored folders without a breakdown of their pages and subfolders. |
 
-Both requests accept the form parameter `ids`, i.e. a positive ID separated by a comma. They require login, permission `menuWebpages`, and access to the selected items. For pages, `EditorService.isPageEditable(user, doc, true)` is verified, for folders, permissions `editDir`, `deleteDir`, and `GroupsDB.isGroupEditable`. In MultiWeb mode, the tenant domain is also checked.
+Both requests accept a comma-separated list of positive IDs in the `ids` form parameter. They require authentication, `menuWebpages` and access to the selected items. The server checks `EditorService.isPageEditable(user, doc, true)` for pages and `editDir`, `deleteDir` and `GroupsDB.isGroupEditable` for folders. MultiWeb also checks the tenant domain.
 
-The response `DeleteMirrorsResult` contains:
+Both requests return a `DeleteMirrorsResult` object with the following fields.
 
 - `items` – list of items with fields `id`, `fullPath` and `domainName`. Selected items and duplicates are excluded.
 - `hiddenMirrors` – value `true` if there is also a mirrored item whose path the user is not allowed to see. The client displays a general warning without identifying it.
+- `historyDisabled` – when history is disabled, deletion is permanent even outside the Trash.
+- `pageFileCleanupAvailable` – `true` if at least one selected page can be permanently deleted from the Trash along with its unused files.
+- `pageFileCleanupDefaultChecked` – the initial checkbox state from `editorDeleteUnusedPageFilesDefault` when cleanup is available.
 
-Successfully loading the preview does not confirm the permission to delete all mirrored pages. After loading, the client will allow confirmation even at `hiddenMirrors=true`, but deleting the page itself will still perform the above-mentioned rights check on all its versions.
+`hiddenMirrors=true` alone does not block confirmation. The server still checks permissions for every mirrored page before deletion.
 
 Preview is based on `syncId > 1` and `MirroringService.isEnabled(...)` for the source item, as is deletion. An invalid ID is rejected with a status of `400`, a non-existent item with a status of `404`, and an inaccessible source item with a status of `403`.
 
-The `bindDeleteMirrors` function in `admin/v9/src/js/pages/web-pages-list/delete-mirrors.js` blocks the deletion confirmation during loading. It keeps it blocked on request error or invalid response format. After closing or reopening the window, the old request is canceled and its delayed response is ignored.
+`bindDeleteMirrors` in `admin/v9/src/js/pages/web-pages-list/delete-mirrors.js` blocks confirmation until it receives a valid mirror preview. Closing or reopening the dialog cancels pending requests and discards late responses.
+
+When `pageFileCleanupAvailable=true`, the client separately calls `POST /admin/rest/web-pages/deletion-preview/files` with the same `ids` parameter. It returns an array of objects with `docId`, `fullPath` and `files` for selected pages eligible for [file cleanup](webpages/api.md#deleting-unused-page-files). Mirrors are included only if explicitly selected.
+
+Users can clear the checkbox while the file list loads and proceed with page deletion alone. If the file preview fails or lists no files, the client clears and disables the checkbox.
 
 ## Cloning and unmirroring
 

@@ -17,6 +17,7 @@ import org.mockito.MockedStatic;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
@@ -43,6 +44,8 @@ import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.editor.service.EditorService;
+import sk.iway.iwcm.editor.service.GroupsService;
+import sk.iway.iwcm.editor.service.PageMediaCleanup;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.users.UsersDB;
@@ -50,9 +53,11 @@ import sk.iway.iwcm.users.UsersDB;
 /** Exercises page deletion and its real mirror listener with isolated storage and separate request contexts. */
 class AiPageDeletionTest {
     private final RequestBean previous = SetCharacterEncodingFilter.getCurrentRequestBean();
+    private final Identity user = mock(Identity.class);
     private final DocDetailsRepository pages = mock(DocDetailsRepository.class);
     private final DocHistoryRepository history = mock(DocHistoryRepository.class);
     private final ApproveService approval = mock(ApproveService.class);
+    private final PageMediaCleanup fileCleanup = mock(PageMediaCleanup.class);
     private final GroupsDB groups = mock(GroupsDB.class);
     private final ApplicationContext context = mock(ApplicationContext.class);
     private final DocDetails sk = page(42, 10);
@@ -73,7 +78,6 @@ class AiPageDeletionTest {
     void setUp() {
         constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(false);
         constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(false);
-        Identity user = mock(Identity.class);
         users.when(() -> UsersDB.getCurrentUser(any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(user);
         users.when(() -> UsersDB.checkUserPerms(eq(user), any())).thenReturn(true);
         folders.when(() -> GroupsDB.isGroupEditable(eq(user), anyInt())).thenReturn(true);
@@ -87,6 +91,7 @@ class AiPageDeletionTest {
         trash.setGroupId(99);
         when(groups.getTrashGroup()).thenReturn(trash);
         when(groups.getGroup(99)).thenReturn(trash);
+        when(groups.getParentGroups(99, true)).thenReturn(List.of(trash));
         when(groups.getURLPath(99)).thenReturn("/System/Trash");
         when(groups.getURLPath(10)).thenReturn("/SK");
         when(groups.getURLPath(11)).thenReturn("/EN");
@@ -120,6 +125,7 @@ class AiPageDeletionTest {
         var request = new MockHttpServletRequest();
         if (tool) request.setAttribute(AiToolService.TARGET, mock(AiToolRegistry.Entry.class));
         var editor = new EditorService(pages, history, null, null, null, approval, request);
+        ReflectionTestUtils.setField(editor, "fileCleanup", fileCleanup);
         when(context.getBean("editorService", EditorService.class)).thenReturn(editor);
         return editor;
     }
@@ -149,7 +155,7 @@ class AiPageDeletionTest {
 
     /** No listener, approval request or write may start if the page or a mirror would be permanently deleted. */
     @ParameterizedTest
-    @ValueSource(strings = {"disabled", "missing", "invalid", "trash", "subfolder", "custom-url", "mirror", "approval"})
+    @ValueSource(strings = {"disabled", "missing", "invalid", "trash", "subfolder", "custom-url", "ancestor", "mirror", "approval"})
     void refusesPermanentDeletionBeforeSideEffects(String reason) {
         switch (reason) {
             case "disabled" -> constants.when(() -> Constants.getBoolean("editorDisableHistory")).thenReturn(true);
@@ -158,6 +164,7 @@ class AiPageDeletionTest {
             case "trash" -> sk.setGroupId(99);
             case "subfolder" -> when(groups.getURLPath(10)).thenReturn("/System/Trash/Archive");
             case "custom-url" -> when(groups.isInTrash(10)).thenReturn(true);
+            case "ancestor" -> when(groups.getParentGroups(10, true)).thenAnswer(call -> List.of(groups.getTrashGroup()));
             case "mirror" -> en.setGroupId(99);
             case "approval" -> { sk.setGroupId(99); when(approval.needApprove()).thenReturn(true); }
             default -> fail(reason);
@@ -169,7 +176,32 @@ class AiPageDeletionTest {
         verify(context, never()).publishEvent(any(WebjetEvent.class));
         verify(pages, never()).moveToTrash(anyBoolean(), anyInt(), anyInt());
         verify(pages, never()).deleteById(any(Long.class));
-        verifyNoInteractions(history);
+        verifyNoInteractions(history, fileCleanup);
+    }
+
+    /** Verifies that a user without {@code pageSave} cannot preview cleanup or trigger file checks. */
+    @Test
+    void hidesCleanupWithoutPageSavePermission() {
+        sk.setGroupId(99);
+        when(user.isDisabledItem("pageSave")).thenReturn(true);
+        assertFalse(newRequest(false).canChooseFileCleanup(sk));
+        verifyNoInteractions(fileCleanup);
+    }
+
+    /** Verifies that Trash is a valid destination for a similarly named live folder but never for itself or its descendants. */
+    @Test
+    void administrativeFolderDeletionUsesTrashAncestry() {
+        GroupDetails trash = groups.getTrashGroup();
+        GroupDetails archive = new GroupDetails();
+        archive.setGroupId(11);
+        archive.setFullPath("/System/Trash-archive");
+        when(groups.isInTrash(11)).thenReturn(true);
+        when(groups.getParentGroups(11, true)).thenReturn(List.of(archive));
+        assertSame(trash, GroupsService.groupTrashDestination(groups, 11));
+
+        when(groups.getParentGroups(11, true)).thenReturn(List.of(archive, trash));
+        assertNull(GroupsService.groupTrashDestination(groups, 11));
+        assertNull(GroupsService.groupTrashDestination(groups, trash.getGroupId()));
     }
 
     /** A mirrored folder deletion has no request parameter and must still stop before deleting its pages via SQL. */
@@ -193,12 +225,17 @@ class AiPageDeletionTest {
     /** The editor still skips the second selected mirror and allows a later manual deletion from Trash. */
     @Test
     void administrativeDeletionKeepsTheExistingLifecycle() {
+        when(groups.getURLPath(10)).thenReturn("/System/Trash-archive");
         var editor = newRequest(false);
         assertTrue(editor.deleteWebpage(sk, true));
         assertTrue(editor.deleteWebpage(en, true));
         verify(pages, times(2)).moveToTrash(eq(false), eq(99), anyInt());
         verify(pages, never()).deleteById(any(Long.class));
+        verifyNoInteractions(fileCleanup);
         assertTrue(newRequest(false).deleteWebpage(en, true));
-        verify(pages).deleteById(43L);
+        var order = inOrder(fileCleanup, context, pages);
+        order.verify(fileCleanup).capture(eq(en), any(Identity.class));
+        order.verify(context).publishEvent(any(WebjetEvent.class));
+        order.verify(pages).deleteById(43L);
     }
 }

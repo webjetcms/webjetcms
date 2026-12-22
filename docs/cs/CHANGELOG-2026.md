@@ -6,6 +6,7 @@
 
 ### Průlomové změny
 
+- **Trvalé smazání složky** – WebJET ve výchozím nastavení odstraní i [nepoužívané soubory stránek](redactor/webpages/README.md#smazání-souborů-stránky) ve složce a jejích podsložkách bez dalšího potvrzení. Pokud je chcete zachovat, nastavte `editorDeleteUnusedPageFilesDefault` na `false`. Tím také vypnete výchozí zaškrtnutí volby při mazání jednotlivých stránek (#58674) (#281).
 - **Vícekrokové formuláře** – pokud jste v názvech nebo hodnotách ručně zadaných možností používali HTML entity, po aktualizaci zkontrolujte pole **Povolené možnosti** na kartě **Pokročilé**. Namísto `&#44;` nebo `&euro;` zadejte přímo čárku `,` nebo znak `€`. Zkontrolujte také navazující podmínky zobrazení a povinnosti polí. Starší zápisy `&#58;` a `&#124;` zůstávají podporovány (#466).
 
 ### Tvorba webových stránek přímo v AI Čete
@@ -50,14 +51,17 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ### Webové stránky
 
+- Při přesunu stránky do Koše se její soubory zachovají. Při trvalém smazání z Koše můžete [zkontrolovat seznam souborů](redactor/webpages/README.md#smazání-souborů-stránky) pro každou stránku a rozhodnout se, zda smažete i nepoužívané soubory. WebJET před smazáním znovu ověří, zda se ještě používají (#58674) (#281).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
 
 ### Průzkumník souborů
 
 - [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenou lištu a nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě (#420).
+- Kontrola [nepoužívaných souborů](redactor/files/fbrowser/folder-settings/README.md#co-se-kontroluje) zohledňuje i pracovní verze, stránky čekající na schválení nebo zveřejnění a odkazy ve vložených dokumentech a HTML kódu (#58674) (#281).
 
 ## Oprava chyb
 
+- WebJET rozpoznává Koš podle umístění ve stromu složek. Pokud název složky začíná stejně jako název Koše, první smazání ji přesune do Koše i se stránkami (#58674) (#281).
 - Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
 - V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
@@ -124,6 +128,8 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Pro programátora
 
+- Při mazání stránek přes [API editoru](developer/apps/webpages/api.md#smazání-nepoužívaných-souborů-stránky) můžete pro každou stránku povolit smazání souborů a omezit ho na seznam z náhledu (#58674) (#281).
+- Pro [volitelná pole](developer/datatables-editor/customfields.md#třída-a-id-záznamu) můžete třídu mimo JPA označit anotací `@IsEntity`. WebJET rozpozná i ID z přímé nadtřídy. Bez číselného ID použije jen nastavení pro celou třídu (#58674) (#281).
 - Vícekrokové formuláře – opravili jsme zpracování možností z číselníku, jejichž název obsahuje dvojtečku. Například při názvu `09:00` a hodnotě `AM` se odesílá `AM` místo `00:AM`. Oprava mění odesílanou hodnotu i ve vlastních šablonách možností, které používají `${value}` bez `${value-label}`. Na kartě [Vazby](redactor/apps/multistep-form/README.md#vazby) naleznete pole, jejichž zobrazení nebo povinnost závisí na tomto výběru. Pokud podmínka obsahuje původní hodnotu, v poli **Srovnávaná hodnota** znovu vyberte možnost nebo upravte text a změnu uložte (#460).
 - Veřejné REST služby při chybě vracejí JSON s poli `code`, `message` a `correlationId`. Podle identifikátoru naleznete podrobnosti chyby v aplikačním logu. Při aktualizaci upravte integrace, které při chybě očekávaly prázdné tělo, pole navigace nebo samotnou hodnotu `-1` při výpočtu ceny rezervace. Stavové kódy HTTP se zachovávají. [Chybové odpovědi veřejného REST API](custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
 - Veřejné REST služby jádra používají cestu `/rest/v1/`, headless služby používají `/rest/v1/headless/`. Při aktualizaci zkontrolujte pravidla reverzního proxy a CORS pro služby, které voláte. [Verzování veřejného REST API](custom-apps/spring/public-services.md#verzování-veřejného-rest-api)

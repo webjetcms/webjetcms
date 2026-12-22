@@ -4,20 +4,25 @@ import java.lang.reflect.Field;
 
 import org.springframework.beans.BeanWrapperImpl;
 
+import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.TemplateDetails;
+import sk.iway.iwcm.system.adminlog.AuditEntityListener;
+import sk.iway.iwcm.system.annotations.IsEntity;
+import sk.iway.iwcm.system.datatable.DataTableColumnType;
+import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 import sk.iway.iwcm.system.datatable.settings.customfields.rest.CustomFieldsService;
 
 /**
- * DTO used to pass entity identification data for custom fields lookup.
+ * Identifies the class and optional record whose custom fields apply in the editor.
  *
- * <p>It can be created directly from class name and entity ID, or from an entity-like object.
- * In object mode it resolves the field annotated by {@link Id}, {@code groupId} for {@link GroupDetails},
- * or {@code tempId} for {@link TemplateDetails}, and an optional bonus parameter configured
- * in {@link CustomFieldsService#BONUS_PARAMS}.</p>
+ * <p>Field definitions belong to the concrete class even when a parent declares
+ * the record ID. A class marked with {@link IsEntity} may have only class-wide
+ * fields. Without an ID property, the lookup keeps {@code -1} and skips the
+ * bean property read.</p>
  */
 public class CustomFieldsSearchDto {
 
@@ -40,6 +45,13 @@ public class CustomFieldsSearchDto {
         else this.entityId = entityId.longValue();
     }
 
+    /**
+     * Builds the lookup from an editor row and reads any extra context configured
+     * in {@link CustomFieldsService#BONUS_PARAMS}. Unsupported objects leave the
+     * lookup invalid so callers can skip custom fields.
+     *
+     * @param object editor row, which may have no persistent ID
+     */
     public CustomFieldsSearchDto(Object object) {
         if(isLikeEntity(object) == false) {
             Logger.warn(CustomFieldsSearchDto.class, "Provided object is not like an entity, cannot extract class name and id. Object class: " + (object != null ? object.getClass().getName() : "null"));
@@ -50,14 +62,15 @@ public class CustomFieldsSearchDto {
         this.className = objectClass.getName();
         this.entityIdColumnName = getIdColumnName(objectClass);
 
-        try {
-            BeanWrapperImpl bw = new BeanWrapperImpl(object);
-            Object extractValue = bw.getPropertyValue(entityIdColumnName);
-            if(extractValue instanceof Number entityIdValue) {
-                this.entityId = entityIdValue.longValue();
+        if (entityIdColumnName != null) {
+            try {
+                Object value = new BeanWrapperImpl(object).getPropertyValue(entityIdColumnName);
+                if (value instanceof Number entityIdValue) {
+                    this.entityId = entityIdValue.longValue();
+                }
+            } catch (Exception ex) {
+                Logger.error(CustomFieldsSearchDto.class, "Could not extract entity id from object of class " + objectClass.getName() + " using ID field '" + entityIdColumnName + "'.", ex);
             }
-        } catch (Exception ex) {
-            Logger.error(CustomFieldsSearchDto.class, "Could not extract entity id from object of class " + objectClass.getName() + " using ID field '" + entityIdColumnName + "'.", ex);
         }
 
         String bonusParamName = CustomFieldsService.BONUS_PARAMS.get(this.className);
@@ -75,10 +88,8 @@ public class CustomFieldsSearchDto {
     /**
      * Checks whether the provided object looks like a domain entity candidate.
      *
-     * <p>This is a lightweight guard that filters out primitive wrappers, strings, numbers,
-     * enums and {@code null}, and verifies an {@link Id} annotated field exists or the object
-     * is a {@link GroupDetails} or {@link TemplateDetails} with a supported ID property. Passing this check does not
-     * guarantee that the object is a JPA entity, but indicates it is suitable for reflective ID extraction.</p>
+     * <p>Accepts objects whose class has an {@link Entity} or {@link IsEntity} annotation
+     * or whose ID property can be resolved by {@link #getIdColumnName(Class)}.</p>
      *
      * @param obj object to verify
      * @return {@code true} when the object is a non-null, non-primitive-like candidate
@@ -99,16 +110,39 @@ public class CustomFieldsSearchDto {
             return false;
         }
 
-        return getIdColumnName(clazz) != null;
+        return clazz.isAnnotationPresent(Entity.class)   ||
+               clazz.isAnnotationPresent(IsEntity.class) ||
+               getIdColumnName(clazz) != null;
     }
 
+    /**
+     * Resolves the bean property used for record-specific overrides. Folders and
+     * templates use their legacy keys. For other rows, a persisted {@link Id}
+     * on either the class or its direct parent takes precedence over a
+     * {@link DataTableColumnType#ID} column used by the editor.
+     *
+     * @param entityClass concrete class of the editor row
+     * @return ID property name, or {@code null} if only class-wide lookup is available
+     */
     private String getIdColumnName(Class<?> entityClass) {
         if(GroupDetails.class.isAssignableFrom(entityClass)) return "groupId";
         if(TemplateDetails.class.isAssignableFrom(entityClass)) return "tempId";
 
-        for (Field field : entityClass.getDeclaredFields()) {
+        Field[] fields = AuditEntityListener.getDeclaredFieldsTwoLevels(entityClass);
+        for (Field field : fields) {
             if (field.isAnnotationPresent(Id.class)) {
                 return field.getName();
+            }
+        }
+
+        for (Field field : fields) {
+            DataTableColumn dataTableColumn = field.getAnnotation(DataTableColumn.class);
+            if(dataTableColumn == null) continue;
+
+            for(DataTableColumnType inputType : dataTableColumn.inputType()) {
+                if(inputType == DataTableColumnType.ID) {
+                    return field.getName();
+                }
             }
         }
 

@@ -157,9 +157,9 @@ Scenario('unused files - prepare folders and files @singlethread @screenshot', a
     uploadGeneratedFiles(I, [unusedFilesTestData.childFileName]);
 });
 
-Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I, DT, Document }) => {
+Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I, DT, Document, i18n }) => {
     openUnusedFilesTab(
-        I,
+        I, i18n,
         unusedFilesTestData.basePath,
         unusedFilesTestData.logicFolderName,
         unusedFilesTestData.logicFolderPath
@@ -175,7 +175,7 @@ Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I,
     I.say("A non-recursive scan only returns files from the selected folder");
     startUnusedFilesScan(I);
     await waitForUnusedFilesScanInUi(I, DT);
-    I.waitForText("Počet nájdených nepoužívaných súborov: 2", 20, "#unused-files-status-message");
+    waitForUnusedFilesCount(I, i18n, 2);
     I.see(unusedFilesTestData.selectedFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
     I.see(unusedFilesTestData.deleteAllFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
     I.dontSee(unusedFilesTestData.childFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
@@ -184,7 +184,7 @@ Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I,
     I.checkOption("#unused-files-include-subfolders");
     startUnusedFilesScan(I);
     await waitForUnusedFilesScanInUi(I, DT);
-    I.waitForText("Počet nájdených nepoužívaných súborov: 3", 20, "#unused-files-status-message");
+    waitForUnusedFilesCount(I, i18n, 3);
     I.see(unusedFilesTestData.childFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
     I.see(unusedFilesTestData.logicChildPath + "/" + unusedFilesTestData.childFileName,
         "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
@@ -193,14 +193,14 @@ Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I,
     I.say("The latest scan is restored when the same administrator reopens the folder");
     I.switchTo();
     openUnusedFilesTab(
-        I,
+        I, i18n,
         unusedFilesTestData.basePath,
         unusedFilesTestData.logicFolderName,
         unusedFilesTestData.logicFolderPath
     );
     await waitForUnusedFilesScanInUi(I, DT);
     I.seeCheckboxIsChecked("#unused-files-include-subfolders");
-    I.waitForText("Počet nájdených nepoužívaných súborov: 3", 20, "#unused-files-status-message");
+    waitForUnusedFilesCount(I, i18n, 3);
     I.see(unusedFilesTestData.selectedFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
     I.see(unusedFilesTestData.deleteAllFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
     I.see(unusedFilesTestData.childFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
@@ -212,25 +212,25 @@ Scenario('unused files - scan and delete @singlethread @screenshot', async ({ I,
     I.waitForElement("#" + UNUSED_FILES_TABLE_ID + "_wrapper button.buttons-remove:not(.disabled)", 10);
     I.clickCss("#" + UNUSED_FILES_TABLE_ID + "_wrapper button.buttons-remove");
     I.waitForVisible("div.DTE_Action_Remove", 10);
-    I.click("Zmazať", "div.DTE_Action_Remove:visible");
+    i18n.click("Delete::2", "div.DTE_Action_Remove:visible");
     I.waitForInvisible(selectedRow, 30);
-    I.waitForText("Počet nájdených nepoužívaných súborov: 2", 20, "#unused-files-status-message");
+    waitForUnusedFilesCount(I, i18n, 2);
 
     I.say("Delete all remaining scan results through the same DataTable remove action");
     I.clickCss("#" + UNUSED_FILES_TABLE_ID + "_wrapper button.buttons-unused-files-delete-all");
     I.waitForVisible("div.DTE_Action_Remove", 10);
-    I.click("Zmazať", "div.DTE_Action_Remove:visible");
-    I.waitForText("Nenašli sa žiadne nepoužívané súbory.", 30, "#unused-files-status-message");
-    I.waitForText("Nenašli sa žiadne vyhovujúce záznamy", 30,
+    i18n.click("Delete::2", "div.DTE_Action_Remove:visible");
+    i18n.waitForText("No unused files were found.", 30, "#unused-files-status-message");
+    i18n.waitForText("No matching records found", 30,
         "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
 });
 
-Scenario('unused files - separate scan per user @singlethread', async ({ I, DT }) => {
+Scenario('unused files - separate scan per user @singlethread', async ({ I, DT, i18n }) => {
     I.say("The first administrator scans the folder and sees the unused file");
-    await scanBaseFolderForUnusedFiles(I, DT, "admin");
+    await scanBaseFolderForUnusedFiles(I, DT, i18n, "admin");
 
     I.say("A second administrator runs an independent scan and sees the same unused file");
-    await scanBaseFolderForUnusedFiles(I, DT, "tester3");
+    await scanBaseFolderForUnusedFiles(I, DT, i18n, "tester3");
 
     I.logout();
 });
@@ -313,13 +313,13 @@ function uploadGeneratedFiles(I, fileNames) {
     I.waitForElement(getElfinderItemSelector(fileNames[fileNames.length - 1]), 60);
 }
 
-function openUnusedFilesTab(I, parentPath, folderName, expectedFolderPath) {
+function openUnusedFilesTab(I, i18n, parentPath, folderName, expectedFolderPath) {
     openFilesFolder(I, parentPath);
     I.waitForElement(getElfinderItemSelector(folderName), 30);
     I.rightClick(getElfinderItemSelector(folderName));
     I.waitForVisible(".elfinder-contextmenu", 10);
     I.click(locate("div.elfinder-contextmenu-item")
-        .withChild(locate("span").withText("Nastavenie priečinka")));
+        .withChild(locate("span").withText(i18n.get("Folder properties"))));
     I.waitForVisible("#modalIframe", 10);
     I.switchTo("#modalIframeIframeElement");
     I.waitForElement(locate("h5.modal-title").withText(expectedFolderPath), 20);
@@ -338,11 +338,19 @@ async function waitForUnusedFilesScanInUi(I, DT) {
     DT.waitForLoader("#" + UNUSED_FILES_TABLE_ID + "_processing", 30);
 }
 
+// Keep the count dynamic so the same screenshot scenario verifies the localized status after each scan and deletion.
+function waitForUnusedFilesCount(I, i18n, count) {
+    I.waitForText(i18n.get("Number of unused files found:") + " " + count, 20, "#unused-files-status-message");
+}
+
 function screenshotUnusedFilesDialog(I, Document, fileName) {
     if (Document.isScreenshotsEnabled() == false) {
         return;
     }
 
+    // The scan button's tooltip would otherwise cover both delete actions in the manual.
+    I.moveCursorTo("#unused-files-status-message");
+    I.waitForInvisible(".tooltip.show", 5);
     I.switchTo();
     Document.screenshotElement(
         "#modalIframe > div.modal-dialog",
@@ -351,10 +359,10 @@ function screenshotUnusedFilesDialog(I, Document, fileName) {
     I.switchTo("#modalIframeIframeElement");
 }
 
-async function scanBaseFolderForUnusedFiles(I, DT, user) {
+async function scanBaseFolderForUnusedFiles(I, DT, i18n, user) {
     I.relogin(user);
     openUnusedFilesTab(
-        I,
+        I, i18n,
         "/files",
         unusedFilesTestData.baseName,
         unusedFilesTestData.basePath
@@ -367,7 +375,7 @@ async function scanBaseFolderForUnusedFiles(I, DT, user) {
     await waitForUnusedFilesScanInUi(I, DT);
 
     // A non-recursive scan of the base folder only returns the file placed directly in it
-    I.waitForText("Počet nájdených nepoužívaných súborov: 1", 20, "#unused-files-status-message");
+    waitForUnusedFilesCount(I, i18n, 1);
     I.see(unusedFilesTestData.multiUserFileName, "#" + UNUSED_FILES_TABLE_ID + "_wrapper");
 }
 

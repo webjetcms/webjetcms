@@ -46,11 +46,11 @@ Obe hodnoty sú súčasne linky smerujúce na rozdielne lokácie.
 
 ## Nepoužívané súbory
 
-Karta **Nepoužívané súbory** slúži na vyhľadanie a odstránenie súborov, pre ktoré sa v známych častiach systému nenašlo použitie. Pomáha uvoľniť miesto na disku a udržiavať poriadok v priečinkoch tým, že upozorní na súbory, ktoré už pravdepodobne nie sú potrebné.
+Na karte **Nepoužívané súbory** nájdete súbory, na ktoré WebJET v [kontrolovanom obsahu](#Čo-sa-kontroluje) nenašiel odkaz. Pred zmazaním si môžete každý súbor prezrieť.
 
 !> Karta je dostupná iba používateľovi s právom na správu súborov, ktorý má zároveň právo zapisovať do zvoleného priečinka. Ostatným používateľom sa karta nezobrazí.
 
-![](folder_settings_unused_files.png)
+![Karta Nepoužívané súbory pred spustením kontroly s vypnutou voľbou Zahrnúť podpriečinky](folder_settings_unused_files.png)
 
 ### Spustenie kontroly
 
@@ -65,9 +65,10 @@ Stav kontroly sa zobrazuje v informačnom pruhu nad tabuľkou:
 Stav | Význam
 :----|:------
 Kontrola zatiaľ nebola spustená. | Východiskový stav pred prvým spustením.
-Kontrolujú sa nepoužívané súbory… | Kontrola práve prebieha.
+Kontrolujú sa nepoužívané súbory... | Kontrola práve prebieha.
 Počet nájdených nepoužívaných súborov: N | Kontrola skončila a našla N súborov.
-Nenašli sa žiadne nepoužívané súbory. | Kontrola skončila, všetky súbory sa používajú.
+Nenašli sa žiadne nepoužívané súbory. | WebJET nenašiel žiadny súbor na zmazanie.
+Kontrolu nepoužívaných súborov sa nepodarilo dokončiť. | Ak zlyhá čítanie databázy alebo súboru, WebJET neponúkne čiastočný výsledok. Spustite kontrolu znova.
 
 ### Výsledok a mazanie
 
@@ -78,7 +79,7 @@ Výsledok sa zobrazí v tabuľke, ktorá obsahuje tieto stĺpce:
 - **Dátum** – dátum poslednej zmeny súboru
 - **Veľkosť**
 
-![](folder_settings_unused_files_result.png)
+![Tri nepoužívané súbory nájdené po zahrnutí podpriečinkov](folder_settings_unused_files_result.png)
 
 Súbory z výsledku odstránite dvoma spôsobmi:
 
@@ -91,22 +92,21 @@ Súbory z výsledku odstránite dvoma spôsobmi:
 
 ### Čo sa kontroluje
 
-Kontrola porovnáva súbory s ich použitím v publikovaných webových stránkach a vo vybraných častiach systému:
+Voľba **Zahrnúť podpriečinky** určuje, ktoré súbory sa môžu objaviť vo výsledku. Odkazy na ne hľadá WebJET aj mimo zvoleného priečinka.
 
-- externé odkazy stránok,
-- bannery,
-- kalendár,
-- diskusné fórum,
-- galéria,
-- médiá,
-- tipy dňa,
-- odkazy v súboroch šablón a komponentov príslušnej inštalácie.
+- **Webové stránky** – vrátane stránok v Koši, najnovších konceptov a verzií čakajúcich na schválenie alebo publikovanie. Kontrolujú sa aj externé odkazy stránok, priradené médiá, atribúty a voliteľné polia.
+- **Vložený obsah** – adresa dokumentu v aplikácii [Vloženie dokumentu](../../../apps/app-docsembed/README.md), odkazy v aplikácii [Vloženie HTML kódu](../../../apps/app-htmlembed/README.md) a obrázky či odkazy v položkách aplikácií ako **Slider**, **Carousel Slider** a **Odporúčania**.
+- **Ďalšie aplikácie** – galérie vrátane popisov fotografií a albumov, bannery, dotazníky, ankety, kalendár, diskusné fórum, tipy dňa, otázky a odpovede, slovník, viackrokové formuláre a rezervačné objekty.
+- **Voliteľné polia** – napríklad pri používateľoch, udalostiach v kalendári, otázkach a odpovediach, dokumentoch v archíve, objednávkach, značkách (perex skupinách) a číselníkoch.
+- **Šablóny a súbory** – nastavenia šablón, šablóny noviniek, vložené skripty, HTML kód v hlavičkách priečinkov a štýly CSS priradené k šablónam. WebJET prehľadá aj vybrané typy textových súborov v šablónach, komponentoch aktuálnej inštalácie a v priečinkoch `/files` a `/images`.
 
-Systémové a skryté cesty sa do výsledku **nezaraďujú**, konkrétne:
+Ak galéria zobrazuje obrázky z celého priečinka, stačí odkaz na priečinok. WebJET tieto obrázky neponúkne na zmazanie, aj keď ich názvy v texte stránky nenájde.
+
+**Systémové a skryté cesty** sa vo výsledku nezobrazujú.
 
 - `/WEB-INF`, `/META-INF`, `/admin`, `/wjerrorpages`,
 - priečinok `/components` (okrem priečinka komponentov aktuálnej inštalácie),
-- skryté priečinky (obsahujúce `/.`) a priečinky `CVS`.
+- skryté súbory a priečinky (cesta obsahuje `/.`) a cesty obsahujúce `CVS`.
 
 ### Súbežná práca viacerých administrátorov
 
@@ -135,7 +135,7 @@ Mazania v rôznych priečinkoch (napr. rodič a podpriečinok) | ✅ Povolené �
 Pred spustením kontroly a mazania je dobré poznať tieto obmedzenia:
 
 - **Kontrola môže chvíľu trvať.** Pri veľkom počte súborov alebo webových stránok môže trvať aj niekoľko minút. Naraz bežia najviac dve kontroly, ďalšie čakajú v poradí. Aj čakajúca kontrola dočasne blokuje mazanie v priečinkoch, ktoré pokrýva.
-- **Rozpoznáva sa iba použitie zo známych zdrojov.** Kontrola pozná štandardné umiestnenia a databázové polia WebJET CMS. Ak súbor používate z vlastného kódu, externého systému, konfiguračného súboru alebo iného neštandardného zdroja, systém to nemusí rozpoznať a súbor môže omylom označiť za nepoužívaný.
-- **Medzi kontrolou a mazaním sa použitie neoveruje znova.** Mazanie vychádza z výsledku poslednej kontroly a neporovnáva veľkosť ani dátum zmeny súboru. Ak medzičasom niekto súbor začne používať alebo zmení, mazanie o tom nevie.
+- **Niektoré odkazy môže kontrola prehliadnuť.** Pred zmazaním overte najmä odkazy z externých systémov, cesty zostavené vlastným kódom a odkazy uložené iba v starších verziách stránok.
+- **Mazanie na tejto karte vychádza z poslednej kontroly.** WebJET znova neoveruje použitie, veľkosť ani dátum zmeny súboru. Ak medzitým niekto upravil súbor alebo naň pridal odkaz, spustite kontrolu znova. Pri [zmazaní súborov spolu so stránkou](../../../webpages/README.md#zmazanie-súborov-stránky) WebJET pred zmazaním použitie overí znova.
 - **Pred každým mazaním prebehne bezpečnostná kontrola.** Systém overí cestu súboru, jeho typ a vaše právo na zápis. Súbor, ktorý medzičasom prestal existovať, sa považuje za bezpečne odstránený; súbor, ktorý sa nepodarí odstrániť, zostane vo výsledku.
 - **Koordinácia platí len v rámci jedného servera.** Pri prevádzke na viacerých serveroch (uzloch) sa operácie spustené na rôznych serveroch navzájom neblokujú.

@@ -20,7 +20,7 @@ The table contains the following columns:
 | --- | --- |
 | **Use for entity** | The name of the entity class (e.g. `sk.iway.iwcm.doc.DocDetails`) for which the setting is applied. The field supports autocomplete - after entering at least 1 character, suggestions of available entities that use optional fields will be displayed. |
 | **Optional field** | A letter of the alphabet (AZ) that identifies an optional field. In field settings, it corresponds to `fieldA`, `fieldB`, etc.; in translation keys, it is written as `field_A`, `field_B`. |
-| **Entity ID** | Optional ID of a specific entity (e.g. page ID). If not specified, the setting is applied globally to all entities of the given class. |
+| **Entity ID** | Optional ID of a specific entity (e.g. page ID). If not specified, the setting is applied globally to all entities of the given class. If the editor cannot determine the [numeric record ID](../../developer/datatables-editor/customfields.md#class-and-record-id), only class-wide settings apply. |
 | **Field type** | The type of optional field (e.g. `text`, `textarea`, `boolean`, `number`, etc.). |
 | **Field description** | The label that will appear next to the optional field in the editor (you can enter a translation key). |
 | **Field tooltip** | The tooltip text that appears when you hover over an icon<i class="ti ti-info-circle"></i> . |

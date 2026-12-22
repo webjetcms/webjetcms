@@ -77,7 +77,49 @@ Ak označíte naraz viac navzájom zrkadlených stránok alebo priečinkov, kaž
 
 ![Potvrdenie zmazania priečinka so zoznamom zrkadlených priečinkov](mirroring/delete-groups.png)
 
-Zoznam obsahuje priamo prepojené stránky alebo priečinky bez podpriečinkov.
+Zoznam obsahuje priamo prepojené stránky alebo priečinky bez podpriečinkov. Voľba zmazania súborov platí iba pre stránky, ktoré ste sami označili. Ak chcete zmazať aj súbory zrkadlenej stránky, označte ju tiež.
+
+### Zmazanie súborov stránky
+
+Pri presune stránky alebo priečinka do Koša zostanú súbory na pôvodnom mieste. Budú tak dostupné aj po [obnovení z Koša](./recover.md).
+
+!> Súbory zmazané spolu so stránkou alebo priečinkom sa nedajú obnoviť.
+
+1. Na karte **Zmazané** označte jednu alebo viac stránok a kliknite na **Zmazať**.
+2. Skontrolujte zoznam pod voľbou **Zmazať aj nepoužívané súbory stránky**. Pri výbere viacerých stránok uvidíte súbory zoskupené podľa pôvodnej cesty každej stránky.
+3. Voľba je predvolene zaškrtnutá. Ak chcete všetky súbory ponechať, zrušte zaškrtnutie. Potvrďte zmazanie tlačidlom **Zmazať**.
+
+![Potvrdenie zmazania dvoch stránok so zoznamom súborov podľa pôvodnej cesty stránky](delete-page-files.png)
+
+Voľba sa zobrazí iba vtedy, ak môžete aspoň jednu z označených stránok trvalo zmazať bez schválenia iným používateľom a máte prístup k správe súborov. Ak musí zmazanie stránky schváliť iný používateľ, jej súbory zostanú zachované. Zmazať môžete iba súbory v priečinkoch, do ktorých máte právo zapisovať.
+
+Ak sa zoznam súborov nepodarí načítať alebo je prázdny, WebJET zruší zaškrtnutie a voľbu vypne. Stránky môžete zmazať bez ich súborov.
+
+Ak je voľba zaškrtnutá, WebJET znova preverí použitie súborov. Zmaže iba tie súbory zo zoznamu, ktoré sa už nikde inde nepoužívajú. Súbory, ktoré do priečinka medzitým pribudli, ponechá.
+
+Po dokončení uvidíte počet zmazaných a ponechaných súborov aj prípadných chýb. Oznámenie o úspešnom dokončení sa po 15 sekundách skryje. Ak sa hromadné mazanie preruší, WebJET dokončí kontrolu pre už zmazané stránky a zobrazí ich ID.
+
+Ak z ukážky vyššie zmažete iba prvú stránku, WebJET zmaže `program.txt`. Na súbor `kontakt.txt` stále odkazuje druhá stránka, preto ho WebJET vynechá už v náhľade. Nezapočíta ho ani medzi ponechané súbory.
+
+![Jeden súbor zmazaný bez chýb. Zdieľaný súbor sa do výsledku nezapočítal.](delete-page-files-result.png)
+
+**Ktoré súbory WebJET kontroluje**
+
+- V časti **Médiá tejto stránky** preverí súbory priamo v priečinkoch **Obrázky**, **Súbory** a **Foto galéria**. Podpriečinky a médiá plánovaného publikovania ponechá.
+- Ak priečinok môže používať viac stránok, preverí iba súbory, na ktoré mazaná stránka odkazuje. Ak nevie určiť pôvodný priečinok alebo k nemu vedie viac ciest, súbory ponechá.
+- Súbory v [Manažéri dokumentov](../files/file-archive/README.md) a v priečinkoch `protected` WebJET ponechá.
+- Súbory používané inde ponechá. [Kontrola použitia](../files/fbrowser/folder-settings/README.md#Čo-sa-kontroluje) zahŕňa aj ostatné stránky v Koši, koncepty a verzie čakajúce na schválenie alebo publikovanie. Odkazy z externých systémov a cesty vytvorené vlastným kódom nemusí WebJET rozpoznať.
+
+**Trvalé zmazanie priečinka**
+
+Ak je história vypnutá (`editorDisableHistory=true`) alebo Kôš chýba, už prvé zmazanie priečinka je trvalé.
+
+Pri trvalom zmazaní celého priečinka sa voľba ani zoznam súborov nezobrazia. Správca nastaví predvolené správanie pomocou premennej `editorDeleteUnusedPageFilesDefault`.
+
+| Hodnota | Pri zmazaní stránky z Koša | Pri trvalom zmazaní priečinka |
+| --- | --- | --- |
+| `true` (predvolené) | Voľba je zaškrtnutá. | WebJET automaticky zmaže nepoužívané súbory stránok v priečinku aj v jeho podpriečinkoch, ak na to máte práva. |
+| `false` | Voľba je nezaškrtnutá. Môžete ju zapnúť. | WebJET ponechá všetky súbory. |
 
 ### Obnovenie web stránok a adresárov z koša
 

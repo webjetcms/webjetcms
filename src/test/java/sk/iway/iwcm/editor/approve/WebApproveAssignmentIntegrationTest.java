@@ -15,7 +15,11 @@ import org.springframework.orm.jpa.vendor.EclipseLinkJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 import sk.iway.iwcm.doc.*;
 
-/** Production Criteria and ComplexQuery SQL against committed fixtures in a NEW disposable database. */
+/**
+ * Tests approval assignments and visibility against committed data in a new, empty MariaDB database.
+ * A distinct persistence unit isolates the EclipseLink mappings from other test suites.
+ * Validating the history repository's Trash query requires both {@link DocDetails} and {@link DocHistory}.
+ */
 @EnabledIfEnvironmentVariable(named = "WEBJET_F076_JDBC_URL",
     matches = "jdbc:mariadb://localhost/f076_test\\?localSocket=/[^?&]+")
 class WebApproveAssignmentIntegrationTest extends WebApproveAssignmentContract {
@@ -29,8 +33,9 @@ class WebApproveAssignmentIntegrationTest extends WebApproveAssignmentContract {
             assertFalse(tables.next(), "Use a NEW EMPTY disposable f076_test database");
         }
         factory = new LocalContainerEntityManagerFactoryBean(); factory.setDataSource(source);
+        factory.setPersistenceUnitName(WebApproveAssignmentIntegrationTest.class.getName());
         factory.setJpaVendorAdapter(new EclipseLinkJpaVendorAdapter());
-        factory.setManagedTypes(PersistenceManagedTypes.of(DocHistory.class.getName(),
+        factory.setManagedTypes(PersistenceManagedTypes.of(DocDetails.class.getName(), DocHistory.class.getName(),
             "sk.iway.iwcm.system.jpa.PageTitleAttributeConverter", "sk.iway.iwcm.system.jpa.XssAttributeConverter",
             "sk.iway.iwcm.system.jpa.AllowHtmlAttributeConverter", "sk.iway.iwcm.system.jpa.AllowSafeHtmlAttributeConverterWithSave",
             "sk.iway.iwcm.system.jpa.CommaSeparatedIntegersConverter", "sk.iway.iwcm.users.jpa.UserBasicDtoConverter"));

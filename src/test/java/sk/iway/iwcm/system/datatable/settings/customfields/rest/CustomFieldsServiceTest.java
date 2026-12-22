@@ -2,6 +2,7 @@ package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -33,14 +34,18 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.calendar.jpa.CalendarEventsEntity;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.editor.rest.Field;
 import sk.iway.iwcm.i18n.IwayProperties;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.annotations.IsEntity;
 import sk.iway.iwcm.system.datatable.BaseEditorFields;
+import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
+import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearchDto;
@@ -56,6 +61,55 @@ class CustomFieldsServiceTest {
     private static final int CURRENT_DOMAIN_ID = 9;
     private static final int COMMON_DOMAIN_ID = 17;
     private static final long ENTITY_ID = 42L;
+
+    /** An inherited JPA ID must still select custom fields for the concrete calendar event class. */
+    @Test
+    void resolvesInheritedJpaId() {
+        CalendarEventsEntity event = new CalendarEventsEntity();
+        event.setId(ENTITY_ID);
+        CustomFieldsSearchDto context = new CustomFieldsSearchDto(event);
+
+        assertEquals(CalendarEventsEntity.class.getName(), context.getClassName());
+        assertEquals("id", context.getEntityIdColumnName());
+        assertEquals(ENTITY_ID, context.getEntityId());
+    }
+
+    static class TableRow {
+        @DataTableColumn(inputType = DataTableColumnType.ID)
+        private final int rowId = 73;
+
+        public int getRowId() { return rowId; }
+    }
+
+    @IsEntity
+    static class MarkedRow extends TableRow { }
+
+    /** A non-JPA row can use its inherited DataTable ID for record-specific settings. */
+    @Test
+    void fallsBackToInheritedTableId() {
+        CustomFieldsSearchDto context = new CustomFieldsSearchDto(new MarkedRow());
+
+        assertEquals(MarkedRow.class.getName(), context.getClassName());
+        assertEquals("rowId", context.getEntityIdColumnName());
+        assertEquals(73L, context.getEntityId());
+    }
+
+    @IsEntity
+    static class GlobalFieldsOnly { }
+
+    /** Class-wide settings work without attempting to read a nonexistent ID property. */
+    @Test
+    void acceptsMarkedClassWithoutId() {
+        try (MockedStatic<Logger> logger = mockStatic(Logger.class)) {
+            CustomFieldsSearchDto context = new CustomFieldsSearchDto(new GlobalFieldsOnly());
+
+            assertTrue(context.isValid());
+            assertEquals(GlobalFieldsOnly.class.getName(), context.getClassName());
+            assertNull(context.getEntityIdColumnName());
+            assertEquals(-1L, context.getEntityId());
+            logger.verifyNoInteractions();
+        }
+    }
 
     /** Verifies folder configuration validates saves without blocking deletion for missing required fields. */
     @ParameterizedTest

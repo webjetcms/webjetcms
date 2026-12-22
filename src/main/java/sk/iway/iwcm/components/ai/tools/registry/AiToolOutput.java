@@ -68,13 +68,14 @@ record AiToolOutput(String responseType, Map<String, Object> schema) {
         var summaryType = WebpageListToolResponseAdvice.summaryType(handler.getReturnType());
         if (summaryType != null) {
             type = Json.mapper().getTypeFactory().constructParametricType(Page.class, summaryType);
-        } else if (handler.getMethod().getDeclaringClass() == DatatableRestControllerV2.class) {
-            if (handler.getMethod().getName().equals("getAll")) {
-                // getAll always wraps the page with options, notifications, summary and redirect.
-                type = Json.mapper().getTypeFactory().constructSpecializedType(type, DatatablePageImpl.class);
-            } else if (handler.getMethod().getName().equals("delete")) {
-                return new AiToolOutput("json", AiToolSchema.deleteOutput(handler.getBeanType()));
-            }
+        } else if (handler.getMethod().getDeclaringClass() == DatatableRestControllerV2.class
+                && handler.getMethod().getName().equals("getAll")) {
+            // getAll always wraps the page with options, notifications, summary and redirect.
+            type = Json.mapper().getTypeFactory().constructSpecializedType(type, DatatablePageImpl.class);
+        } else if (verb == RequestMethod.DELETE && handler.getMethod().getName().equals("delete")
+                && DatatableRestControllerV2.class.isAssignableFrom(handler.getBeanType())) {
+            // Page deletion overrides the handler to add cleanup notices to the same response.
+            return new AiToolOutput("json", AiToolSchema.deleteOutput(handler.getBeanType()));
         }
         return new AiToolOutput("json", AiToolSchema.output(type, handler.getBeanType()));
     }

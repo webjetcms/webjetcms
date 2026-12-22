@@ -157,7 +157,7 @@ Taktiež ste si mohli všimnúť nástroje, ktoré sme si v sekcií [Panela nás
 
 - <span><i class="ti ti-reload"></i></span>, **Obnoviť**, je to akcia nad hlavnou plochou, ktorá vykoná opätovné načítanie dát aktuálneho priečinka.
 - <span><i class="ti ti-file-plus"></i></span>, **Nový súbor**, je to akcia nad hlavnou plochou, umožňuje okamžite v aktuálnom priečinku vytvoriť textový súbor týchto typov `TEXT, CSS, HTML`.
-- <span><i class="ti ti-folder-cog"></i></span>, **Nastavenie priečinka**, je to akcia nad priečinkom, bližšie informácie v časti [Nastavenie adresáru](../fbrowser/folder-settings/README.md).
+- <span><i class="ti ti-folder-cog"></i></span> **[Nastavenie priečinka](folder-settings/README.md)** – na karte **Nepoužívané súbory** môžete vyhľadať a zmazať súbory, na ktoré WebJET nenašiel odkaz.
 - <span><i class="ti ti-maximize"></i></span>, **Zobraziť súbor**, otvorí súbor v novej karte.
 - <span><i class="ti ti-file-upload"></i></span>, **Aktualizovať súbor**, je to akcia nad súborom, umožňuje nahrať nový súbor, ktorý nahradí zvolený súbor (nad ktorom sme volali túto akciu).
 - <span><i class="ti ti-file-settings"></i></span>, **Nastavenie súboru**, je to akcia nad súborom, bližšie informácie v časti [Nastavenie súboru](../fbrowser/file-settings/README.md).
@@ -169,6 +169,8 @@ Pri prechádzaní priečinkov vidíte v pätičke počet položiek a údaj o ve�
 ## Konfigurácia
 
 Ak administrácia beží na viacerých serveroch, nastavte smerovanie požiadaviek jednej relácie na rovnaký server (`sticky sessions`). Priebeh výpočtu veľkosti priečinka môžete sledovať a výpočet zrušiť len na serveri, ktorý ho spustil. Platí to aj pri zdieľaní relácií cez Redis.
+
+- `editorDeleteUnusedPageFilesDefault` – pri predvolenej hodnote `true` je [zmazanie nepoužívaných súborov stránky](../../webpages/README.md#zmazanie-súborov-stránky) predvolene zaškrtnuté. Pri trvalom zmazaní priečinka WebJET zmaže nepoužívané súbory automaticky. Pri hodnote `false` ich ponechá a pri jednotlivých stránkach môžete voľbu zapnúť ručne.
 
 - `elfinderMoveConfirm` - štandardne sa zobrazí potvrdenie presunu súboru alebo priečinka, pri použití funkcie "drag & drop" alebo kopírovania/vloženia cez kontextové menu. Ak chcete potvrdzovanie presunu súboru alebo priečinka vypnúť zmeňte hodnotu konfiguračnej premennej `elfinderMoveConfirm` na `false`.
 

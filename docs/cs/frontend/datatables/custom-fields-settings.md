@@ -20,7 +20,7 @@ Tabulka obsahuje následující sloupce:
 | --- | --- |
 | **Použít pro entitu** | Název třídy entity (např. `sk.iway.iwcm.doc.DocDetails`), pro kterou se nastavení aplikuje. Pole podporuje autocomplete - po zadání alespoň 1 znaku se zobrazí návrhy dostupných entit, které využívají volitelná pole. |
 | **Volitelné pole** | Písmeno abecedy (AZ), kterým se identifikuje volitelné pole. V nastaveních polí odpovídá názvem `fieldA`, `fieldB` atd.; v překladových klíčích se používá zápis `field_A`, `field_B`. |
-| **ID entity** | Volitelné ID konkrétní entity (např. ID stránky). Pokud není zadáno, nastavení se aplikuje globálně pro všechny entity dané třídy. |
+| **ID entity** | Volitelné ID konkrétní entity (např. ID stránky). Pokud není zadáno, nastavení se aplikuje globálně pro všechny entity dané třídy. Pokud editor nedokáže určit [číselné ID záznamu](../../developer/datatables-editor/customfields.md#třída-a-id-záznamu), použije pouze nastavení pro celou třídu. |
 | **Typ pole** | Typ volitelného pole (např. `text`, `textarea`, `boolean`, `number` atd.). |
 | **Popis pole** | Popis (label), který se zobrazí u volitelného pole v editoru (můžete zadat překladový klíč). |
 | **Tooltip pole** | Text nápovědy, který se zobrazí po najetí myší přes ikonu<i class="ti ti-info-circle"></i> . |

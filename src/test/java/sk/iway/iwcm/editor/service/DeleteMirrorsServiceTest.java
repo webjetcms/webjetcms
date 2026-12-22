@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,7 +29,7 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.rest.DeleteMirrorsResult;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Covers the core page and folder deletion preview without database access. */
+/** Tests mirror warnings, access checks and the optional file preview in the delete dialog. */
 class DeleteMirrorsServiceTest {
     private static final String DOMAIN = "autotest.example";
     private static final int SYNC_ID = 500;
@@ -37,7 +38,8 @@ class DeleteMirrorsServiceTest {
     private final EditorService editor = mock(EditorService.class);
     private final DocDB documents = mock(DocDB.class);
     private final GroupsDB groups = mock(GroupsDB.class);
-    private final DeleteMirrorsService service = new DeleteMirrorsService(editor);
+    private final PageMediaCleanup cleanup = mock(PageMediaCleanup.class);
+    private final DeleteMirrorsService service = new DeleteMirrorsService(editor, cleanup);
 
     private MockedStatic<DocDB> documentAccess;
     private MockedStatic<GroupsDB> groupAccess;
@@ -122,6 +124,47 @@ class DeleteMirrorsServiceTest {
         addItem(10, false);
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> preview(folders, List.of(10)));
         assertEquals(HttpStatus.FORBIDDEN, error.getStatusCode());
+    }
+
+    /** A media lookup failure preserves the mirror warning but fails an explicit request for the file list. */
+    @Test
+    void mediaFailureStillShowsMirrorsAndAllowsPageOnlyDeletion() {
+        addItem(10, true);
+        addItem(11, true);
+        setMirrors(10, 11);
+        when(editor.canChooseFileCleanup(any())).thenThrow(new IllegalStateException("Media history unavailable"));
+
+        DeleteMirrorsResult result = preview(false, List.of(10));
+        assertFalse(result.isPageFileCleanupAvailable());
+        assertEquals(pageId(11), result.getItems().get(0).getId());
+        assertThrows(IllegalStateException.class, () -> service.getPageFiles(List.of(pageId(10)), user));
+    }
+
+    /** An inaccessible page aborts the scan. An accessible selection contributes each eligible page once. */
+    @Test
+    void previewsFilesOnlyForEligibleSelectedPages() throws Exception {
+        addItem(10, true);
+        addItem(11, true);
+        addItem(12, false);
+        DocDetails eligible = documents.getBasicDocDetails(pageId(10), false);
+        when(editor.canChooseFileCleanup(eligible)).thenReturn(true);
+
+        assertThrows(ResponseStatusException.class, () -> service.getPageFiles(List.of(pageId(10), pageId(12)), user));
+        verifyNoInteractions(cleanup);
+        service.getPageFiles(List.of(pageId(10), pageId(11), pageId(10)), user);
+        verify(cleanup).preview(List.of(eligible), user);
+    }
+
+    /** Eligible pages respect both values of the site's default cleanup choice. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void usesConfiguredCleanupDefaultForEligiblePages(boolean checked) {
+        addItem(10, true);
+        when(editor.canChooseFileCleanup(documents.getBasicDocDetails(pageId(10), false))).thenReturn(true);
+        try (var config = mockStatic(Constants.class)) {
+            config.when(() -> Constants.getBoolean("editorDeleteUnusedPageFilesDefault")).thenReturn(checked);
+            assertEquals(checked, preview(false, List.of(10)).isPageFileCleanupDefaultChecked());
+        }
     }
 
     /** A newly saved page can be listed before the node processing the preview has cached it. */

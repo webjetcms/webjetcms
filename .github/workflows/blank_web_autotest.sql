@@ -2237,6 +2237,26 @@ CREATE TABLE `form_attributes` (
 
 
 
+# Dump of table form_steps
+# ------------------------------------------------------------
+
+DROP TABLE IF EXISTS `form_steps`;
+
+CREATE TABLE `form_steps` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `form_name` varchar(255) NOT NULL,
+  `header` text DEFAULT NULL,
+  `next_step_btn_label` varchar(255) DEFAULT NULL,
+  `back_step_btn_label` varchar(255) DEFAULT NULL,
+  `sort_priority` int(11) NOT NULL,
+  `step_bonus_html` text DEFAULT NULL,
+  `current_position` int(11) NOT NULL,
+  `max_position` int(11) NOT NULL,
+  `domain_id` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+
 # Dump of table form_items
 # ------------------------------------------------------------
 
@@ -3045,6 +3065,12 @@ CREATE TABLE `perex_groups` (
   `perex_group_name` varchar(255) NOT NULL,
   `related_pages` text DEFAULT NULL,
   `available_groups` varchar(255) DEFAULT NULL,
+  `field_a` varchar(255) DEFAULT NULL,
+  `field_b` varchar(255) DEFAULT NULL,
+  `field_c` varchar(255) DEFAULT NULL,
+  `field_d` varchar(255) DEFAULT NULL,
+  `field_e` varchar(255) DEFAULT NULL,
+  `field_f` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`perex_group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -4930,6 +4956,19 @@ ALTER TABLE templates_group ADD COLUMN seo_image VARCHAR(255) NULL;
 ALTER TABLE documents_history ADD COLUMN is_delete TINYINT(1) NOT NULL DEFAULT 0;
 ALTER TABLE templates ADD COLUMN url_remove_spojky_mode TINYINT NOT NULL DEFAULT 0;
 ALTER TABLE gallery_dimension ADD COLUMN resize_mode_normal VARCHAR(1) NULL;
+
+DROP TABLE IF EXISTS news_templates;
+CREATE TABLE news_templates (
+  id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  image_path VARCHAR(255),
+  template_html TEXT,
+  paging_html TEXT,
+  paging_position INT(11) DEFAULT 0,
+  engine VARCHAR(255),
+  domain_id INT(11) DEFAULT 1 NOT NULL,
+  context_classes VARCHAR(255)
+);
 
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

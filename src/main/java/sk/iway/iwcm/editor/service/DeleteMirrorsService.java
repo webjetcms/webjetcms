@@ -1,5 +1,8 @@
 package sk.iway.iwcm.editor.service;
 
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -9,7 +12,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.GroupMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.MirroringService;
@@ -21,13 +26,17 @@ import sk.iway.iwcm.editor.rest.DeleteMirrorsResult;
 
 /**
  * Previews direct mirrors targeted by deletion without expanding folder contents or deleting data.
+ * The mandatory mirror warning and the optional file list have separate failure handling
+ * so a storage problem cannot hide the other pages affected by deletion.
  */
 @Service
 public class DeleteMirrorsService {
     private final EditorService editorService;
+    private final PageMediaCleanup fileCleanup;
 
-    public DeleteMirrorsService(EditorService editorService) {
+    public DeleteMirrorsService(EditorService editorService, PageMediaCleanup fileCleanup) {
         this.editorService = editorService;
+        this.fileCleanup = fileCleanup;
     }
 
     /**
@@ -36,22 +45,21 @@ public class DeleteMirrorsService {
      *
      * @param ids selected page IDs
      * @param user current administration user
-     * @return direct page mirrors available for the delete confirmation
+     * @return mirror warnings and whether at least one selected page can offer cleanup
      */
     public DeleteMirrorsResult getPageMirrors(List<Integer> ids, Identity user) {
         Set<Integer> selectedIds = getSelectedIds(ids);
         Set<Integer> seenIds = new HashSet<>(selectedIds);
         DeleteMirrorsResult result = new DeleteMirrorsResult();
-        DocDB docDB = DocDB.getInstance();
         GroupsDB groupsDB = GroupsDB.getInstance();
 
         for (int id : selectedIds) {
-            DocDetails doc = docDB.getBasicDocDetails(id, false);
-            // A page saved on another node may already be listed before its metadata reaches this cache.
-            if (doc == null) doc = docDB.getDoc(id, -1, false);
-            if (doc == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-            if (canAccessPage(doc, user) == false) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            DocDetails doc = getSelectedPage(id, user);
 
+            if (!result.isPageFileCleanupAvailable() && offerFileCleanup(doc)) {
+                result.setPageFileCleanupAvailable(true);
+                result.setPageFileCleanupDefaultChecked(Constants.getBoolean("editorDeleteUnusedPageFilesDefault"));
+            }
             int syncId = DocMirroringServiceV9.getSyncId(id);
             // Match ON_DELETE even in Trash: only configured mirroring trees participate.
             if (syncId <= 1 || MirroringService.isEnabled(doc.getGroupId()) == false) continue;
@@ -66,6 +74,53 @@ public class DeleteMirrorsService {
             }
         }
         return result;
+    }
+
+    /**
+     * Offers cleanup only when eligibility can be established. If the history
+     * lookup fails, the dialog can still show the mandatory mirror warning.
+     *
+     * @param page selected page whose access has already been checked
+     * @return true if the editor can offer immediate cleanup for this page
+     */
+    private boolean offerFileCleanup(DocDetails page) {
+        try {
+            return editorService.canChooseFileCleanup(page);
+        } catch (RuntimeException ex) {
+            // A failed media lookup must not prevent the mandatory mirror preview or ordinary deletion.
+            Logger.error(DeleteMirrorsService.class, ex);
+            return false;
+        }
+    }
+
+    /**
+     * Rechecks access and cleanup eligibility for the separate file request.
+     * A failed scan must reach the dialog so it can disable cleanup instead of
+     * presenting a partial list as a complete preview.
+     *
+     * @param ids selected page IDs, which may include duplicates or pages requiring approval
+     * @param user administrator requesting the preview
+     * @return one file list per distinct eligible page, including empty lists
+     * @throws IOException if a storage location or site source cannot be read
+     * @throws SQLException if page or file references cannot be queried
+     */
+    public List<PageMediaCleanup.PageFiles> getPageFiles(List<Integer> ids, Identity user) throws IOException, SQLException {
+        List<DocDetails> pages = new ArrayList<>();
+        for (int id : getSelectedIds(ids)) {
+            DocDetails page = getSelectedPage(id, user);
+            if (editorService.canChooseFileCleanup(page)) pages.add(page);
+        }
+        return fileCleanup.preview(pages, user);
+    }
+
+    private DocDetails getSelectedPage(int id, Identity user) {
+        DocDB docDB = DocDB.getInstance();
+        DocDetails doc = docDB.getBasicDocDetails(id, false);
+        // A page saved on another node may already be listed before its metadata reaches this cache.
+        if (doc == null) doc = docDB.getDoc(id, -1, false);
+        if (doc == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!canAccessPage(doc, user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return doc;
     }
 
     /**

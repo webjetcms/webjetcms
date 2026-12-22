@@ -16,6 +16,8 @@ import sk.iway.iwcm.Constants;
 public class DeleteMirrorsResult {
     private List<Item> items = new ArrayList<>();
     private boolean hiddenMirrors;
+    private boolean pageFileCleanupAvailable;
+    private boolean pageFileCleanupDefaultChecked;
 
     /** With history disabled, deletion bypasses Trash even for active pages and folders. */
     public boolean isHistoryDisabled() { return Constants.getBoolean("editorDisableHistory"); }

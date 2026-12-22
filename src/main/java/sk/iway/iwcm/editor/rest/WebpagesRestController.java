@@ -1,11 +1,15 @@
 package sk.iway.iwcm.editor.rest;
 
+import java.io.IOException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -30,6 +34,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.ai.tools.AiTool;
@@ -49,20 +54,28 @@ import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.DeleteMirrorsService;
 import sk.iway.iwcm.editor.service.EditorService;
+import sk.iway.iwcm.editor.service.PageMediaCleanup.PageFiles;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableResponse;
+import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.OptionDto;
+import sk.iway.iwcm.system.spring.DatatableExceptionHandlerV2;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
+/**
+ * Handles page editor requests, including deletion of individual pages and selections.
+ * The outermost delete request owns file cleanup so shared files can be checked
+ * against the pages that actually survived the operation.
+ */
 @Datatable
 @RestController
 @RequestMapping(value = "/admin/rest/web-pages")
 @PreAuthorize(value = "@WebjetSecurityService.hasPermission('menuWebpages')")
 // The batch editor defaults missing publication flags. AI edits must use the explicit webpages_edit schema.
-@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview", "handleEditor"})
+@AiTool(description = "components.ai.tools.webpages.context", exclude = {"getSum", "rowReorder", "preview", "handleEditor", "getDeletionFilePreview"})
 @AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?docid={id}", optionalQueryId = "historyid=historyId",
     permission = "menuWebpages", labelKey = "components.ai_assistants.chat.createdPage.{status}.js", statusField = "publicationStatus")
 @AiToolEndpoint(method = "getOne", query = {
@@ -179,6 +192,97 @@ public class WebpagesRestController extends WebpagesDatatable {
     @PostMapping("/deletion-preview")
     public DeleteMirrorsResult getDeletionPreview(@RequestParam("ids") List<Integer> ids) {
         return deleteMirrorsService.getPageMirrors(ids, getUser());
+    }
+
+    /**
+     * Loads file lists separately from the required mirror warning. This lets the user
+     * decline cleanup and delete the pages while a slow scan is still running.
+     *
+     * @param ids page IDs selected in the delete dialog
+     * @return eligible pages with their IDs and the paths the user can confirm for each page
+     * @throws IOException if a storage location or site source cannot be read
+     * @throws SQLException if the database cannot supply the references needed for the preview
+     */
+    @PostMapping("/deletion-preview/files")
+    public List<PageFiles> getDeletionFilePreview(@RequestParam("ids") List<Integer> ids) throws IOException, SQLException {
+        return deleteMirrorsService.getPageFiles(ids, getUser());
+    }
+
+    /**
+     * Registers rows that request file cleanup before deleting any page, so the batch shares one cleanup pass.
+     *
+     * @param request current Editor request
+     * @param batch Editor action and submitted page rows
+     * @return Editor response with a cleanup summary when available
+     */
+    @Override
+    public ResponseEntity<DatatableResponse<DocDetails>> handleEditor(HttpServletRequest request,
+            @RequestBody DatatableRequest<Long, DocDetails> batch) {
+        if (!batch.isDelete()) return super.handleEditor(request, batch);
+        batch.getData().forEach(this::selectForFileCleanup);
+        return deleteWithFileCleanup(() -> super.handleEditor(request, batch), DatatableResponse::addNotify);
+    }
+
+    /**
+     * Registers the cleanup choice once per page. The Editor batch and the single-row
+     * delete handler both see the same row, so only the first caller owns cleanup.
+     *
+     * @param id page ID from the request path or Editor row key
+     * @param entity submitted row with its optional list of confirmed paths
+     * @return true only when this call registers a new cleanup request
+     */
+    private boolean selectForFileCleanup(Long id, DocDetails entity) {
+        return entity != null && entity.getEditorFields() != null && entity.getEditorFields().isDeleteUnusedPageFiles()
+            && editorService.selectForFileCleanup(Math.toIntExact(id), entity.getEditorFields().getPreviewedPageFiles());
+    }
+
+    /**
+     * Appends the cleanup summary to a standalone deletion's existing notifications
+     * so warnings from the page editor reach the caller too. For a batch, the
+     * enclosing Editor request reports one summary after processing all rows.
+     *
+     * @param id page ID to delete
+     * @param entity submitted page containing the cleanup choice
+     * @return deletion result with a cleanup notification when a standalone deletion produces one
+     */
+    @Override
+    public ResponseEntity<Map<String, Object>> delete(@PathVariable("id") long id, @RequestBody DocDetails entity) {
+        // The enclosing Editor request already selected its rows and will finish the whole batch.
+        if (!selectForFileCleanup(id, entity)) return super.delete(id, entity);
+        return deleteWithFileCleanup(() -> super.delete(id, entity), (body, summary) -> {
+            List<Object> notices = new ArrayList<>();
+            if (body.get("notify") instanceof List<?> existing) notices.addAll(existing);
+            notices.add(summary);
+            body.put("notify", notices);
+        });
+    }
+
+    /**
+     * Finishes cleanup for completed deletions even if a later row fails. On failure, makes any
+     * summary available to the error handler and rethrows the original deletion exception.
+     *
+     * @param <T> type of the deletion response body
+     * @param delete operation that deletes a page or batch
+     * @param addSummary attaches the cleanup notification to the successful response body
+     * @return the operation's response with any cleanup notification attached
+     */
+    private <T> ResponseEntity<T> deleteWithFileCleanup(Supplier<ResponseEntity<T>> delete, BiConsumer<T, NotifyBean> addSummary) {
+        ResponseEntity<T> response;
+        try {
+            response = delete.get();
+        } catch (RuntimeException ex) {
+            try {
+                NotifyBean summary = editorService.finishFileCleanup(true);
+                if (summary != null) RequestBean.setAttribute(DatatableExceptionHandlerV2.ERROR_NOTIFY, summary);
+            } catch (RuntimeException cleanupError) {
+                ex.addSuppressed(cleanupError);
+                Logger.error(WebpagesRestController.class, cleanupError);
+            }
+            throw ex;
+        }
+        NotifyBean summary = editorService.finishFileCleanup(false);
+        if (summary != null && response.getBody() != null) addSummary.accept(response.getBody(), summary);
+        return response;
     }
 
     /** Returns groups available on every selected page, or assigned to at least one page for removal. */

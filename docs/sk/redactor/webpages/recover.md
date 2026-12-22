@@ -2,7 +2,9 @@
 
 Obnovenie web stránok a priečinkov je proces, ktorý sa dá vykonať iba na tých stránkach/priečinkoch, ktoré sú umiestnené v priečinku **Kôš**. K tejto akcií slúži špeciálna ikona ![](recover-button.png ":no-zoom").
 
-Technicky obnovenie web stránky je vykonané získaním jej verzie z histórie.
+WebJET obnoví stránku z jej histórie. Pri presune stránky alebo priečinka do Koša zostanú súbory na pôvodnom mieste, takže ich nemusíte obnovovať osobitne.
+
+!> Ak stránku alebo priečinok trvalo zmažete, z Koša ich už neobnovíte. Platí to aj pre [nepoužívané súbory zmazané spolu s nimi](./README.md#zmazanie-súborov-stránky).
 
 Ak sa podarí obnoviť iba časť vybraných stránok alebo priečinkov, editor zobrazí osobitne ID obnovených položiek a ID položiek, ktoré sa nepodarilo obnoviť. Po odstránení príčiny zopakujte obnovu iba pre neúspešné položky.
 

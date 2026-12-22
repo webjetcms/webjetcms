@@ -168,6 +168,7 @@ V dialogu **Odkaz** je označuje ikona<i class="ti ti-folder-x"></i> pouze ke č
   - Vyhledáte dokument, kliknete na něj a odkaz na dokument se automaticky zkopíruje do pole URL.
   - V případě, že se v seznamu požadovaný dokument nenachází, funkcí ```drag&drop``` je možné nahrát dokument z vašeho počítače
   - Potvrdíte OK, čímž se vám na vyznačeném místě vytvoří odkaz na soubor.
+  - Při přesunu stránky do Koše zůstane soubor na místě. Při [trvalém smazání stránky](../README.md#smazání-souborů-stránky) ho můžete smazat spolu se stránkou, pokud se už jinde nepoužívá.
 
 - v případě, že dokument **není určen pouze pro danou stránku** (dokument se může nacházet i na jiné stránce), je třeba zvolit položku **Média všech stránek** av ní položku **Soubory**.
   - Zobrazí se vám adresářová struktura adresářů a souborů na serveru, na které máte povolen přístup.

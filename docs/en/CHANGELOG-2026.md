@@ -6,6 +6,7 @@
 
 ### Groundbreaking changes
 
+- **Permanently deleting a folder** now removes [unused page files](redactor/webpages/README.md#deleting-page-files) in that folder and its subfolders by default, without a separate confirmation. To keep the files, set `editorDeleteUnusedPageFilesDefault` to `false`. This also clears the default checkbox for individual pages (#58674) (#281).
 - **Multi-step forms** - if you used HTML entities in the names or values of manually entered options, check the **Allowed options** field on the **Advanced** tab after the upgrade. Instead of `&#44;` or `&euro;`, enter a comma `,` or a character `€` directly. Also check the following display conditions and field obligations. The older notations `&#58;` and `&#124;` remain supported (#466).
 
 ### Website creation directly in AI Chat
@@ -50,14 +51,17 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ### Websites
 
+- Moving a page to the Trash keeps its files. When you permanently delete pages from the Trash, you can [review the files for each page](redactor/webpages/README.md#deleting-page-files) and choose whether to delete unused files. WebJET checks again for links before deleting the files (#58674) (#281).
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
 ### File Explorer
 
 - [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
+- The [unused file scan](redactor/files/fbrowser/folder-settings/README.md#what-is-being-checked) now includes drafts, versions awaiting approval or publication, and links in embedded documents and HTML (#58674) (#281).
 
 ## Bug fixes
 
+- WebJET identifies the Trash by its position in the folder tree. Deleting a folder whose name starts with the same text as the Trash now moves the folder and its pages to the Trash on the first deletion (#58674) (#281).
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
 - In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
@@ -124,6 +128,8 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## For the programmer
 
+- When deleting pages through the [editor API](developer/apps/webpages/api.md#deleting-unused-page-files), you can opt in to file deletion for each page and limit it to the files listed in the preview (#58674) (#281).
+- To use [custom fields](developer/datatables-editor/customfields.md#class-and-record-id) with a non-JPA class, annotate it with `@IsEntity`. WebJET also recognizes IDs declared in the direct superclass. Without a numeric ID, only class-wide settings apply (#58674) (#281).
 - Multistep forms – we have fixed the processing of options from the code list whose name contains a colon. For example, with the name `09:00` and the value `AM`, `AM` is sent instead of `00:AM`. The fix also changes the value sent in custom option templates that use `${value}` without `${value-label}`. On the [Bindings](redactor/apps/multistep-form/README.md#binds) tab, you can find the fields whose display or obligation depends on this selection. If the condition contains the original value, select the option again in the **Compared value** field or edit the text and save the change (#460).
 - Public REST services return JSON with the fields `code`, `message` and `correlationId` upon error. You can find the error details in the application log by using the identifier. When updating, modify integrations that expected an empty body, navigation field, or the value `-1` when calculating the booking price. HTTP status codes are preserved. [Public REST API Error Responses](custom-apps/spring/public-services.md#public-rest-api-error-responses)
 - Public core REST services use the `/rest/v1/` path, headless services use `/rest/v1/headless/`. When upgrading, check the reverse proxy and CORS rules for the services you are calling. [Public REST API Versioning](custom-apps/spring/public-services.md#public-rest-api-versioning)

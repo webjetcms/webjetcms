@@ -14,6 +14,7 @@ import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.editor.service.DeleteRequestContext;
 import sk.iway.iwcm.editor.service.GroupsService;
+import sk.iway.iwcm.editor.service.PageMediaCleanup;
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.i18n.Prop;
@@ -24,6 +25,7 @@ import sk.iway.iwcm.system.spring.events.WebjetEvent;
 import sk.iway.iwcm.system.spring.events.WebjetEventType;
 import sk.iway.iwcm.tags.support.ResponseUtils;
 import sk.iway.iwcm.users.UserDetails;
+import sk.iway.iwcm.users.UsersDB;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -1487,7 +1489,7 @@ public class GroupsDB extends DB
 	 */
 	public String getURLPath(int groupId)
 	{
-		return(getURLPathGroup(groups, groupId));
+		return getURLPathDomainGroup(idToGroups, groupId)[0];
 	}
 
 	/**
@@ -2498,6 +2500,28 @@ public class GroupsDB extends DB
 	}
 
 	/**
+	 * Maps each storage domain to whether cloud document filtering includes every group on that domain.
+	 * An empty key represents a cloud group whose storage domain cannot be determined.
+	 *
+	 * @return case-insensitive map with a false value for domains where the ownership scan may miss pages
+	 */
+	public Map<String, Boolean> getStorageDomainVisibility()
+	{
+		Map<String, Boolean> visibility = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		boolean cloud = InitServlet.isTypeCloud();
+		for (GroupDetails group : groups)
+		{
+			String domain = group.getDomainName();
+			if (Tools.isNotEmpty(domain)) visibility.putIfAbsent(domain, true);
+			else if (cloud) {
+				// CloudFilter tests the immediate group even when storage inherits the parent domain.
+				visibility.put(Tools.getStringValue(getDomain(group.getGroupId()), ""), false);
+			}
+		}
+		return visibility;
+	}
+
+	/**
 	 *  skontroluje ci uz neexistuje skupina s danym menom v danej skupine
 	 *
 	 *@param  parentId  id rodica skupiny
@@ -2798,14 +2822,18 @@ public class GroupsDB extends DB
 	}
 
 	/**
-	 * Vymazanie adresara
-	 * @param groupId - id adresara
-	 * @param includeParent - urci, ci ma pri vymazani brat aj rodicovsky adresar
-	 * @param permanentlyDelete - nevlozi do kosa, ale priamo vymaze
-	 * @param publishEvents - ak je true, su vyvolane udalosti (false potrebne ak napr. reagujeme na udalost a potrebujeme znova upravit adresar a nechceme aby doslo k zacykleniu)
-	 * @param withHistory - ak je true, pri trvalom vymazani sa vymaze aj historia stranok (documents_history) a naplanovane zmeny adresarov (groups_scheduler)
-	 * @param refreshDocGroupsDB - ak je true, po vymazani sa refreshne cache v DocDB/GroupsDB
-	 * @return
+	 * Moves a folder to Trash or permanently deletes its subtree.
+	 * Mirror listeners can bypass the REST controller, so AI requests must still have a valid
+	 * Trash destination here. A path that suggests the folder is already in Trash also blocks
+	 * the tool call before any deletion events or writes.
+	 *
+	 * @param groupId folder targeted for deletion
+	 * @param includeParent whether permanent deletion includes the target folder itself
+	 * @param permanentlyDelete whether to bypass Trash
+	 * @param publishEvents whether to notify listeners, disabled for mirrored deletions to prevent recursion
+	 * @param withHistory whether permanent deletion also removes page history and scheduled folder changes
+	 * @param refreshDocGroupsDB whether to refresh the page and folder caches after deletion
+	 * @return true on success, including folders already processed in this request, or false on refusal or failure
 	 */
 	public static boolean deleteGroup(int groupId, boolean includeParent, boolean permanentlyDelete, boolean publishEvents, boolean withHistory, boolean refreshDocGroupsDB)
 	{
@@ -2833,9 +2861,9 @@ public class GroupsDB extends DB
 		{
 			// Mirror listeners call this method without passing the original servlet request.
 			GroupDetails trashGroupDetails = permanentlyDelete ? null : GroupsService.groupTrashDestination(groupsDB, groupId);
-			if ((trashGroupDetails == null || trashGroupDetails.getGroupId() < 1)
-					&& RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-					&& AiToolService.isToolRequest(attributes.getRequest())) return false;
+			if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+					&& AiToolService.isToolRequest(attributes.getRequest())
+					&& (trashGroupDetails == null || trashGroupDetails.getGroupId() < 1 || groupsDB.isInTrash(groupId))) return false;
 
 			if (group!=null && publishEvents) {
 				(new WebjetEvent<GroupDetails>(group, WebjetEventType.ON_DELETE)).publishEvent();
@@ -2855,6 +2883,14 @@ public class GroupsDB extends DB
 				//List subGroups = groupsDB.getGroups(my_form.getGroupId());
 				List<GroupDetails> subGroups = groupsDB.getGroupsTree(groupId, includeParent, true);
 				deletedGroups = subGroups;
+				Identity user = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+					? UsersDB.getCurrentUser(attributes.getRequest()) : null;
+				PageMediaCleanup cleanup = null;
+				if (Constants.getBoolean("editorDeleteUnusedPageFilesDefault") && user != null && user.isAdmin()
+						&& user.isEnabledItem("menuFbrowser") && user.isEnabledItem("deleteDir")) {
+					cleanup = Tools.getSpringBean("pageMediaCleanup", PageMediaCleanup.class);
+				}
+				Map<Integer, Set<String>> folderFiles = cleanup == null ? Map.of() : cleanup.captureFolderPages(subGroups, user, db_conn);
 
 				for (GroupDetails element : subGroups)
 				{
@@ -2919,6 +2955,8 @@ public class GroupsDB extends DB
 					ps.executeUpdate();
 					ps.close();
 					ps = null;
+
+					if (cleanup != null) cleanup.deleteFolderFiles(folderFiles, user);
 
 					//Vymaz approve
 					deleteGroupsApprove(groups.toString());

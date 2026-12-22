@@ -20,11 +20,13 @@ Mazanie spustíte výberom jedného alebo viacerých riadkov a kliknutím na tla
 
 Pri type **Webové stránky a priečinky v Koši** sa vykoná trvalé odstránenie z Koša. Mazanie zahŕňa staré stránky, staré priečinky vrátane ich podpriečinkov a stránok a tiež priečinky, ktoré po odstránení starých položiek zostanú prázdne. Odstránené stránky a priečinky už nebude možné z Koša obnoviť.
 
-!> **Upozornenie:** mazanie stránok a priečinkov z Koša je nevratné. Pred spustením si overte, že zvolené obdobie je správne.
+Pri ručnom spustení WebJET ponechá súbory stránok, ktoré zmaže samostatne. Ak zmaže celý priečinok a `editorDeleteUnusedPageFilesDefault` má predvolenú hodnotu `true`, automaticky zmaže aj [nepoužívané súbory stránok](../../webpages/README.md#zmazanie-súborov-stránky) v ňom a jeho podpriečinkoch, ak na to máte práva. Pri hodnote `false` ponechá všetky súbory.
+
+!> Pred spustením skontrolujte zvolené obdobie. Trvalo zmazané stránky, priečinky ani súbory sa nedajú obnoviť.
 
 ## Automatizovaná úloha
 
-Automatizovaná úloha `sk.iway.iwcm.components.gdpr.GdprDataDeleting` bez parametrov spustí všetky typy mazania vrátane stránok a priečinkov v Koši.
+Automatizovaná úloha `sk.iway.iwcm.components.gdpr.GdprDataDeleting` bez parametrov spustí všetky typy mazania vrátane stránok a priečinkov v Koši. Ak beží bez prihláseného používateľa, súbory stránok ponechá aj pri zmazaní celého priečinka.
 
 Ak má úloha spracovať iba vybrané typy, je možné zadať čiarkou oddelený zoznam hodnôt:
 

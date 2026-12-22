@@ -111,6 +111,8 @@ Standardně administrátor, který nemá zvolen žádný adresář souborového 
 
 Pokud nastavíte konfigurační proměnnou `userPermsActualPageAutomatic` na hodnotu `true` tak se práva do složek `/images` a `/files` nastaví automaticky podle práv na stromovou strukturu web stránek tak, aby pro povolené složky web stránek měl redaktor práva na zápis obrázků a souborů do příslušných složek Média této stránky.
 
+Při [smazání souborů spolu se stránkou](../../redactor/webpages/README.md#smazání-souborů-stránky) potřebuje uživatel kromě práva smazat stránku také přístup ke správě souborů a právo zapisovat do složek s těmito soubory.
+
 ### Skupiny práv a Přístupová práva
 
 V kartě práva se zobrazuje seznam skupin práv. U každé skupiny se zobrazuje **barevný kruh s prvním písmenem jména skupiny**. Stejné kruhy se následně zobrazují iv jednotlivých právech. Zvýrazňují jednotlivá práva z dané skupiny.

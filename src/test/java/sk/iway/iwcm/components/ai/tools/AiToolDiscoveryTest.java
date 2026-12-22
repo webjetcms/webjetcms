@@ -1430,6 +1430,7 @@ class AiToolDiscoveryTest {
     @Test
     void editorPreviewRemainsAvailableOutsideAiTools() throws Exception {
         assertNull(registry.lookup("webpages_preview"));
+        assertNull(registry.lookup("webpages_get_deletion_file_preview"));
         permissions.add("menuWebpages");
 
         var response = perform(post("/admin/rest/web-pages/preview/").contentType(MediaType.APPLICATION_JSON).content("""
