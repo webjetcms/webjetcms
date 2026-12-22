@@ -20,6 +20,19 @@ $ti-font-name-filled: "tabler-icons-filled";
 
 @import "5-modules/md-dt-ckeditor";
 
+// PageBuilder supplies the full-width separator below CKEditor's toolbar.
+#wjInlineCkEditorToolbarOffsetElement {
+    background-color: $editor-toolbar-bg;
+
+    > .exit-inline-editor { background-color: inherit; }
+
+    .cke_top {
+        background-color: $editor-toolbar-bg !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none;
+    }
+}
+
 // The PageBuilder iframe does not load the administration's Bootstrap tooltip styles.
 .tooltip.wj-editor-controls-tooltip { z-index: 102001; }
 

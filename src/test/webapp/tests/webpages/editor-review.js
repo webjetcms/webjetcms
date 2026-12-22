@@ -37,3 +37,37 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.amAcceptingPopups();
     DTE.cancel();
 });
+
+Scenario('Review and optional fields scroll independently', async ({ I, DTE }) => {
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.clickCss('.wj-editor-review-toggle');
+    I.waitForVisible('.wj-editor-review__snippet', 35);
+    I.clickCss('#pills-dt-datatableInit-fields-tab');
+    I.waitForVisible('#datatableInit_modal .DTE_Field_Name_fieldT');
+
+    const result = await I.executeScript(() => {
+        const modal = document.getElementById('datatableInit_modal');
+        const panel = modal.querySelector('.wj-editor-review');
+        const lastField = modal.querySelector('.DTE_Field_Name_fieldT');
+        const initialTop = lastField.getBoundingClientRect().top;
+        lastField.scrollIntoView({ block: 'end', behavior: 'instant' });
+        const fieldTop = lastField.getBoundingClientRect().top;
+        const { top, bottom } = panel.getBoundingClientRect();
+        const panelAtStart = panel.scrollTop === 0;
+        panel.scrollTop = panel.scrollHeight;
+        return {
+            formScrolled: fieldTop < initialTop,
+            panelVisible: Math.abs(top - modal.querySelector('.modal-header').getBoundingClientRect().bottom) < 1 &&
+                Math.abs(bottom - modal.querySelector('.modal-footer').getBoundingClientRect().top) < 1,
+            panelScrolled: panelAtStart && panel.scrollTop > 0,
+            fieldStayed: lastField.getBoundingClientRect().top === fieldTop
+        };
+    });
+    I.assertTrue(result.formScrolled, 'The last optional field must require scrolling');
+    I.assertTrue(result.panelVisible, 'Review must stay between the modal header and footer');
+    I.assertTrue(result.panelScrolled, 'Review must scroll independently from its starting position');
+    I.assertTrue(result.fieldStayed, 'Scrolling review must keep the last field in place');
+    DTE.cancel();
+});

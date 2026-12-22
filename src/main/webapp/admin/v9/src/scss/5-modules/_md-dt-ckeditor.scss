@@ -1,3 +1,5 @@
+$editor-toolbar-bg: #f8f9fc;
+
 .cke_top.wj-cke-toolbar-top {
     overflow: visible !important;
 
@@ -53,7 +55,7 @@
     gap: 4px 6px;
     padding: 2px 0 2px 8px;
     border-inline-start: 1px solid $nice-gray-100;
-    background: #f8f9fc;
+    background: $editor-toolbar-bg;
     color: #49566c;
     font: 12px/16px "Asap", sans-serif;
 

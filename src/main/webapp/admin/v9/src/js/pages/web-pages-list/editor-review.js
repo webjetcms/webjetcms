@@ -165,7 +165,7 @@ export class EditorReview {
         this.results.append(node('p', 'wj-editor-review__hint', t('scope')));
         this.panel.append(heading, controls, this.results);
         containNativeScroll(this.panel, this.controller.signal);
-        this.body.append(this.panel);
+        this.body.after(this.panel);
         this.toggleButton = button(t('toggle'), () => this.toggle(this.panel.hidden), 'list-check', 'btn btn-outline-secondary wj-editor-review-toggle');
         this.toggleButton.setAttribute('aria-controls', this.panel.id);
         this.toggleButton.setAttribute('aria-expanded', 'false');

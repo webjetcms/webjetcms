@@ -7,23 +7,31 @@
         font-size: 14px;
         line-height: 22px;
         .ti { margin-right: 5px; color: inherit; }
+        &:not(:hover, :active, :focus, :disabled) { color: $secondary; }
         &[aria-expanded="true"] { color: $primary; background: rgba($primary, .08); border-color: $primary; }
     }
     &.wj-editor-review-open {
-        // Override the content tab's padding reset as well as ordinary metadata tabs.
-        .DTE_Body.modal-body,
-        .DTE_Body.modal-body.has-content {
-            position: relative;
-            padding-right: var(--wj-review-width) !important;
+        // The modal body and review scroll independently between the shared header and footer.
+        > .modal-dialog > .modal-content {
+            display: grid;
+            height: 100%;
+            grid-template-columns: minmax(0, 1fr) var(--wj-review-width);
+            grid-template-rows: auto minmax(0, 1fr) auto;
+
+            > .modal-header, > .modal-footer { grid-column: 1 / -1; }
         }
         .modal-header .modal-title { padding-right: 245px; }
+
+        // Keep field help buttons inside the narrow form column beside the review.
+        @media (min-width: $bp-dinosaur) and (max-width: ($bp-tablet - 1)) {
+            .DTE_Body .form-group-tooltip .btn-tooltip {
+                float: right;
+                padding-inline: 3px;
+            }
+        }
     }
     .wj-editor-review {
-        position: absolute;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: var(--wj-review-width);
+        position: relative;
         padding: 16px;
         overflow: auto;
         overscroll-behavior: contain;
