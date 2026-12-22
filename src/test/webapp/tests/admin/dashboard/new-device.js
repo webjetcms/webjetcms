@@ -52,15 +52,17 @@ Scenario('New device login sends an email and confirms its link with a success t
     await I.logout();
     await openDeviceEmail(I, TempMail, eventId, event.browserName);
     await I.see(i18n.get('New sign-in to WebJET CMS'), TempMail.getSubjectSelector());
-    await I.see(event.browserName, TempMail.getContentSelector());
-    await I.see(event.browserVersion, TempMail.getContentSelector());
-    await I.see(event.operatingSystem, TempMail.getContentSelector());
-    await I.see(event.ipAddress, TempMail.getContentSelector());
-    Document.screenshotElement(TempMail.getContentSelector(), '/redactor/admin/device-new-browser-email.png', 1000, 760);
-    // Matching the new device ID prevents an older notification from satisfying the test.
-    const emailLink = `${TempMail.getContentSelector()} a[href*="/admin/v9/?securityEvent=${eventId}&deviceConfirmation="]`;
-    await I.seeElement(emailLink);
-    const confirmationUrl = new URL(await I.grabAttributeFrom(emailLink, 'href'));
+    const confirmationUrl = await TempMail.withinContent(async content => {
+        await I.see(event.browserName, content);
+        await I.see(event.browserVersion, content);
+        await I.see(event.operatingSystem, content);
+        await I.see(event.ipAddress, content);
+        Document.screenshotElement(content, '/redactor/admin/device-new-browser-email.png', 1000, 760);
+        // Matching the new device ID prevents an older notification from satisfying the test.
+        const emailLink = `${content} a[href*="/admin/v9/?securityEvent=${eventId}&deviceConfirmation="]`;
+        await I.seeElement(emailLink);
+        return new URL(await I.grabAttributeFrom(emailLink, 'href'));
+    });
     await I.assertTrue(/^[A-Za-z0-9_-]{43}$/.test(confirmationUrl.searchParams.get('deviceConfirmation')), 'Email confirmation requires a 256-bit secret.');
     // Local databases may retain a production canonical domain; follow the emailed path only on this test server.
     await I.openNewTab();
@@ -93,10 +95,12 @@ Scenario('The current browser requires the emailed six-digit code and rejects re
     await I.openNewTab();
     const body = await openDeviceEmail(I, TempMail, eventId, i18n.get('To confirm this sign-in, enter this one-time code in the administration:'));
     await I.see(i18n.get('WebJET CMS sign-in confirmation code'), TempMail.getSubjectSelector());
-    await I.seeElement(`${TempMail.getContentSelector()} a[href*="/admin/v9/?securityEvent=${eventId}"]`);
+    await TempMail.withinContent(async content => {
+        await I.seeElement(`${content} a[href*="/admin/v9/?securityEvent=${eventId}"]`);
+        Document.screenshotElement(content, '/redactor/admin/device-confirm-code-email.png', 1000, 760);
+    });
     const code = body.match(/(?:^|[^0-9])([0-9]{6})(?![0-9])/)?.[1];
     await I.assertTrue(Boolean(code), 'The verification email must contain a six-digit code.');
-    Document.screenshotElement(TempMail.getContentSelector(), '/redactor/admin/device-confirm-code-email.png', 1000, 760);
     await I.closeCurrentTab();
     await I.fillField(`${row} input[name="deviceConfirmationCode"]`, code);
     await I.clickCss(`${row} .md-dashboard-device-confirmation [type="submit"]`);
@@ -143,10 +147,12 @@ Scenario('A reported browser requires an email code before administration or RES
     await I.openNewTab();
     const blockedEmailIntro = i18n.get('someone is trying to sign in to your account from a browser you blocked:');
     const body = await openDeviceEmail(I, TempMail, eventId, blockedEmailIntro);
-    await I.see(blockedEmailIntro, TempMail.getContentSelector());
+    await TempMail.withinContent(async content => {
+        await I.see(blockedEmailIntro, content);
+        Document.screenshotElement(content, '/redactor/admin/logon-device-verification-email.png', 1000, 760);
+    });
     const code = body.match(/(?:^|[^0-9])([0-9]{6})(?![0-9])/)?.[1];
     await I.assertTrue(Boolean(code), 'The unblock email must contain a six-digit code.');
-    Document.screenshotElement(TempMail.getContentSelector(), '/redactor/admin/logon-device-verification-email.png', 1000, 760);
     await I.closeCurrentTab();
     await I.fillField('#deviceCode', code === '000000' ? '000001' : '000000');
     await I.clickCss('#deviceVerificationForm [value="verify"]');

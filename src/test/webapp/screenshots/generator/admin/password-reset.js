@@ -21,6 +21,13 @@ Scenario('password-recovery remove emails', async ({ TempMail }) => {
     await TempMail.destroyInbox();
 });
 
+async function openEmailLink(I, TempMail, text) {
+    const tabs = await I.grabNumberOfOpenTabs();
+    await TempMail.withinContent(content => I.click(locate(content + ' a').withText(text)));
+    I.waitForNumberOfTabs(tabs + 1, 10);
+    I.switchToNextTab();
+}
+
 async function doScreens(I, Document, TempMail, isAdmin) {
 
     let screensPrefix;
@@ -30,6 +37,20 @@ async function doScreens(I, Document, TempMail, isAdmin) {
     let submitBtn;
 
     const confLng = I.getConfLng();
+    const links = {
+        sk: {
+            change: 'Ak si chcete zmeniť heslo, kliknite sem do 30 minút',
+            cancel: 'Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem'
+        },
+        cs: {
+            change: 'Pokud si chcete heslo změnit, klikněte do 30 minut sem',
+            cancel: 'Pokud jste nepožádali o změnu hesla můžete tuto akci zrušit kliknutím sem'
+        },
+        en: {
+            change: 'To change your password, click here to 30 minutes',
+            cancel: 'If you have not requested a password change, you can cancel this action by clicking here'
+        }
+    }[confLng];
 
     if(isAdmin === true) {
         screensPrefix = "admin";
@@ -87,16 +108,7 @@ async function doScreens(I, Document, TempMail, isAdmin) {
     Document.screenshotElement("#info", basePath + "email.png");
 
     I.say("Go change password");
-    switch (confLng) {
-        case "sk": I.click('Ak si chcete zmeniť heslo, kliknite sem do 30 minút'); break;
-        case "cs": I.click('Pokud si chcete heslo změnit, klikněte do 30 minut sem'); break;
-        case "en": I.click('To change your password, click here to 30 minutes'); break;
-        default:
-            throw new Error("Unknown language: " + confLng);
-    }
-
-    I.wait(1);
-    I.switchToNextTab();
+    await openEmailLink(I, TempMail, links.change);
 
     I.fillField('input[type="password"][name="newPassword"]', "asd");
     I.fillField(retypeInput, "asddd");
@@ -119,16 +131,7 @@ async function doScreens(I, Document, TempMail, isAdmin) {
 
     I.closeCurrentTab();
 
-    switch (confLng) {
-        case "sk": I.click('Ak si chcete zmeniť heslo, kliknite sem do 30 minút'); break;
-        case "cs": I.click('Pokud si chcete heslo změnit, klikněte do 30 minut sem'); break;
-        case "en": I.click('To change your password, click here to 30 minutes'); break;
-        default:
-            throw new Error("Unknown language: " + confLng);
-    }
-
-    I.wait(1);
-    I.switchToNextTab();
+    await openEmailLink(I, TempMail, links.change);
     Document.screenshot(basePath + screensPrefix + "-recovery-form-notWorking.png", 700, 400);
 
     I.say("Ask for change again and cancel it");
@@ -166,16 +169,7 @@ async function doScreens(I, Document, TempMail, isAdmin) {
     await TempMail.login("sameMail");
     TempMail.openLatestEmail();
 
-    switch (confLng) {
-        case "sk": I.click('Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem'); break;
-        case "cs": I.click('Pokud jste nepožádali o změnu hesla můžete tuto akci zrušit kliknutím sem'); break;
-        case "en": I.click('If you have not requested a password change, you can cancel this action by clicking here'); break;
-        default:
-            throw new Error("Unknown language: " + confLng);
-    }
-
-    I.wait(1);
-    I.switchToNextTab();
+    await openEmailLink(I, TempMail, links.cancel);
 
     Document.screenshot(basePath + screensPrefix + "-recovery-form-cancel.png", 700, 400);
 }

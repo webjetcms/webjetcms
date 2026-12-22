@@ -131,13 +131,22 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void returnsLocalizedFormLimits(boolean endAttempt) throws Exception {
-        var service = mock(MultistepFormsService.class);
-        // The public message must use the request language, even if the exception was logged in another one.
         var prop = Prop.getInstance("en");
         var limit = endAttempt ? SaveFormException.verificationAttemptsExceeded(prop)
                 : SaveFormException.submissionRateExceeded(prop, null);
         String key = endAttempt ? "form_email_verification_processor.verify_code_max_attempts" : "checkform.fail_probablySpamBot";
-        doThrow(limit).when(service).saveFormStep(eq("contact"), eq(1L), any(), any());
+        assertLocalizedFormFailure(limit, key, endAttempt);
+    }
+
+    @Test
+    void returnsLocalizedEmailDeliveryFailure() throws Exception {
+        assertLocalizedFormFailure(SaveFormException.emailDeliveryFailed(Prop.getInstance("en")), "checkform.emailNotSend", true);
+    }
+
+    // The public message must use the request language, even if the exception was logged in another one.
+    private void assertLocalizedFormFailure(SaveFormException failure, String key, boolean endAttempt) throws Exception {
+        var service = mock(MultistepFormsService.class);
+        doThrow(failure).when(service).saveFormStep(eq("contact"), eq(1L), any(), any());
         var mvc = MockMvcBuilders.standaloneSetup(new MultistepFormsRestController(service)).addFilters(filter).build();
         try (var audit = mockStatic(Adminlog.class)) {
             var response = mvc.perform(post("/rest/v1/multistep-form/save-form").param("form-name", "contact")
@@ -145,7 +154,7 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
                     .content("{}")).andReturn().getResponse();
             var error = assertError(response, 400, "FORM_SAVE_FAILED");
             assertEquals(Prop.getInstance("sk").getText(key), error.getString("message"));
-            assertNotEquals(limit.getMessage(), error.getString("message"));
+            assertNotEquals(failure.getMessage(), error.getString("message"));
             assertEquals(error.getString("message"), error.getString("err_msg"));
             assertEquals(endAttempt, error.getBoolean("end_try"));
             verify(service, times(endAttempt ? 1 : 0)).endFormAttempt(eq("contact"), any());

@@ -118,6 +118,8 @@ class FormMailServiceDeliveryTest {
 				service.sendMail(form, Map.of(), settings, "recipient@example.com", "Contact", new FormFiles(), true, null, new StringBuilder("Submitted form"), request));
 
 			assertEquals("Email could not be saved", failure.getMessage());
+			assertEquals("checkform.emailNotSend", failure.getPublicMessageKey());
+			assertTrue(failure.isEndUserTry());
 			mail.verify(() -> SendMail.sendMessage(any(Message.class)));
 		}
 	}

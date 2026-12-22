@@ -396,7 +396,7 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
     I.say("Check admin email with filled answers email CANNOT contain hidden fields by condition");
 
     const expectedHtml = `
-        <form action="/rest/v1/multistep-form/save-form?form-name=multistep_condition_test&amp;step-id=-1" method="post" name="formMailForm-multistep_condition_test"><div><div><p>This is step one.</p></div><div>
+        <div><div><p>This is step one.</p></div><div>
         <label for="radiogroup-1">Radiogroup</label>
         <div>
         <span>[X]</span> <label for="radiogroup-1-0">valA</label>
@@ -448,10 +448,11 @@ Scenario('Check admin email', async ({ I, DT, DTE, TempMail }) => {
         </div>
         </div><div>
         <label for="telefon-1">Telefónne číslo</label> <span>0123456789</span>
-        </div></div>  </form>
+        </div></div>
     `;
 
-    await checkEmailWithForm(I, expectedHtml);
+    const answers = await TempMail.grabFormAnswers(formName);
+    compareTwoHtml(I, answers, expectedHtml);
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseAdminMail);
 });
@@ -462,21 +463,11 @@ Scenario('Check user email', async ({ I, DT, DTE, TempMail }) => {
     await TempMail.login(baseUserMail);
     await TempMail.openLatestEmail();
 
-    I.waitForText("YOUR FORM WAS SAVED", 5);
+    await TempMail.withinContent(() => I.waitForText("YOUR FORM WAS SAVED", 5));
 
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseUserMail);
 });
-
-async function checkEmailWithForm(I, expectedHtml) {
-    const actualHtml = await I.executeScript(() => {
-        const selector = "form[name='formMailForm-multistep_condition_test']";
-        const form = document.querySelector(selector);
-        return form ? form.outerHTML : null;
-    });
-    I.say("Compare actual vs expected EMAIL form HTML");
-    await compareTwoHtml(I, actualHtml, expectedHtml);
-}
 
 function compareTwoHtml(I, actualHtml, expectedHtml) {
     const normalize = html =>

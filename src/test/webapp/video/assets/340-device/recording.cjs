@@ -128,6 +128,14 @@ async function createDemo(I, titleOnly = false) {
         await mailbox.locator("#domain").click();
         await mailbox.locator("button.dropdown-item").filter({ hasText: "fexpost.com" }).click();
     }
+    async function mailContent() {
+        const content = mailbox.locator("#mail-text:not(:empty)");
+        await content.waitFor({ state: "visible", timeout: 30000 });
+        if (await content.locator("iframe.mail-frame").count()) {
+            return content.frameLocator("iframe.mail-frame").locator("body");
+        }
+        return content;
+    }
     async function showMail(key, kind) {
         const subject = kind === "code" ? codeSubject : alertSubject;
         const id = events[key].id;
@@ -141,7 +149,7 @@ async function createDemo(I, titleOnly = false) {
         await row.hover();
         await cue("mail", key + "-" + kind + "-inbox", 1);
         await row.click();
-        const content = mailbox.locator("#info > .overflow-auto");
+        const content = await mailContent();
         const link = content.locator('a[href*="securityEvent=' + id + '"]').last();
         await link.waitFor({ timeout: 30000 });
         assert.ok((await mailbox.locator("#info .subject").innerText()).includes(subject));
@@ -217,7 +225,8 @@ async function createDemo(I, titleOnly = false) {
     }
     async function openReport() {
         const id = events.other.id;
-        const link = mailbox.getByRole("link", { name: /Nebol som to ja/ });
+        const content = await mailContent();
+        const link = content.getByRole("link", { name: /Nebol som to ja/ });
         const url = new URL(await link.getAttribute("href"));
         assert.equal(url.origin, origin, "Only open the local DEV link from the email.");
         assert.equal(url.search, "?securityEvent=" + id);
