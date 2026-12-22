@@ -42,7 +42,7 @@ function waitForPreview(I, prefixes = ["heatMap"]) {
     I.switchTo(modalFrame);
     // Moving away from Reload lets the overlapping notice finish its hover-paused timeout.
     I.moveCursorTo("#heatMapScaleSummary");
-    I.waitToHide("#toast-container-webjet .toast", 10);
+    I.waitToHide("#toast-container-webjet .toast", 20);
 }
 
 /** Opens a page through the same modal link used by an administrator. */
@@ -92,8 +92,8 @@ function scrollPreview(I) {
 Scenario("heatmap documentation - tracking setup @heatmap-doc @screenshot", ({ I, DT, DTE, Document }) => {
     I.amOnPage("/admin/v9/templates/temps-list/");
     DT.waitForLoader();
-    DT.filterEquals("tempName", "Article_heatmap");
-    I.click("Article_heatmap", "#datatableInit tbody");
+    DT.filterEquals("tempName", "Article");
+    I.click("Article", "#datatableInit tbody");
     DTE.waitForEditor();
     I.seeInField("#DTE_Field_statisticsMode", "2");
     Document.screenshotElement(".DTE.modal-content", imagePath + "tracking.png", null, null, ".DTE_Field_Name_statisticsMode");
@@ -158,7 +158,7 @@ Scenario("heatmap documentation - preview controls @heatmap-doc @screenshot", as
     capturePreview(I, Document, "fullscreen", [], "#modalIframe .dialog-buttons .minimize");
 });
 
-Scenario("heatmap documentation - hotspots and area selection @heatmap-doc @screenshot", async ({ I, DT, Document }) => {
+Scenario("heatmap documentation - hotspots and area selection @heatmap-doc @screenshot", async ({ I, DT, Document, i18n }) => {
     openPreview(I, DT, pages.packages);
     I.clickCss("#heatMapHotspotList li:first-child button");
     I.waitForVisible("#heatMapHotspotBox", 10);
@@ -193,7 +193,7 @@ Scenario("heatmap documentation - hotspots and area selection @heatmap-doc @scre
         const layer = page.frameLocator(modalFrame).locator("#heatMapAreaLayer");
         await layer.dragTo(layer, positions);
     });
-    I.waitForText("Oblasť:", 15, "#heatMapAreaCount");
+    I.waitForText(i18n.get("Area:"), 15, "#heatMapAreaCount");
     const [areaCount] = await I.grabTextFromAll("#heatMapAreaCount");
     I.assertAbove(Number(areaCount.match(/\d+/)?.[0]), 0, "The selected area must contain recorded clicks.");
     capturePreview(I, Document, "area", ["#heatMapSelectArea", "#heatMapAreaResult"]);
