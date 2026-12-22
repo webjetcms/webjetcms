@@ -539,6 +539,7 @@ public class StatNewDB
 						"			END|;";
 			}
 			sql += "CREATE INDEX to_document_"+suffix+" ON stat_clicks"+suffix+"(document_id);";
+			if (DB_TYPE != Constants.DB_MYSQL) sql += "CREATE INDEX hm_id"+suffix+" ON stat_clicks"+suffix+"(stat_click_id);";
 			sql += HeatMapSchema.uniqueIndexSql("stat_clicks"+suffix, suffix, DB_TYPE)+";";
 			sql += HeatMapSchema.pageIndexSql("stat_clicks"+suffix, suffix, DB_TYPE)+";";
 			sql += HeatMapSchema.widthIndexSql("stat_clicks"+suffix, suffix)+";";

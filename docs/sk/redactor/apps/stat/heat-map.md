@@ -36,7 +36,7 @@ Náhľad zobrazuje mapu kliknutí a panel najklikanejších oblastí.
 
 ![Náhľad stránky s mapou kliknutí](heat-map-preview.png)
 
-**Šírka mapy** ponúka skupiny s počtami kliknutí; predvolene vyberie najpoužívanejšiu. Pevné vycentrované kontajnery zoskupuje podľa šírky kontajnera, ostatné podľa presnej šírky okna. Skupiny zostávajú oddelené aj pri rovnakej číselnej šírke. Obnovené počty môžu mať oneskorenie do 30 sekúnd.
+**Šírka mapy** ponúka skupiny s počtami kliknutí a predvolene vyberie najpoužívanejšiu. Pevné vycentrované kontajnery zoskupuje podľa šírky kontajnera, ostatné podľa presnej šírky okna. Skupiny zostávajú oddelené aj pri rovnakej číselnej šírke.
 
 ![Mapa pre kontajner so šírkou 1760 pixelov](heat-map-width.png)
 
@@ -68,7 +68,11 @@ Prepínač **Zobraziť mapu** vrstvu skryje alebo zobrazí.
 
 ### Obnovenie náhľadu
 
-Pri chybe načítania použite **Obnoviť náhľad**.
+Pri chybe načítania použite **Obnoviť náhľad**. Tlačidlo načíta náhľad znova bez vymazania vyrovnávacej pamäte servera.
+
+Vo vyrovnávacej pamäti servera zostávajú počty kliknutí pre jednotlivé šírky až 30 sekúnd a obrázky farebnej vrstvy mapy predvolene 5 minút (300 sekúnd). Preto sa nové kliknutie môže započítať vo vybranej oblasti alebo v paneli najklikanejších oblastí skôr, než ho uvidíte na mape. Pri overovaní nových kliknutí obnovte náhľad po uplynutí platnosti obrázkov.
+
+V časti **Nastavenia → Konfigurácia** môže správca nastaviť čas platnosti obrázkov v sekundách pomocou premennej `statHeatMapImageTimeout`.
 
 ![Tlačidlo na obnovenie náhľadu](heat-map-reload.png)
 

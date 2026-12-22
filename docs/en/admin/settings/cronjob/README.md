@@ -48,7 +48,7 @@ The job keeps coordinate modes, layout widths and source viewport widths separat
 
 During a WebJET update, existing MySQL/MariaDB monthly click tables using MyISAM are converted to InnoDB so aggregation can use transactions on older tables too. The job does not check transaction support beforehand; database errors are recorded in the server log.
 
-If your installation uses `statTableCreateProcedureName`, update the custom procedure to create the `count` column with a default of one in future partitions. See the [Oracle procedure example](../../../install/config/ro-user.md#oracle).
+If your installation uses `statTableCreateProcedureName`, update the custom procedure to create the `count` column with a default of one in future partitions. For faster row lookups during aggregation, add an index on `stat_click_id` unless it is already the primary key or the first column of an unfiltered index. See the [Oracle procedure example](../../../install/config/ro-user.md#oracle).
 
 ## Standard tasks
 

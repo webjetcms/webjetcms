@@ -28,7 +28,7 @@ On the **Basic** tab of a template or template group, set **Click map container 
 
 ## Preview
 
-The preview shows the click map and top hotspots. **Map width** lists groups with click counts and defaults to the most popular. Fixed, centered containers are grouped by container width; others use exact window width. Groups remain separate even at the same numeric width. Refreshed counts may lag by up to 30 seconds.
+The preview shows the click map and top hotspots. **Map width** lists groups with click counts and defaults to the most popular. Fixed, centered containers are grouped by container width. Other groups use the exact window width. Groups remain separate even at the same numeric width.
 
 When a selector is set, the tracker records clicks inside matching containers. Use standard CSS selector syntax. An invalid selector or a missing container prevents recording.
 
@@ -37,10 +37,14 @@ If a fixed container width cannot be reliably determined, window width is used. 
 - **Display** changes the preview scale, not the page width.
 - Scroll with the mouse wheel. Sticky headers also cover click markers beneath them.
 - **Map opacity** adjusts the color overlay; **Show map** hides or displays it.
-- Use **Reload preview** after a loading error.
+- Use **Reload preview** after a loading error. The button reloads the preview without clearing the server cache.
 - The button in the upper-right corner toggles full-screen view.
 
 Colors from blue to red indicate increasing click density. The scale adapts to the selected data and stays unchanged while scrolling. Color does not represent an area's percentage of clicks.
+
+The server caches click counts by width for up to 30 seconds and the color overlay images for 5 minutes (300 seconds) by default. A new click may appear in the count for a selected area or in the top hotspots panel before it appears on the map. To check for recent clicks, reload the preview after the image cache expires.
+
+Administrators can change how long the server caches images by setting `statHeatMapImageTimeout` in seconds under **Settings → Configuration**.
 
 ## Page versions
 

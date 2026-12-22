@@ -373,6 +373,7 @@ BEGIN
   END IF;
 
   IF (UPPER(iName) = 'STAT_CLICKS') THEN
+    EXECUTE IMMEDIATE 'CREATE INDEX hm_id' || iSuffix || ' ON ' || lv_table_name || ' (stat_click_id)';
     EXECUTE IMMEDIATE 'CREATE UNIQUE INDEX hm_event' || iSuffix || ' ON ' || lv_table_name || ' (event_id)';
     EXECUTE IMMEDIATE 'CREATE INDEX hm_page_v2' || iSuffix || ' ON ' || lv_table_name ||
                       ' (domain_name, document_id, coordinate_mode, viewport_width, day_of_month)';

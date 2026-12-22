@@ -28,7 +28,7 @@ Na kartě **Základní** v šabloně nebo skupině šablon nastavte **CSS selekt
 
 ## Náhled
 
-Náhled zobrazuje mapu kliknutí a panel nejklikanějších oblastí. **Šířka mapy** nabízí skupiny s počty kliknutí; ve výchozím nastavení vybere nejpoužívanější. Pevné vycentrované kontejnery seskupuje podle šířky kontejneru, ostatní podle přesné šířky okna. Skupiny zůstávají oddělené i při stejné číselné šířce. Obnovené počty mohou mít zpoždění do 30 sekund.
+Náhled zobrazuje mapu kliknutí a panel nejklikanějších oblastí. **Šířka mapy** nabízí skupiny s počty kliknutí a ve výchozím nastavení vybere nejpoužívanější. Pevné vycentrované kontejnery seskupuje podle šířky kontejneru, ostatní podle přesné šířky okna. Skupiny zůstávají oddělené i při stejné číselné šířce.
 
 Pokud zadáte selektor, zaznamenávají se pouze kliknutí v odpovídajících kontejnerech. Použijte standardní CSS selektor. Při neplatném selektoru nebo chybějícím kontejneru se kliknutí nezaznamenají.
 
@@ -37,10 +37,14 @@ Pokud nelze spolehlivě určit pevnou šířku kontejneru, použije se šířka 
 - **Zobrazení** mění měřítko náhledu, nikoli šířku stránky.
 - Náhled posouvejte kolečkem myši. Připnutá hlavička zakrývá i značky kliknutí pod ní.
 - **Krytí mapy** upravuje intenzitu barevné vrstvy; **Zobrazit mapu** ji skryje nebo zobrazí.
-- Při chybě načítání použijte **Obnovit náhled**.
+- Při chybě načítání použijte **Obnovit náhled**. Tlačítko načte náhled znovu bez vymazání vyrovnávací paměti serveru.
 - Tlačítkem v pravém horním rohu náhled zvětšíte na celou obrazovku nebo vrátíte zpět.
 
 Barvy od modré po červenou vyjadřují rostoucí hustotu kliknutí. Škála se přizpůsobuje vybraným údajům a při posouvání se nemění. Barva nevyjadřuje procentuální podíl kliknutí v oblasti.
+
+Ve vyrovnávací paměti serveru zůstávají počty kliknutí pro jednotlivé šířky až 30 sekund a obrázky barevné vrstvy mapy ve výchozím nastavení 5 minut (300 sekund). Nové kliknutí se proto může započítat ve vybrané oblasti nebo v panelu nejklikanějších oblastí dříve, než ho uvidíte na mapě. Při ověřování nových kliknutí obnovte náhled po vypršení platnosti obrázků.
+
+V části **Nastavení → Konfigurace** může správce nastavit dobu platnosti obrázků v sekundách pomocí proměnné `statHeatMapImageTimeout`.
 
 ## Verze stránky
 

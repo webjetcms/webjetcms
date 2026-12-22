@@ -48,7 +48,7 @@ Bez parametrů úloha vybere všechny ukončené měsíce. Plánovač takto zpra
 
 Při aktualizaci WebJET se existující měsíční tabulky kliknutí v MySQL/MariaDB s úložištěm MyISAM převedou na InnoDB. Slučování tak může používat transakce i u starších tabulek. Úloha podporu transakcí předem nekontroluje; případnou databázovou chybu zapíše do protokolu serveru.
 
-Pokud používáte `statTableCreateProcedureName`, upravte vlastní proceduru tak, aby v nových měsíčních tabulkách vytvořila sloupec `count` s výchozí hodnotou jedna. Podívejte se na [příklad procedury pro Oracle](../../../install/config/ro-user.md#oracle).
+Pokud používáte `statTableCreateProcedureName`, upravte vlastní proceduru tak, aby v nových měsíčních tabulkách vytvořila sloupec `count` s výchozí hodnotou jedna. Pro rychlé vyhledávání řádků při slučování přidejte index na `stat_click_id`. Pokud je `stat_click_id` primárním klíčem nebo prvním sloupcem indexu bez filtru, další index není potřeba. Podívejte se na [příklad procedury pro Oracle](../../../install/config/ro-user.md#oracle).
 
 ## Standardní úkoly
 
