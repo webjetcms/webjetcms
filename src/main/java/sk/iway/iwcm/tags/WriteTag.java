@@ -371,7 +371,8 @@ public class WriteTag extends BodyTagSupport
 
 		boolean writePerfStat = MonitoringManager.isWritePerfStatEnabled(request);
 		if (writePerfStat) PathFilter.setNoCacheHeaders(response);
-		boolean disableCache = request.getAttribute("isPreview") != null || MonitoringManager.isCacheBypassEnabled(request);
+		boolean disableCache = request.getAttribute("isPreview") != null || Boolean.TRUE.equals(request.getAttribute("heatMapPreview"))
+				|| MonitoringManager.isCacheBypassEnabled(request);
 
 		buff = WriteTagToolsForCore.fixXhtml(buff, request);
 		buff = WriteTagToolsForCore.preventSpam(buff, request);

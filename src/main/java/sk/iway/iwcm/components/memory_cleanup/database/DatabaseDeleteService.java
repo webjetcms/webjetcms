@@ -124,7 +124,8 @@ public class DatabaseDeleteService {
             for (DatabaseDeleteBean entity : items) {
                 entity.setFrom(datePair.first);
                 entity.setTo(datePair.second);
-                if (entity.isTablePartitioning() && Constants.getBoolean("statEnableTablePartitioning")) {
+                if ("stat_clicks".equals(entity.getTableName())
+                        || (entity.isTablePartitioning() && Constants.getBoolean("statEnableTablePartitioning"))) {
                     entity.setNumberOfEntriesToDelete(DataDeletingManager.checkTablePartitioning(entity.getTableName(), datePair.first, datePair.second));
                 } else if(entity.getGroupId() == 6) {
                     if("documents".equals(entity.getTableName())) {
@@ -137,11 +138,7 @@ public class DatabaseDeleteService {
                         );
                     }
                 } else if (entity.getTypeId()<1) {
-                    if ("documents_history".equals(entity.getTableName())) {
-                        entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, true, -1));
-                    } else {
-                        entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, -1));
-                    }
+                    entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, -1));
                 } else if ("audit".equals(entity.getTableName())) {
                     entity.setNumberOfEntriesToDelete(DataDeletingManager.checkData(entity.getTableName(), datePair.first, datePair.second, false, entity.getTypeId()));
                 }
@@ -160,7 +157,8 @@ public class DatabaseDeleteService {
     boolean delete(DatabaseDeleteBean entity) {
         try {
             Pair<Date, Date> datePair = new Pair<>(entity.getFrom(), entity.getTo());
-            if (entity.isTablePartitioning() && Constants.getBoolean("statEnableTablePartitioning")) {
+            if ("stat_clicks".equals(entity.getTableName())
+                    || (entity.isTablePartitioning() && Constants.getBoolean("statEnableTablePartitioning"))) {
                 DataDeletingManager.deleteTablePartitioning(entity.getTableName(), datePair.first, datePair.second, true);
             }
 
@@ -171,11 +169,7 @@ public class DatabaseDeleteService {
                     OldDocGroupsRemovingService.deleteOldDocAndGroups(datePair.first, datePair.second, ActionType.GROUPS);
                 }
             } else if (entity.getTypeId()<1) {
-                if ("documents_history".equals(entity.getTableName())) {
-                    DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, true, -1, true);
-                } else {
-                    DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, -1, true);
-                }
+                DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, -1, true);
             } else if ("audit".equals(entity.getTableName())) {
                 DataDeletingManager.deleteData(entity.getTableName(), datePair.first, datePair.second, false, entity.getTypeId(), true);
             }

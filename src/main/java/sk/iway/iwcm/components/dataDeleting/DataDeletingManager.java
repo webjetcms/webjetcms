@@ -26,6 +26,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.stat.StatNewDB;
+import sk.iway.iwcm.stat.heat_map.HeatMapHistoryService;
 import sk.iway.iwcm.system.ConfDB;
 
 /**
@@ -59,13 +60,19 @@ public class DataDeletingManager
 		//utiltity class
 	}
 
+	/** Only HeatMap tables use day numbers. Banner clicks use full timestamps. */
+	private static boolean isHeatMapTable(String table)
+	{
+		return "stat_clicks".equals(table) || table.startsWith("stat_clicks_");
+	}
+
 	/**
  	 * Vymaze vsetky zaznamy v danom casovom obdobi z tabulky table
  	 *
  	 * @param table 		- 	nazov tabulky, z ktorej chceme data vymazat
  	 * @param startDate 	- 	datum zaciatku, od ktoreho chceme data vymazat
  	 * @param endDate		- 	datum konca, do ktoreho chceme vsetko vymazat
-	 * @param isActual	informacia o tom, ci sa maju vymazat pri tabulke documents_history vymazat aj aktualne podoby stranky (true - vymazu sa, false - nevymazu sa)
+	 * @param isActual retained for compatibility, bulk cleanup always protects current versions
  	 *
  	 * @return -1 ak nastala chyba pri spojeni s databazou, inak pocet vymazanych riadkov
  	 */
@@ -81,7 +88,7 @@ public class DataDeletingManager
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 
-		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "delete", isActual);
+		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "delete");
 
 		try
 		{
@@ -110,18 +117,18 @@ public class DataDeletingManager
 			//ak to nie je pripad, kedy sql statement vysklada funkcia StatDB.getYearTimeSQL(startDate, endDate, true), tak nahrad otazniky
 			if (sql.indexOf("week") == -1)
 			{
-				if (table.indexOf("stat_clicks") != -1){
-					if(("stat_clicks_"+startYear+"_"+startMonth).compareTo(("stat_clicks_"+endYear+"_"+endMonth))==0){	//ak sa jedna o jeden mesiac a rok
+				if (isHeatMapTable(table)){
+					if(startYear == endYear && startMonth == endMonth){	//ak sa jedna o jeden mesiac a rok
 						//Logger.debug(null, "Jeden mesiac a rok");
 						ps.setInt(psCounter++, startDay);
 						ps.setInt(psCounter++, endDay);
 					}
-					else if(table.compareTo("stat_clicks_"+startYear+"_"+startMonth)==0){	//prvy mesiac
+					else if(table.equals("stat_clicks_"+startYear+"_"+startMonth)){	//prvy mesiac
 						//Logger.debug(null, "Mazem prvy mesiac v prvom roku: "+sql+startYear+startMonth+startDay);
 						ps.setInt(psCounter++, startDay);
 						ps.setInt(psCounter++, 32);	//zvysok mesiaca
 					}
-					else if(table.compareTo("stat_clicks_"+endYear+"_"+endMonth)==0){	//posledny mesiac
+					else if(table.equals("stat_clicks_"+endYear+"_"+endMonth)){	//posledny mesiac
 						//Logger.debug(null, "mazem posledny mesiac posledneho roku: "+sql+endYear+endMonth+endDay);
 						ps.setInt(psCounter++, 0);
 						ps.setInt(psCounter++, endDay);
@@ -138,8 +145,11 @@ public class DataDeletingManager
 
 			}
 
-			if (sql.indexOf("actual") != -1)
-				ps.setBoolean(psCounter++, isActual);
+			if ("documents_history".equals(table))
+			{
+				ps.setBoolean(psCounter++, false);
+				ps.setBoolean(psCounter++, false);
+			}
 
 			if(sql.indexOf(ConfDB.ADMINLOG_TABLE_NAME)!= -1){
 				//typ adminlogu
@@ -158,6 +168,7 @@ public class DataDeletingManager
 			try
 			{
 				retValue = ps.executeUpdate();
+				if (retValue > 0 && "documents_history".equals(table)) HeatMapHistoryService.historyDeleted(null);
 
 				if (
 						(
@@ -326,11 +337,10 @@ public class DataDeletingManager
 	 * @param startDate	zaciatok obdobia, od ktoreho chceme vymazat udaje
 	 * @param endDate		koniec obdobia, do ktoreho chceme vymazat
 	 * @param type			urcuje aky typ query to je napr. delete alebo select
-	 * @param isActual	informacia o tom, ci sa maju vymazat pri tabulke documents_history vymazat aj aktualne podoby stranky (true - vymazu sa, false - nevymazu sa)
 	 *
 	 * @return Spravny sql dopyt na danu tabulku, ktorym sa vymazu zvolene udaje.
 	 */
-	private static String getSqlQueryForTable(String table, Date startDate, Date endDate, String type, boolean isActual)
+	private static String getSqlQueryForTable(String table, Date startDate, Date endDate, String type)
 	{
 		StringBuilder sql = new StringBuilder();
 
@@ -355,10 +365,11 @@ public class DataDeletingManager
 
 		if ("documents_history".equals(table))
 		{
-			if (isActual)
-				sql.append("WHERE date_created BETWEEN ? AND ?");
-			else
-				sql.append("WHERE date_created BETWEEN ? AND ? AND actual = ?");
+			// A scheduled version may still be waiting for publication after its start date.
+			sql.append("WHERE date_created BETWEEN ? AND ?")
+				.append(" AND (actual IS NULL OR actual = ?)")
+				.append(" AND (publicable IS NULL OR publicable = ?)")
+				.append(" AND (awaiting_approve IS NULL OR awaiting_approve = '')");
 		}
 
 		else if ("emails".equals(table))
@@ -384,7 +395,7 @@ public class DataDeletingManager
 			sql.append("WHERE create_date BETWEEN ? AND ? AND log_type = ? ");
 		}
 
-		else if (table.indexOf("stat_clicks") != -1)
+		else if (isHeatMapTable(table))
 			sql.append("WHERE day_of_month BETWEEN ? AND ?");
 		else
 			sql.append(StatDB.getYearTimeSQL(startDate, endDate, true));
@@ -420,7 +431,7 @@ public class DataDeletingManager
 	{
 		int numberDelRows = 0;
 
-		String[] suffixes = StatNewDB.getTableSuffix(namePartitioningTable, startDate.getTime(), endDate.getTime());
+		String[] suffixes = StatNewDB.getExistingTableSuffixes(namePartitioningTable, startDate.getTime(), endDate.getTime());
 		for (int i = 0; i < suffixes.length; i++){
 			numberDelRows += DataDeletingManager.deleteData(namePartitioningTable + suffixes[i], startDate, endDate, false,-1, optimizeTable);
 		}
@@ -453,7 +464,7 @@ public class DataDeletingManager
 	public static int checkTablePartitioning(String namePartitioningTable, Date startDate, Date endDate)
 	{
 		int numberToDelRows = 0;
-		String[] suffixes = StatNewDB.getTableSuffix(namePartitioningTable, startDate.getTime(), endDate.getTime());
+		String[] suffixes = StatNewDB.getExistingTableSuffixes(namePartitioningTable, startDate.getTime(), endDate.getTime());
 		for (int i = 0; i < suffixes.length; i++)
 			numberToDelRows += DataDeletingManager.checkData(namePartitioningTable + suffixes[i], startDate, endDate, false, -1);
 
@@ -471,7 +482,7 @@ public class DataDeletingManager
  	 */
 	public static int checkData(String table, Date startDate, Date endDate, boolean isActual, int type)
 	{
-		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "select", isActual);
+		String sql = DataDeletingManager.getSqlQueryForTable(table, startDate, endDate, "select");
 
 		/**
 		 * posunutie daneho datumu na koniec dna z polnoci na 23:59:59 daneho dna kvoli jeho zahrnutiu do filtra vymazania
@@ -500,11 +511,9 @@ public class DataDeletingManager
 				return -1;
 		}
 
-		// ak je to pripad kontroly aktualnej podoby stranky v tabulke documents_history
-		if (sql.indexOf("actual") != -1)
+		if ("documents_history".equals(table))
 		{
-			//System.out.println("DEBUG: " + sql + "\t" + new Timestamp(startDate.getTime()) + " - " + new Timestamp(cal.getTime().getTime()) + " -- " + isActual);
-			return query.forInt(sql, new Timestamp(startDate.getTime()), new Timestamp(cal.getTime().getTime()), Boolean.valueOf(isActual));
+			return query.forInt(sql, new Timestamp(startDate.getTime()), new Timestamp(cal.getTime().getTime()), false, false);
 		}
 
 		//ak to nie je pripad, kedy sql statement vysklada funkcia StatDB.getYearTimeSQL(startDate, endDate, true), tak nahrad otazniky
@@ -513,16 +522,16 @@ public class DataDeletingManager
 			//System.out.println(sql + "\t" + new Timestamp(startDate.getTime()) + " - " + new Timestamp(cal.getTime().getTime()));
 			try
 			{
-				if (table.indexOf("stat_clicks") != -1){
-					if(("stat_clicks_"+startYear+"_"+startMonth).compareTo(("stat_clicks_"+endYear+"_"+endMonth))==0){	//ak sa jedna o jeden mesiac a rok
+				if (isHeatMapTable(table)){
+					if(startYear == endYear && startMonth == endMonth){	//ak sa jedna o jeden mesiac a rok
 						//Logger.debug(null, "Jeden mesiac a rok");
 						return query.forInt(sql, startDay, endDay);
 					}
-					else if(table.compareTo("stat_clicks_"+startYear+"_"+startMonth)==0){	//prvy mesiac
+					else if(table.equals("stat_clicks_"+startYear+"_"+startMonth)){	//prvy mesiac
 						//Logger.debug(null, "Overujem prvy mesiac v prvom roku: "+sql+startYear+startMonth+startDay);
 						return query.forInt(sql, startDay, 32);
 					}
-					else if(table.compareTo("stat_clicks_"+endYear+"_"+endMonth)==0){	//posledny mesiac
+					else if(table.equals("stat_clicks_"+endYear+"_"+endMonth)){	//posledny mesiac
 						//Logger.debug(null, "Overujem posledny mesiac posledneho roku: "+sql+endYear+endMonth+endDay);
 						return query.forInt(sql, 0, endDay);
 					}
