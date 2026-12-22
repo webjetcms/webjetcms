@@ -55,6 +55,10 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 - The page editor now uses a consistent design for icons, toolbars, menus and dialogs. In narrow windows, toolbar groups wrap onto additional rows (#429).
 - In the [app insertion dialog](redactor/webpages/working-in-editor/README.md#embedding-an-application), you can choose an app by preview or category and open its settings directly from the card. Use translation keys to [configure categories, their members and up to two featured apps per category](custom-apps/appstore/README.md#app-categories) (#429).
 
+### File Explorer
+
+- [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
+
 ## Bug fixes
 
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).

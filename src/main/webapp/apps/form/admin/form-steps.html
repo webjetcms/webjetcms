@@ -808,7 +808,7 @@
 
             let formModule;
             try {
-                formModule = await import("/apps/form/mvc/multistep-form.js");
+                formModule = await import("/apps/form/mvc/multistep-form.js?v=[(${layout.assetVersion})]");
             } catch (error) {
                 console.warn("Failed to load step preview helpers:", error);
             }

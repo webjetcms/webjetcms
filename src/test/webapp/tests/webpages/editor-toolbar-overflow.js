@@ -400,6 +400,16 @@ Scenario('PageBuilder integration: mobile overflow preserves the mode selector a
     I.saveScreenshot('wj-pb-toolbar-tooltip.png');
     const tooltipId = await I.grabAttributeFrom('.wj-cke-toolbar__more:visible', 'aria-describedby');
     I.moveCursorTo(`#${tooltipId}`);
+    // An immediate assertion can pass before Bootstrap's 150 ms hide delay expires.
+    I.assertTrue(await I.executeScript(async () => {
+        const tooltip = document.querySelector('.wj-cke-toolbar-tooltip.show');
+        const until = performance.now() + 300;
+        do {
+            await new Promise(requestAnimationFrame);
+            if (!tooltip?.isConnected || !tooltip.classList.contains('show')) return false;
+        } while (performance.now() < until);
+        return true;
+    }), 'The same tooltip must stay open while the pointer is over it');
     I.seeElement(`#${tooltipId}.show`);
     I.moveCursorTo('.exit-inline-editor');
     I.waitForInvisible('.wj-cke-toolbar-tooltip.show', 5);

@@ -24,6 +24,8 @@ import cn.bluejoe.elfinder.util.FsServiceUtils;
 import sk.iway.iwcm.components.gallery.GalleryService;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.elfinder.FolderPropertiesService;
+import sk.iway.iwcm.system.elfinder.FolderSizeService;
+import sk.iway.iwcm.system.elfinder.IwcmDocGroupFsVolume;
 
 public abstract class AbstractCommandExecutor implements CommandExecutor
 {
@@ -192,12 +194,19 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 		if (fsi.isFolder())
 		{
 			info.put("dirs", fsi.hasChildFolder() ? 1 : 0);
+			if (FolderSizeService.supports(fsi.getVolume(), fsi.isRoot()) && !fsi.hasSymbolicLink() && !fsi.isRestrictedMount()) {
+				info.put("wjFolderSize", true);
+			}
 		}
 		
 		//jeeff - webjet - pridane URL pre integraciu s editorom
 		info.put("url", fsi.getPath());
 		String virtualPath = sk.iway.iwcm.system.elfinder.FsService.getVirtualPath(fsi);
 		info.put("virtualPath", virtualPath);
+		// The editor needs the relative path. Info can be opened on a different administration host.
+		if (fsi.getVolume() instanceof IwcmDocGroupFsVolume pages && virtualPath.startsWith("/")) {
+			info.put("publicUrl", pages.getVirtualPath(fsi, true));
+		}
 
 		//jeeff - webjet URL pre thumb servlet
 		if (fsi.getMimeType().startsWith("image"))
@@ -222,7 +231,7 @@ public abstract class AbstractCommandExecutor implements CommandExecutor
 	{
 		Map<String, Object> map = new HashMap<String, Object>();
 		map.put("path", cwd.getName());
-		map.put("disabled", new String[0]);
+		map.put("disabled", cwd.getVolume() instanceof IwcmDocGroupFsVolume ? new String[]{"upload"} : new String[0]);
 		map.put("separator", "/");
 		map.put("copyOverwrite", 1);
 		map.put("archivers", getArchivers());

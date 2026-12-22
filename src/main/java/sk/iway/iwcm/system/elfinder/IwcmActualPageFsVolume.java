@@ -1,8 +1,5 @@
 package sk.iway.iwcm.system.elfinder;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import cn.bluejoe.elfinder.service.FsItem;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
@@ -93,24 +90,13 @@ public class IwcmActualPageFsVolume extends IwcmFsVolume
 	@Override
 	public FsItem[] listChildren(FsItem fsi)
 	{
-		List<FsItem> list = new ArrayList<>();
-
 		IwcmFile fsiFile = asFile(fsi);
 
 		Logger.debug(IwcmActualPageFsVolume.class, "listChildrens, virtualPath="+fsiFile.getVirtualPath()+" realPath="+fsiFile.getAbsolutePath());
 
 		if (fsiFile.getVirtualPath().equals("/"))
 		{
-			for (String path : libraryFolders)
-			{
-				IwcmFile f = new IwcmFile(Tools.getRealPath(path));
-				if (f.exists())
-				{
-					list.add(fromFile(f));
-				}
-			}
-
-			return list.toArray(new FsItem[0]);
+			return listMountedFolders(libraryFolders);
 		}
 
 		return super.listChildren(fsi);

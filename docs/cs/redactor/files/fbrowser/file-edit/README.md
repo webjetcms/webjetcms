@@ -1,17 +1,21 @@
 # Úprava souborů
 
-Jelikož úprava souborů v aplikaci [Průzkumník](../../fbrowser/README.md) má několik stavů, věnujeme se jí v této samostatné sekcí.
+Způsob úpravy souboru v aplikaci [Průzkumník](../../fbrowser/README.md) závisí na jeho typu a umístění. Vyberte soubor a použijte **Upravit** na kartě **Nástroje** nebo v kontextové nabídce.
 
-Při úpravě textových souborů jako `.text .json .properties` se vyvolá dialogové okno, podobně jako v případě **Náhled**. Rozdíl je v tom, že toto dialogové okno může být otevřeno pro více souborů současně a umožňuje úpravu samotného souboru.
+Každý textový soubor, například `.txt`, `.json` nebo `.properties`, se otevře v samostatném okně editoru. Najednou můžete upravovat více souborů. Okno zvětšíte potažením okraje nebo maximalizujete tlačítkem v jeho záhlaví. Editor se přizpůsobí velikosti okna.
+
+Chcete-li po uložení pokračovat v úpravách, klikněte na **Uložit**. Tlačítkem **Uložit & zavřít** uložíte změny a zavřete okno daného souboru.
 
 ![](edit_file.png)
 
-Úprava obrázků se liší podle lokality souboru.
+Při úpravě HTML položky z větve **Webové stránky** se editor dané stránky otevře v nové kartě prohlížeče.
 
-Pokud cesta obrázku **obsahuje** část `/gallery`, znamená to, že je to obrázek z galerie. V takovém případě se otevře v novém okně prohlížeče aplikace [galerie](../../../../redactor/apps/gallery/README.md), kde se pro daný obrázek automaticky otevře editor.
+U obrázků rozhoduje jejich umístění.
+
+Pokud je obrázek ve složce `gallery` nebo v jeho podsložkách, v nové kartě prohlížeče se otevře aplikace [Galerie](../../../../redactor/apps/gallery/README.md) s editorem vybraného obrázku.
 
 ![](edit_image_gallery.png)
 
-Pokud cesta obrázku **neobsahuje** část `/gallery`, otevře se dialogové okno s editorem obrázků, který je stejný jako v případě editoru aplikace [galerie](../../../../redactor/apps/gallery/README.md). 
+U obrázku mimo složku `gallery` se otevře samostatné okno s editorem obrázků. Používá stejný editor jako aplikace [galerie](../../../../redactor/apps/gallery/README.md).
 
 ![](edit_image_tui.png)

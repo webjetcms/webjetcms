@@ -222,7 +222,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [ ] ~~Add authorization option via `OAuth2`, option to use `mock` server https://github.com/navikt/mock-oauth2-server or https://github.com/patientsknowbest/fake-oauth2-server (#56665).~~
 - [ ] ~~Authorization via ```SAML``` - ​​integrate the [Spring SAML](https://spring.io/projects/spring-security-saml) library to enable authentication against the ```ADFS/SAML``` server.~~
 - [x] Web pages - add the ability to restore a deleted folder so that the `available` attribute is correctly set for web pages (#55937).
-- [ ] Explorer - adjust to new design, update JS code elfinder (#55849).
+- [x] Explorer - adjust to new design, update elFinder JS code (#420).
 - [x] Web pages - when creating links in the dialog box, remember the last directory and use it directly when adding another link (#54953-29).
 - [x] Event calendar - if an event is entered in October for November when the time shift occurs, it is displayed with the time shifted by one hour (#56857).
 - [ ] adjust messaging between administrators from a pop-up window for a better user interface.
