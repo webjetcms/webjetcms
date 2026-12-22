@@ -14,6 +14,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -46,6 +47,7 @@ class WebpagesUserGroupsTest {
         ReflectionTestUtils.setField(controller, "editorService", editor);
         doReturn(mock(Identity.class)).when(controller).getUser();
         doReturn(request).when(controller).getRequest();
+        doReturn(List.of()).when(controller).getNonEditablePageFields();
         doAnswer(call -> call.getArgument(0)).when(controller).editItem(any(), anyLong());
         doThrow(new IllegalArgumentException("invalid group")).when(controller).throwError(anyString());
         List<UserGroupDetails> available = List.of(group(11, UserGroupDetails.TYPE_PERMS), group(22, UserGroupDetails.TYPE_EMAIL),
@@ -106,6 +108,21 @@ class WebpagesUserGroupsTest {
             database.when(UserGroupsDB::getInstance).thenReturn(groups);
             DocDetails page = page(1, "11,22");
             assertThrows(IllegalArgumentException.class, () -> controller.processAction(page, action));
+            assertEquals("11,22", page.getPasswordProtected());
+            verify(controller, never()).editItem(any(), anyLong());
+        }
+    }
+
+    /** A bulk action must respect the lock before changing the loaded page. */
+    @ParameterizedTest
+    @CsvSource({"11,editorFields.permisions", "22,editorFields.emails"})
+    void rejectsLockedGroupChanges(String groupId, String field) {
+        request.setParameter("customData", groupId);
+        doReturn(List.of(field)).when(controller).getNonEditablePageFields();
+        try (var database = mockStatic(UserGroupsDB.class)) {
+            database.when(UserGroupsDB::getInstance).thenReturn(groups);
+            DocDetails page = page(1, "11,22");
+            assertThrows(IllegalArgumentException.class, () -> controller.processAction(page, "removeUserGroup"));
             assertEquals("11,22", page.getPasswordProtected());
             verify(controller, never()).editItem(any(), anyLong());
         }

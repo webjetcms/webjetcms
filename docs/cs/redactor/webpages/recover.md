@@ -4,6 +4,8 @@ Obnovení webových stránek a složek je proces, který lze provést pouze na t
 
 Technicky obnovení web stránky je provedeno získáním její verze z historie.
 
+Pokud se podaří obnovit pouze část vybraných stránek nebo složek, editor zobrazí zvlášť ID obnovených položek a ID položek, které se nepodařilo obnovit. Po odstranění příčiny zopakujte obnovu pouze pro neúspěšné položky.
+
 ![](recover.png)
 
 ## Obnovení web stránky

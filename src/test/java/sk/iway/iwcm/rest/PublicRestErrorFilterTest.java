@@ -98,8 +98,17 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
     void keepsFormValidationStatusAndFieldMessages() throws Exception {
         var service = mock(MultistepFormsService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new MultistepFormsRestController(service)).addFilters(filter).build();
-        when(service.validateField(eq("contact"), eq(1L), eq("email"), any()))
-                .thenReturn(Map.of("email", "Enter an email address."), Map.of());
+        when(service.validateField(eq("contact"), eq(1L), eq("email"), any(), any()))
+                .thenAnswer(call -> {
+                    JSONObject body = call.getArgument(4);
+                    var errors = Map.of("email", "Enter an email address.");
+                    body.put("fieldErrors", errors).put("fieldErrorDetails", Map.of("email", Map.of("type", "required")));
+                    return errors;
+                }).thenAnswer(call -> {
+                    JSONObject body = call.getArgument(4);
+                    body.put("fieldErrors", Map.of());
+                    return Map.of();
+                });
         boolean enabled = Constants.getBoolean("multistepform_validateOnBlur");
         Constants.setBoolean("multistepform_validateOnBlur", true);
         try {
@@ -107,8 +116,9 @@ class PublicRestErrorFilterTest extends BaseWebjetTest {
                     .param("step-id", "1").param("language", "en").param("field-id", "email")
                     .contentType(MediaType.APPLICATION_JSON).content("{}");
             var response = mvc.perform(validate).andReturn().getResponse();
-            assertEquals("Enter an email address.", assertError(response, 200, "VALIDATION_FAILED")
-                    .getJSONObject("fieldErrors").getString("email"));
+            JSONObject failure = assertError(response, 200, "VALIDATION_FAILED");
+            assertEquals("Enter an email address.", failure.getJSONObject("fieldErrors").getString("email"));
+            assertEquals("required", failure.getJSONObject("fieldErrorDetails").getJSONObject("email").getString("type"));
             var success = mvc.perform(validate).andReturn().getResponse();
             assertEquals(200, success.getStatus());
             assertEquals("{\"fieldErrors\":{}}", success.getContentAsString());

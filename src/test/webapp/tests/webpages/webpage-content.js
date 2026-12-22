@@ -174,7 +174,7 @@ Scenario('Obsah web stranky - zakladne ikony', ({ I, DT, DTE, Browser, Document 
      I.waitForText('Súbory', 10, ".elfinder-cwd-file");
      I.doubleClick(".elfinder-cwd-filename[title='Súbory']");
      I.waitForElement(".elfinder-cwd-file.elfinder-ro .elfinder-cwd-filename[title='archiv']", 10);
-     I.click(".elfinder-button-icon-up");
+     I.click(locate('.elfinder-path-dir').withTextEquals('Médiá všetkých stránok'));
      I.waitForText('Foto galéria', 10, ".elfinder-cwd-file");
      I.wait(1);
      I.doubleClick(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('Foto galéria'));

@@ -155,9 +155,190 @@ public class GalleryRestController extends DatatableRestControllerV2<GalleryEnti
 }
 ```
 
+## AI_TOOLS
+
+Anotací `@AiTool` zpřístupníte REST operace konkrétního kontroléru přes katalog AI nástrojů. Katalog přebere ze Spring MVC zděděné i vlastní mapování. Metody jako `afterSave` zůstávají součástí životního cyklu editoru.
+
+Kontrolér `ConfigurationController` zpřístupňuje konfigurační proměnné uživateli s právem `menuConfig`. Při každém volání zachovává omezení přístupu ke konkrétním proměnným.
+
+Kontroléry `WebpagesRestController` a `GroupsRestController` zpřístupňují správu webových stránek a složek uživateli s právem `menuWebpages`. Asistentovi je přiřadíte pomocí `@group(sk.iway.iwcm.editor.rest.WebpagesRestController)` a `@group(sk.iway.iwcm.editor.rest.GroupsRestController)`. Nástroje používají stávající REST operace včetně kontrol oprávnění a ukládání přes editor.
+
+Pokud stačí ověřit existenci stránky nebo složky, přiřaďte asistentovi `@tool(webpages_exists)` nebo `@tool(groups_exists)`. Oba nástroje jsou také součástí příslušné skupiny kontroléru. Volání s argumentem `{"id":42}` vrátí pouze `true`, pokud má uživatel k záznamu přístup. Při chybějícím či nepřístupném záznamu nebo nekladném ID vrátí `false`.
+
+Při vytváření stránky nástroj `webpages_add` vyžaduje pouze cílový `groupId` a `body.title`. WebJET načte výchozí nastavení složky, doplní volitelné `body.data`, `body.navbar`, `body.tempId` a `body.publish` podle požadavku a uloží stránku přes editor. Odpověď obsahuje ID stránky (`id`), stav publikování (`publicationStatus`) a při uložení verze do historie i `historyId`.
+
+Při úpravě stránky nástroj `webpages_edit` vrací úplný záznam editoru. Výstupní pole `publicationStatus` má stejné hodnoty jako při vytvoření stránky. Pokud verze čeká na schválení, stav je `AWAITING_APPROVAL` i při nastaveném termínu publikování a `editorFields.notify` obsahuje oznámení o této žádosti. Při další úpravě neposílejte `publicationStatus` ve vstupním objektu `body`.
+
+Nástroj `groups_get_all` vrací v poli `content` pro každou složku pouze `groupId`, `parentGroupId`, `groupName`, `fullPath`, `defaultDocId` a `tempId`. Při výpisu podle `groupId` může seznam obsahovat i samotnou vybranou složku spolu s jejími přímými podsložkami. Limit 512 KiB platí pro celou odpověď. Nástroj nepodporuje parametry `page` ani `size`.
+
+Při vyhledávání podle šablony (`tempId`) nebo skupiny uživatelů (`userGroupId`) vrátí `groups_get_all` pouze složky, které může uživatel upravovat v aktuální doméně. Pokud zadáte také `groupId`, seznam obsahuje pouze přímé podsložky vybrané složky.
+
+Nástroje `webpages_get_all` a `webpages_find_by_columns` zachovávají stránkování av poli `content` vracejí pro každou stránku pouze `id`, `groupId`, `title`, `virtualPath` a `available`. Při překročení limitu odpovědi 32 KiB snižte `size` a další výsledky načtěte pomocí `page` (číslované od nuly). Přímé REST volání administrace nadále vracejí úplné řádky tabulky.
+
+Před úpravou stávajícího záznamu načtěte úplný záznam pomocí `webpages_get_one` nebo `groups_get_one` a zachovejte jeho `editorFields`. U `webpages_get_one`, `webpages_edit` a `groups_handle_editor` má celá JSON odpověď včetně HTML a polí editoru limit 512 KiB. Při hromadné úpravě složek platí limit pro celou dávku. Katalog vynechává součty a přesouvání řádků, u složek i generické vyhledávání podle sloupců, které vyžaduje JPA repozitář.
+
+```java
+import sk.iway.iwcm.components.ai.tools.AiTool;
+
+@RestController
+@RequestMapping("/admin/rest/settings/configuration")
+@PreAuthorize("@WebjetSecurityService.hasPermission('menuConfig')")
+@Datatable(clientSidePaging = true)
+@AiTool(description = "components.ai.tools.configuration.context",
+    exclude = {"findByColumns", "action", "getSum", "rowReorder"})
+public class ConfigurationController extends DatatableRestControllerV2<ConfDetailsDto, Long> {
+    // ...
+}
+```
+
+Samotné `@AiTool` zahrne i zápisové operace. Volba `readOnly = true` omezí výpis i volání na HTTP GET. Pomocí `exclude = {"findByColumns"}` můžete v obou režimech vyřadit všechna mapování konkrétní Java metody, včetně zděděné metody. Při vlastních mapování bez určené HTTP metody katalog použije GET, v plném režimu při vstupu s tělem požadavku použije POST.
+
+Pokud kontrolér vrací celý seznam a nepodporuje parametry `page` a `size`, nastavte `@Datatable(clientSidePaging = true)`. Takto jsou označeny kontroléry konfigurace a složek, jejichž frontend používá `serverSide: false`. Výchozí hodnota je `false` pro serverové stránkování.
+
+U metod s parametrem `Pageable` katalog vynechá `page` a `size` ze vstupního schématu i příkladů, přestane doplňovat `size=20` a odmítne tyto argumenty i ve filtrech. Do popisu automaticky přidá informaci o stránkování v prohlížeči a vrácení celého odpovídajícího seznamu. Upozornění se přeloží iv administraci a doplní se ik vlastnímu popisu z `@AiToolDescription`. Parametr `sort` zůstává dostupný. Anotace popisuje stávající chování; nemění přímé REST volání ani nastavení frontendu. Metody bez `Pageable` neovlivňuje.
+
+Volbou `include` můžete jmenovat Java metody, které chcete zpřístupnit. Pro kontrolér, který nedědí z `DatatableRestControllerV2`, je tento seznam povinen. Například `AiToolsController` používá `@AiTool(readOnly = true, include = {"preview", "details", "loadSkill"})`.
+
+Editor asistenta seskupuje nástroje podle názvu Java balíku za `.components.`. Například kontrolér v balíku `sk.iway.iwcm.components.configuration` patří do skupiny `configuration`. Její název můžete přeložit klíčem `components.ai_assistants.tools.group.configuration`. Mimo balíky `components.<názov>` má každý kontrolér vlastní skupinu. Přiřazení se ukládá v textu instrukcí. Odkaz `@tool(...)` vybírá konkrétní operaci. Odkaz `@group(...)` se při spuštění rozbalí na aktuálně dostupné členy skupiny.
+
+Pokud nástroj potřebuje jednodušší vstup než existující REST metoda, na stejném kontroléru můžete zpřístupnit vlastní handler se stejnou HTTP metodou. Například `@AiToolDescription(value = "components.ai.tools.webpages_add.description", replaces = "add")` přiřadí název `webpages_add` operaci `POST /admin/rest/web-pages/add-from-folder`. Tento handler je dostupný přes rozhraní nástroje. Pokud starší klient pošle nástroji argumenty, které vyhovují pouze původnímu schématu, WebJET zavolá původní handler. V obou případech obdrží klient stručnou odpověď o vytvoření stránky. Při přímém volání původního `/add` klient nadále posílá a dostává úplný záznam editoru. Při vytvoření stránky obsahuje `publicationStatus` jednu z hodnot `DRAFT`, `AWAITING_APPROVAL`, `SCHEDULED` nebo `PUBLISHED`.
+
+Vlastní endpoint můžete popsat anotací `@AiToolDescription` na mapované metodě. Jako hodnotu zadejte anglický text nebo překladový klíč. Například popis metody `getAutocompleteDetail` vysvětluje, jak interpretovat běžné a skryté konfigurační hodnoty.
+
+Pro metodu POST, která přijímá strukturované tělo a pouze počítá odpověď, můžete v `@AiToolDescription` nastavit `readOnly = true`. Například nástroj `page_builder_library_prepare` přijímá výběr bloků s texty a vrací připravené HTML. Čet takové volání eviduje jako čtení. Uložení stránky je samostatný zápis.
+
+```java
+import sk.iway.iwcm.components.ai.tools.AiToolDescription;
+
+// In ConfigurationController
+@GetMapping("/autocomplete/detail")
+@AiToolDescription("components.ai.tools.configuration_get_autocomplete_detail.description")
+public ConfDetailsDto getAutocompleteDetail(@RequestParam String name) {
+    // ...
+}
+```
+
+Pokud anotaci vynecháte nebo zadáte prázdný text, katalog použije překlad podle vzoru `components.ai.tools.<kontrolér>_<metóda>.description`, pak popis standardní operace nebo text odvozený z názvu metody. API pro AI používá anglické překlady. V administraci se popis zobrazí v jazyce uživatele, při chybějícím překladu v angličtině.
+
+Na konkrétním kontroléru můžete pomocí `@AiToolEndpoint` popsat i zděděný handler. V `method` uveďte název metody se Spring mapováním (například `getAll`). Katalog nabídne parametry z `query` ve schématu a nástroj je předá původní REST metodě v URL. Vynechaný parametr si zachová původní chování kontroléru. V `requiredBody` uveďte JSON cestu ke vnořenému poli, které handler potřebuje při ukládání.
+
+```java
+@AiToolEndpoint(method = "getAll", query = @AiToolEndpoint.Query(
+    name = "recursive", type = boolean.class, description = "Include pages in subfolders."))
+@AiToolEndpoint(method = "edit", requiredBody = "editorFields.groupDetails.groupId")
+```
+
+Společný popis z `@AiTool(description = "...")` se zobrazí v řádku kontroléru po zapnutí volby **Seskupit podle REST kontroléru**. V odpovědi `GET /admin/rest/settings/ai-tools/controllers/all` jej naleznete v poli `controllerDescription`. Pole `pathPrefix` obsahuje společný začátek REST cest v seznamu `endpoints`, například `/admin/rest/settings/configuration`.
+
+`GET /admin/rest/ai/tools` vrátí v poli `tools` definice nástrojů dostupných přihlášenému uživateli. Při textovém protokolu obdrží asistent s ručně přiřazenými nástroji jejich stručný seznam a vstupní schémata načítacích nástrojů. Při nativních voláních v ukládaném četě dostane již na začátku i schémata nástrojů uvedených přímo v instrukcích asistenta přes `@tool(...)`. Další definice může načíst během zpracování požadavku.
+
+- `ai_tools_preview` (`GET /admin/rest/ai/tools/preview`) vrátí pole `name`, `description`, `httpMethod`, `path`, `write` a `version`. Při popisu delším než 160 znaků se za prvních 160 znaků přidá výpustka. Tento nástroj lze přiřadit odkazem `@tool(ai_tools_preview)` nebo `@group(ai)`. Ve četě jej WebJET zpřístupní automaticky, pokud instrukce asistenta neobsahují odkaz na nástroj ani skupinu.
+- `ai_tools_details` (`GET /admin/rest/ai/tools/details`) se interaktivnímu asistentovi s dostupnými nástroji přiřadí automaticky. Přijímá názvy vybraných nástrojů, například `{"names":["configuration_get_autocomplete","configuration_get_autocomplete_detail"]}`. Při přímém GET volání můžete zopakovat parametr `names`. V poli `tools` dostanete definice v pořadí výběru včetně vstupního schématu, cílového mapování, typu odpovědi a verze. Výstupní schéma přidáte parametrům `includeOutputSchema=true` v katalogu i při načítání detailů. Neznámé a nepřístupné názvy se vynechají, opakovaný název se vrátí jen jednou.
+
+Při požadavku s hlavičkou `X-WebJET-AI-Assistant` WebJET ověří oprávnění uživatele a vyhodnotí odkazy v instrukcích asistenta.
+
+- V interaktivním čte (`live_chat`) bez přiřazení může asistent vyhledat a volat všechny nástroje dostupné uživateli včetně zápisu. Na začátku dostane pouze nástroje pro práci s katalogy. Potřebné definice načte podle úkolu. Stejně fungují i starší instrukce s odkazem na `ai_tools_preview`, pokud kromě něj obsahují nanejvýš odkazy na `ai_tools_details`, `ai_skill_preview`, `ai_skill_get_by_name` nebo `ai_tools_load_skill`.
+- Pokud instrukce odkazují na jiný nástroj, skupinu nebo dovednost, asistent může použít pouze přiřazené operace povolené uživateli. Toto omezení platí i pro přehled a detaily nástrojů.
+
+Při vícekrokové úloze může model k argumentům běžného volání přidat volitelné pole `_progress`. Například `1|Vyhľadať stránky|Uložiť koncept` vytvoří plán a označí první krok. Při dalším volání stačí číslo kroku, například `2`. Zápis `2:4/8` doplní známý počet zpracovaných záznamů. WebJET oddělí tento údaj před ověřením argumentů a voláním REST operace. Stav kroku určí podle výsledku. Aktualizace plánu tak využije stávající požadavek na model. U vlastních nástrojů se stejnojmenným vstupním polem má přednost definice nástroje.
+
+Bez hlavičky zůstává administrativní katalog omezen oprávněními uživatele. Načtení definice nemění přiřazení ani oprávnění k provedení. Prohlížeč přijme nejvýše 1 MiB na odpověď katalogu. Pokud vybrané definice přesáhnou limit, vyžádejte si je v menších skupinách.
+
+Verze nástroje je SHA-256 otisk jeho úplné definice včetně vstupního a výstupního schématu. Pořadí klíčů JSON objektů jej nemění. Model má opětovně použít načtenou definici při shodném názvu a verzi; po změně verze nebo ztrátě textu z kontextu ji načte znovu. Server uchovává úplná schémata a ověřuje podle nich argumenty každého volání bez ohledu na obsah odeslaný modelu.
+
+Odkazy `@skill(...)` předávají modelu stručný seznam dovedností: název, popis a verzi odvozenou z obsahu. V popisu uveďte, kdy má asistent dovednost použít. Pokud popis chybí, při propojené dovednosti se použije prvních 160 znaků instrukcí. Úplný text dovednosti se nevkládá automaticky do instrukcí každého požadavku. Asistent si jej podle potřeby vyžádá nástrojem `ai_tools_load_skill` s argumentem `{"name":"PageBuilder_1.0"}`. Nástroj se přiřadí automaticky, pokud má asistent odkaz na dostupnou dovednost; samostatný odkaz `@tool(...)` ani `@group(ai)` není nutný. Vrátí název, verzi a instrukce s rozbalenými odkazy. Pole `tools` obsahuje pro každý povolený nástroj uvedený přímo přes `@tool(...)` jeho `name`, `description`, `inputSchema`, `write` a `version`. Schémata ostatních členů skupiny `@group(...)` si asistent vyžádá podle potřeby přes `ai_tools_details`. Pokud dovednost nemá žádný takový přímý odkaz nebo by přidáním schémat odpověď překročila limit prohlížeče 1 MiB, server pole `tools` vynechá.
+
+Pokud instrukce asistenta v četě neobsahují odkaz na dovednost, WebJET při sestavení požadavku zpřístupní uživatelům s oprávněním `cmp_ai_tools` i `ai_skill_preview` a `ai_skill_get_by_name`. Tyto nástroje umožňují vyhledat a přečíst dovednosti v aktuální doméně. Nemění uložené instrukce ani přiřazení nástrojů.
+
+V interaktivním čte bez přiřazení může uživatel s přístupem k dovednostem domény přes `ai_tools_load_skill` načíst vybranou dovednost podle názvu i se schématy povolených nástrojů. Při ručním přiřazení je tento nástroj omezen na přiřazené dovednosti. Při přímém `GET /admin/rest/ai/tools/load-skill?name=PageBuilder_1.0` je zapotřebí hlavička `X-WebJET-AI-Assistant` s ID asistenta a oprávnění `cmp_ai_button` ; volání nástroje hlavičku doplní automaticky. Přiřazení nástrojů z dovedností se na serveru vyhodnocují i před načtením jejich textu modelem, aby zůstaly zachovány kontroly oprávnění. Server proto může číst celé instrukce z databáze při sestavování přiřazení; úspora se týká textu odesílaného modelu.
+
+Načtený text pokračuje jako výsledek nástroje. Při četě s kontextem u poskytovatele zůstává v historii a další krok odešle pouze nový výsledek nástroje. Uložený čet při pokračování z potvrzené odpovědi ve stejné zprávě použije i obsah příloh z historie. Pokud takové odpovědi chybí identifikátor, odešle původní obsah příloh spolu s výsledky nástrojů. Bez tohoto kontextu se předají výsledky aktuálního požadavku včetně načtených dovedností; nový samostatný požadavek je načte podle potřeby znovu. Asistent má dovednost opětovně použít jen při shodné verzi v seznamu. Změna verze nebo chybějící text v kontextu znamená, že si má vyžádat aktuální obsah. Tím se vynechají nepoužité dovednosti, ale text ponechaný v historii může nadále vstupovat do účtované spotřeby tokenů.
+
+Backendová volání bez interaktivního cyklu nástrojů, například RAG, dostávají úplné instrukce přiřazených dovedností přímo v promptě. Nevyžadují oprávnění k načítacímu nástroji; přiřazení dovedností zůstávají omezeny na doménu asistenta.
+
+Text dovednosti zůstává opakovatelně použitelným návodem. Odkazy `@tool(...)` a `@group(...)` se rozbalí, ale makra vstupu, například `{inputText}`, `{userPrompt}`, jazykové či doplňkové parametry, se v načteném textu nenahrazují hodnotami aktuálního požadavku. Makra vyžadující automatické dosazení ponechte v hlavních instrukcích asistenta, aby se při dalším použití dovednosti nepřebíraly staré hodnoty. Stručný seznam dovedností se připojuje až po rozbalení hlavních instrukcí, takže ani ukázky maker v jeho textech nevloží uživatelský vstup do seznamu.
+
+Následující příklad přímého volání můžete spustit v konzoli prohlížeče v administraci pod účtem s právem `menuConfig`.
+
+```javascript
+const url = "/admin/rest/ai/tools";
+const headers = { "X-CSRF-Token": window.csrfToken };
+const { tools } = await (await fetch(url + "/preview", { headers })).json();
+if (tools.some(tool => tool.name === "configuration_get_autocomplete_detail")) {
+    const details = await (await fetch(url + "/details?names=configuration_get_autocomplete_detail", { headers })).json();
+    const [configuration] = details.tools;
+    console.log(configuration.inputSchema);
+    const response = await fetch(url + "/" + configuration.name + "/call", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "smtpPort" })
+    });
+    if (response.ok) console.log(await response.json());
+}
+```
+
+Nástroj `configuration_get_autocomplete_detail` vyžaduje název proměnné v poli `name`. Pro hodnotu `"smtpPort"` provede `GET /admin/rest/settings/configuration/autocomplete/detail?name=smtpPort`. Při každém volání WebJET znovu ověří přístup uživatele. Při citlivé proměnné vynechá hodnoty a vrátí `redacted: true` ; pole `configured` uvádí, zda má proměnná neprázdnou hodnotu v běžící aplikaci.
+
+Argumenty dalších nástrojů sestavte podle jejich `inputSchema`. Standardní zděděný handler `/all` při serverovém stránkování ve výchozím nastavení použije velikost stránky 20. Nástroj `configuration_get_all` vrací celý dostupný seznam a argumenty `page` i `size` odmítne podle anotace `@Datatable(clientSidePaging = true)`. Při větším seznamu použijte `configuration_get_autocomplete` s argumentem `{"term":"smtp"}` a poté načtěte detail podle přesného názvu.
+
+Společné instrukce pro asistenty při známém ID upřednostňují dostupný nástroj `exists` k ověření existence, `get_one` k načtení údajů a filtrované `find_by_columns`, vyhledávání nebo autocomplete při hledání podle názvu. `get_all` pro vyhledání jednoho záznamu nemají používat: některé implementace ignorují stránkování a mohou vrátit miliony záznamů. Výjimkou je požadavek na seznam, který nelze splnit cíleným nástrojem a při kterém popis nástroje zaručuje omezený rozsah odpovědi. Pokud cílený nástroj chybí, asistent si vyžádá přesné ID nebo vysvětlí chybějící možnost.
+
+Pro operaci s `@RequestBody` vložte data do vlastnosti `body`. Tělo editoru tak může obsahovat stejná pole `action` a `data` jako při přímém volání `/editor`. Limit jednoho JSON volání je 1 MiB. Při větším požadavku API vrátí HTTP 413.
+
+Pole `required` platí vždy pro objekt, ve kterém schématu je uvedeno. Například `webpages_edit` vyžaduje argument `body` av něm pole `title`, `navbar` a `editorFields.groupDetails.groupId`. Schéma může společné nebo rekurzivní typy uložit do `$defs` a odkázat na ně přes `$ref` ; tyto odkazy jsou součástí popisu typu a nevkládají se do argumentů volání. Administrace odkazy rozbalí v náhledu **Schéma** av seznamu **Povinné argumenty** zobrazí i cesty `body.title` a `body.navbar`. Volba **JSON** zachovává přesné strojní schéma. Asistent dostává úplné JSON schéma včetně definic a vnořených požadavků.
+
+Povinnost polí se odvozuje z anotací `@NotBlank`, `@NotEmpty` a `@NotNull`, stejně jako v `DataTableColumnEditor` pro frontend. Generátor čte také zděděná a `transient` pole zpřístupněná přes getter/setter a respektuje názvy JSON vlastností. Seznam povinných polí nenahrazuje inicializaci editoru: před vytvořením má asistent načíst podporované výchozí údaje nového záznamu, před úpravou úplný záznam a zachovat vnořené údaje editoru.
+
+Další pravidla ověřuje stávající backendová validace. Asistent obdrží odpověď včetně `fieldErrors`, `error` a notifikací, i když má HTTP stav 200. Při odmítnutém uložení má podle chyby opravit argumenty a zopakovat volání s opravenými údaji. Nezměněný zápis se neopakuje; při nejistém výsledku nebo možném částečném uložení dávky se nejprve ověří stav cíleným čtením.
+
+Při přímém volání `DELETE /{id}` vrací `DatatableRestControllerV2` pole `result`. Pokud kontrolér přidal oznámení přes `addNotify()`, odpověď obsahuje také seznam `notify`. U nástrojů `webpages_delete` a `groups_delete` může `result=true` znamenat i přijetí žádosti o smazání ke schválení. Před oznámením výsledku proto zkontrolujte text oznámení.
+
+Volání AI nástrojů `webpages_delete`, `groups_delete` a `groups_handle_editor` s `action=remove` umožňují pouze přesun do koše. Pokud by se stránka nebo složka smazaly natrvalo, server vrátí HTTP 409. Stejná ochrana platí při vynechání existující kopie ze zaslaného seznamu `editorFields.groupCopyDetails`. Pokud zařazení kopií neměníte, vynechejte celé pole. Přímá volání REST API mimo AI nástrojů si zachovávají původní chování.
+
+Prohlížeč provede volání nástroje a odešle WebJETu jeho název, argumenty, HTTP stav a odpověď backendu. WebJET určí výsledek `success`, `validation_error`, `rejected`, `unknown` nebo `partial`. Argumenty ověřuje před každým novým voláním. Asistent tak dostane i chybu již provedeného pokusu.
+
+Při nativním volání v trvalém četě WebJET uloží identifikátor odpovědi a identifikátor volání poskytovatele. Výsledek přiřadí k volání podle identifikátoru. Poskytovatel již má původní argumenty v historii, takže je WebJET při odeslání výsledku vynechá. Při chybě validace odešle důvod odmítnutí a `executed=false`. Závěrečná textová odpověď může obsahovat JSON.
+
+Pokud OpenAI vrátí neplatný JSON v argumentech nabídnuté funkce, WebJET požádá model o opravu ještě před spuštěním nástroje. Pokud ve volání chybí identifikátor, WebJET zopakuje poslední požadavek na model včetně již získaného výsledku nástroje. Na jedno rozhodnutí připadají nejvýše dvě opravy. Spotřeba tokenů se započítá za každý pokus.
+
+U textového protokolu musí volání nástroje obsahovat právě jedno rozhodnutí ve formátu JSON. Otázka nebo závěrečná odpověď může být obyčejný text. Pokud model spojí volání s předpovídaným výsledkem, WebJET odmítne celou odpověď. Při neplatném JSON nebo argumentech obdrží asistent strukturovanou zpětnou vazbu s chybou, odmítnutým rozhodnutím a údajem `executed=false`. Obsah odmítnutého rozhodnutí je omezen na 32 768 znaků a případné zkrácení označuje `responseTruncated`. Zpětná vazba je vstupním údajem, nikoli novým požadavkem uživatele ani systémovou instrukcí.
+
+Ochrana před opakovaným zápisem neodesílá stejný požadavek podruhé. Namísto ukončení úlohy poskytne asistentovi důvod odmítnutí, aby mohl opravit argumenty nebo zvolit čtení. Totéž platí pro další zápis po nejistém nebo částečném výsledku. Počet oprav rozhodnutí a počet provedených nástrojů zůstávají omezené. Opakování zachová původní požadavek, přílohy a skutečné výsledky nástrojů v historii poskytovatele nebo ve vstupu při opakování požadavku. Samostatný model pro posuzování závěrečné odpovědi se nevolá; rozhraní zobrazuje také skutečné výsledky zápisů z backendu.
+
+V uloženém četě se extrahovaný obsah příloh uchová při původní zprávě uživatele. Navazující požadavky a volání nástrojů obdrží také obsah poslední přiložené sady souborů a požadavek, se kterým byly odeslány. Asistent tak může použít přiložený článek i po doplnění cílové složky. Obsah zůstává zdrojovými údaji; nenahrazuje instrukce asistenta ani aktuální požadavek uživatele. Opakované použití nevyvolá novou analýzu téhož obrázku.
+
+Audit rozlišuje `TOOL_REQUESTED` (připravené volání), `ANSWER_COMPLETED` (dokončená odpověď) a `TOOL_DECISION_REJECTED` (odmítnuté rozhodnutí). Dokončená odpověď sama o sobě neznamená úspěšný zápis. Při odmítnutí se zaznamená důvod a původní odpověď v rozsahu nastaveného limitu auditovaného obsahu; při limitu `0` se obsah nezapisuje.
+
+Při chybě poskytovatele v ukládaném četě audit obsahuje také fázi selhání (`prepareInput` nebo `generation`) a jeho diagnostickou zprávu s odstraněnými přihlašovacími údaji. Diagnostika respektuje limit auditovaného obsahu; uživateli se nadále zobrazí lokalizovaná chyba.
+
+Při volání přes `/call` uvádí hlavička odpovědi `X-WebJET-AI-Tool-Response` typ výstupu nástroje. U typu `empty` může úspěšná odpověď HTTP 200 přijít bez těla, u typu `text` může obsahovat prázdný řetězec. Pokud argumenty asistenta poruší vstupní schéma, WebJET vrátí HTTP 400 s hodnotou hlavičky `invalid-arguments` av těle uvede důvod odmítnutí. K této kontrole dochází před spuštěním cílové metody.
+
+Pokud projekt chrání cílovou URL vlastním servletovým filtrem, jeho URL vzor musí pokrývat i volání příslušného nástroje. Společným vzorem může být například `/admin/rest/*`. Pokud by při překladu požadavku kontejner vynechal filtr cílové URL nebo vybral jiný servlet, WebJET volání odmítne.
+
+### Odkaz na pořízený záznam v AI četě
+
+Pokud má záznam vlastní adresu v administraci, přidejte na DataTable kontroler anotaci `@AiToolResultLink` s cestou na příslušnou obrazovku. Například pro aplikaci s editorem na `/apps/catalog/admin/products/` stačí jedna anotace.
+
+```java
+@AiToolResultLink("/apps/catalog/admin/products/?id={id}")
+```
+
+WebJET dosadí za `{id}` identifikátor z vráceného záznamu. U standardního kontroléru se stejná deklarace použije pro `add` i pro akci `create` v editoru. Při vlastním REST nástroji umístěte anotaci přímo na metodu, která vytváří záznam. Čet zobrazí **Otevřít výsledek** i při návratu k uložené odpovědi.
+
+Pro jiný název pole použijte `idField`. Například složku vrací `groupId` a strom stránek ji otevře přes parametr `groupid`. Při zadání existujícího ID kontrolér složku upraví, proto `excludeSubmittedIds = true` vynechá odkaz na takovou složku.
+
+```java
+@AiToolResultLink(value = "/admin/v9/webpages/web-pages-list/?groupid={id}",
+    idField = "groupId", excludeSubmittedIds = true, permission = "menuWebpages")
+```
+
+Použijte identifikátor, podle kterého cílová obrazovka umí vyhledat přesně daný záznam i po obnovení stránky. Pokud takovou adresu nemá, anotaci vynechejte.
+
+Při hromadném vytvoření se do hlavičky odpovědi nástroje vejde nejvýše 6 KiB odkazů. V historii uloženého četu se odkazy sestaví ze všech potvrzených řádků původní odpovědi.
+
 ## Filtrování podle domény
 
-Pokud Spring DATA repozitář implementuje rozhraní `DomainIdRepository`, třída `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Při čtení se automatické filtrování aktivuje pro MultiWeb/Cloud instalaci nebo při zapnuté konfigurační proměnné `enableStaticFilesExternalDir`. Při zápisu se pro takový repozitář vždy doplní chybějící `domainId` a ověří se, že zaslaná hodnota odpovídá očekávané doméně.
+Pokud Spring DATA repozitář implementuje rozhraní `DomainIdRepository`, třída `DatatableRestControllerV2` pracuje s hodnotou `domainId`. Při čtení a vyhledávání existujícího záznamu během importu se doménový filtr použije v cloudu nebo při zapnuté konfigurační proměnné `enableStaticFilesExternalDir`. Při ukládání přes `/editor` WebJET doplní doménu nového záznamu a při aktualizaci ověří zaslané `domainId`.
 
 Očekávanou doménu vrací chráněná metoda `getDomainId()`. Její výchozí implementace používá aktuální doménu z `CloudToolsForCore.getDomainId()`. Hodnota se používá při standardním získání jednoho nebo všech záznamů, mazání, vyhledání záznamu přes `findItemBy`, výpočtu částek a při doplnění nebo kontrole `domainId` během uložení.
 
@@ -634,7 +815,7 @@ public interface GroupSchedulerDtoRepository extends JpaRepository<GroupSchedule
 
 #### Podpůrné metody
 
-Kromě obecné metody ```addSpecSearch``` (která interně volá následující speciální metody) je možné použít metody ze třídy [SpecSearch](../../../javadoc/cs/iway/iwcm/system/datatable/SpecSearch.html):
+Kromě obecné metody ```addSpecSearch``` (která interně volá následující speciální metody) je možné použít metody ze třídy [SpecSearch](../../../../src/main/java/sk/iway/iwcm/system/datatable/SpecSearch.java):
 
 **Hledání podle jména/příjmení**
 

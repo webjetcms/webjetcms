@@ -8,7 +8,7 @@ The data is displayed for the period you choose (the default range is the last 3
 - **Provider** (e.g. Browser, OpenAI, Gemini)
 - **Group** (e.g. Generation, Analysis, Editing)
 
-You can combine filters as you like to focus on a specific part of your usage. All graphs and the table are updated immediately after changing the filters.
+You can combine request type, provider, and group. Once confirmed, these filters will be applied to the pie and daily charts as well as the call table. The user ranking and the table of their total consumption only take into account the selected period.
 
 You can find more about parameters in the [settings](../settings/README.md) section.
 
@@ -28,6 +28,8 @@ This graph shows the number of uses of individual AI assistants on specific days
 
 ## Number of tokens used by AI assistants per day
 
+When responding with tools, previous model calls on the same question, such as describing an attached image or fixing invalid arguments, are also counted in the consumption. If a later step fails, tokens already consumed in completed calls remain recorded. Continuing only counts new consumption.
+
 This chart shows how many tokens (resources) each AI assistant consumed on each day during the given period. Token consumption may not be directly related to the number of uses - but the chart can help you identify over-consumers and consider optimizing their instructions to reduce costs.
 
 ![](graph-3.png)
@@ -40,7 +42,7 @@ The statistics section also offers a table with an overview of all assistant cal
 
 ## TOP 10 users with the highest token consumption
 
-This chart shows the top ten users with the highest token consumption over the selected period. It allows you to identify the users who contribute the most to the cost of using AI assistants and consider options for optimizing their usage.
+Both the graph and the user table sum the tokens of all assistants for the selected period. The graph displays the top ten users based on this sum. In cases of equal consumption, the user ID determines the order in the graph.
 
 ![](graph-4.png)
 

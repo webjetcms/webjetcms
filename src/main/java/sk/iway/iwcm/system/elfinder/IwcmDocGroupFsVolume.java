@@ -690,23 +690,24 @@ public class IwcmDocGroupFsVolume implements FsVolume
 	 */
 	public String getVirtualPath(FsItemEx item) throws IOException
 	{
+		return getVirtualPath(item, false);
+	}
+
+	/** Resolves the page or the folder's default page without following redirects. */
+	public String getVirtualPath(FsItemEx item, boolean alwaysIncludeHttpPrefix) throws IOException
+	{
 		IwcmDocGroupItem itemSrc = asDocGroup(fromPath(item.getPath()));
 
 		int docId = -1;
-		String externalLink = null;
 		if (itemSrc != null && itemSrc.getDoc()!=null)
 		{
 			docId = itemSrc.getDoc().getDocId();
-			//we want to use real URL without redirect if the redirect will be changed in future SO DO NOT USE externalLink = itemSrc.getDoc().getExternalLink();
 		}
 		else if (itemSrc != null && itemSrc.getGroup()!=null)
 		{
 			docId = itemSrc.getGroup().getDefaultDocId();
 		}
 
-		HttpServletRequest request = getRequest();
-
-		DocDB docDB = DocDB.getInstance();
-		return docDB.getDocLink(docId, externalLink, request);
+		return DocDB.getInstance().getDocLink(docId, null, alwaysIncludeHttpPrefix, getRequest());
 	}
 }

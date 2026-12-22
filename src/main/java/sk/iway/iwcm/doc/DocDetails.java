@@ -12,6 +12,11 @@ import jakarta.persistence.Transient;
 
 import org.apache.commons.beanutils.BeanUtils;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import lombok.Getter;
+import lombok.Setter;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.system.adminlog.AuditEntityListener;
@@ -145,6 +150,13 @@ public class DocDetails extends DocBasic {
 	private boolean historyActual = false;
 	@Transient
 	private boolean historyAwaitingApprove = false;
+	/** Outcome of a direct webpage tool edit, computed after saving. */
+	@Transient
+	@Getter
+	@Setter
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	private String publicationStatus;
 	@Transient
 	private String historyApproveDate;
 	@Transient

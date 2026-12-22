@@ -128,6 +128,8 @@ components.formsimple.input.wysiwyg=<div class="form-group"><label for="${id}">$
 components.formsimple.hide.wysiwyg=placeholder
 ```
 
+Ak šablóna samostatného checkboxu alebo rádia používa `value="${value}"` alebo `value="${valueSanitized}"`, editor [viackrokového formulára](../multistep-form/README.md) vyžaduje **Predvyplnenú hodnotu**. V kľúči `components.formsimple.hide.NAZOV` preto ponechajte pole `value` dostupné. Ak má byť hodnota skrytá pred redaktorom, nastavte ju priamo v šablóne, napríklad `value="true"` ako pri súhlase s podmienkami.
+
 !>**Upozornenie pre viackrokové formuláre:** vlastná definícia `components.formsimple.input.NAZOV`, ktorá obsahuje natívny element `<input type="file">`, nebude fungovať. Nahrávanie súborov je podporované iba pomocou komponentu `Dropzone`.
 V kóde je možné použiť nasledovné značky, ktoré sa pri zobrazení formuláru nahradia:
 
@@ -150,6 +152,8 @@ V kóde je možné použiť nasledovné značky, ktoré sa pri zobrazení formul
 - ```${counter}``` - poradové číslo pre opakujúci záznam, je potrebný na nastavenie unikátneho ```id``` a ```for``` atribútu
 - ```${value-label}``` - textová hodnota (label) pre opakujúci záznam, ak obsahuje inú hodnotu pre ```value``` a pre ```label``` (napr v ```option``` tagu). Používateľ zadáva možné hodnoty ako ```label:value```, teda ako napr. ```Pomaranč:orange,Jablko:apple``` pre zobrazenie uvedených možností.
 - ```{enumeration-options|ID_CISELNIKA|MENO_VALUE|MENO_LABEL}``` - napojenie získania zoznamu ```option``` hodnôt z aplikácie číselník. Zadané je ID číselníka, názov stĺpca pre hodnotu a názov stĺpca pre text.
+
+!> Ak výber vo viackrokovom formulári ovplyvňuje zobrazenie alebo povinnosť iného poľa, v šablóne ponechajte `value="${value}"`. Napríklad pri výbere možnosti *Slovensko* uloží [editor podmienok](../multistep-form/README.md#ako-vytvoriť-podmienku) jej hodnotu `SK`. So šablónou `value="r-${value}"` však prehliadač odošle `r-SK` a podmienka **rovná sa** nebude splnená. Ak potrebujete odosielať `r-SK`, nastavte túto hodnotu priamo v časti **Povolené možnosti**. V existujúcich podmienkach znova vyberte možnosť *Slovensko* a zmeny uložte.
 
 ### Polia z nastavení formuláru
 

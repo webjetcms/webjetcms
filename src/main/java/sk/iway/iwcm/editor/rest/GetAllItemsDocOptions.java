@@ -41,6 +41,7 @@ public class GetAllItemsDocOptions {
     private DocAtrDefRepository docAtrDefRepository;
 
     private boolean recursiveSubfolders = false;
+    private boolean currentDomainOnly;
 
     private final HttpServletRequest request;
     private final Identity currentUser;

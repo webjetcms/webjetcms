@@ -39,7 +39,11 @@ You can save a web page in **multiple folders**, which are listed in the Tree St
 - URL address - the URL address of the page and its copies can be modified if necessary (if the Automatically generate URL address from the menu item name option is not selected)
 - Sort order - if necessary, you can set a suitable sort order for the page copy
 
-If you **delete a copy of a web page**, it will be moved to the trash. While this copy is in the trash, the original page from the parent folder will have the address of the copy folder changed to the trash when editing. Of course, you can continue to add more copies, even to the folder from which we deleted the first copy. Deleted copies of a web page, after being permanently deleted from the trash, will no longer be displayed as an existing copy when editing the original page.
+To add a copy to another folder, you need the **Add Page** right and permission to edit pages in the target folder. This applies in both the editor and the AI chat. You cannot create a new copy in the trash or its subfolders. If you only edit the content of a page, WebJET will update existing copies outside the trash even without the **Add Page** right.
+
+If you **delete a copy of a web page**, it will be moved to the Trash. In the original editor, the **Copy of web page in** field will show its location in the Trash. When you save, approve, or schedule an original to publish, WebJET will not change the content or visibility of the copy in the Trash. The link will be preserved, so that after [recovering from the Trash](../recover.md) the copy will be synchronized with the original again on the next update.
+
+You can also add another copy to the folder from which you deleted the original copy. When you permanently delete a copy from the Trash, its link to the original is removed.
 
 If you **delete the original web page** from the parent folder, it will be moved to the trash without affecting existing copies of this page. However, please note that when editing the page, the Display attribute will be disabled, which you can of course re-enable to display the pages. After permanently **deleting the original** web page from the trash, all its copies will be **permanently deleted**. This means that these copies will no longer be available (even in the trash) and cannot be restored.
 
@@ -213,6 +217,8 @@ More information is in the [History](../history.md) section.
 ![](../history.png)
 
 ## Save working version
+
+If page history is turned off (`editorDisableHistory=true`), the **Save draft** option will not appear when editing an existing page. Changes are saved directly and will be visible to visitors when the page is available. Changes that require approval or delayed publishing require history to be turned on.
 
 If you select the Save draft option before clicking the Save button, the edited web page will be saved as a draft in the history. It will not be available to website visitors.
 

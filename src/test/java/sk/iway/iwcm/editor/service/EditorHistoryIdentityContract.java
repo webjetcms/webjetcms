@@ -14,14 +14,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.WebpagesDatatable;
+import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
 import sk.iway.iwcm.users.UsersDB;
@@ -205,6 +209,17 @@ abstract class EditorHistoryIdentityContract {
         docs.verify(() -> DocDB.getInstance(true), never());
         audit.verifyNoInteractions(); mail.verifyNoInteractions(); events.verifyNoInteractions();
         assertNull(request.getSession().getAttribute("preview.editorDomainName"));
+    }
+
+    /** A webpage tool receives HTTP 404 when the requested revision belongs to an unrelated page. */
+    @Test
+    void webpageToolRejectsUnrelatedHistoryForMappedPage() {
+        try (var tools = mockStatic(AiToolService.class)) {
+            tools.when(() -> AiToolService.isToolRequest(request, WebpagesRestController.class)).thenReturn(true);
+            var denied = assertThrows(ResponseStatusException.class, () -> load(101, 900, "datatable"));
+            assertEquals(HttpStatus.NOT_FOUND, denied.getStatusCode());
+        }
+        verifyNoInteractions(media, attributes);
     }
 
     static Stream<Arguments> allowed() {

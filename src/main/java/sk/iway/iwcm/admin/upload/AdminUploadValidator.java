@@ -7,7 +7,6 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
-import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.UploadFileTools;
 
 /**
@@ -18,7 +17,6 @@ final class AdminUploadValidator {
     static final String ERROR_INVALID_FOLDER = "admin.upload_iframe.wrong_upload_dir";
     static final String ERROR_INVALID_FILE = "components.forum.new.upload_not_allowed_filetype";
 
-    private static final String[] ALLOWED_ROOTS = { "/images", "/files", "/shared" };
     private static final String PROTECTED_UPLOAD_FOLDER = "/files/protected/upload/";
     private static final String FEEDBACK_FORM_FOLDER = "/files/protected/feedback-form/";
 
@@ -92,7 +90,7 @@ final class AdminUploadValidator {
         String errorKey = validateUser(user);
         if (errorKey != null) return errorKey;
 
-        if (isAllowedDestinationFolder(destinationFolder) == false) {
+        if (UploadFileTools.isAllowedDestinationFolder(destinationFolder) == false) {
             return ERROR_INVALID_FOLDER;
         }
         boolean skipFolderPermission = allowProtectedFolderExceptions
@@ -121,24 +119,6 @@ final class AdminUploadValidator {
             return ERROR_INVALID_FILE;
         }
         return null;
-    }
-
-    /**
-     * Allows only an exact /images, /files or /shared path segment.
-     */
-    static boolean isAllowedDestinationFolder(String destinationFolder) {
-        if (Tools.isEmpty(destinationFolder) || destinationFolder.indexOf('\\') >= 0
-                || destinationFolder.contains("//")
-                || FileBrowserTools.hasForbiddenSymbol(destinationFolder)) {
-            return false;
-        }
-
-        for (String root : ALLOWED_ROOTS) {
-            if (destinationFolder.equals(root) || destinationFolder.startsWith(root + "/")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**

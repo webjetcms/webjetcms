@@ -23,7 +23,6 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.BasketTools;
 import sk.iway.iwcm.common.CloudToolsForCore;
-import sk.iway.iwcm.common.WriteTagToolsForCore;
 import sk.iway.iwcm.components.basket.delivery_methods.rest.DeliveryMethodsService;
 import sk.iway.iwcm.components.basket.jpa.BasketInvoiceEditorFields;
 import sk.iway.iwcm.components.basket.jpa.BasketInvoiceEntity;
@@ -175,14 +174,16 @@ public class BasketInvoiceRestController extends DatatableRestControllerV2<Baske
 
             // Replace al {STATUS}
             Integer actualStatus = bir.getStatusId(saved.getId(), CloudToolsForCore.getDomainId());
-            sb = Tools.replace(sb, STATUS_PLACEHOLDER, getProp().getText(InvoiceStatus.STATUS_KEY_PREFIX + actualStatus));
+            Prop invoiceProp = Prop.getInstance(saved.resolveEmailLanguage());
+            sb = Tools.replace(sb, STATUS_PLACEHOLDER, invoiceProp.getText(InvoiceStatus.STATUS_KEY_PREFIX + actualStatus));
 
-            // Get invoice detail for email
-            String compUrl = WriteTagToolsForCore.getCustomPage("/components/basket/invoice_email.jsp", getRequest());
-		    String data = Tools.downloadUrl(Tools.getBaseHrefLoopback(getRequest()) + compUrl + "?invoiceId=" + saved.getId() + "&auth=" + saved.getAuthorizationToken());
-
-            // Replace all {ORDER_DETAILS}
-            sb = Tools.replace(sb, ORDER_PLACEHOLDER, data);
+            if (sb.indexOf(ORDER_PLACEHOLDER) >= 0) {
+                String data = EshopService.getInstance().renderInvoiceEmail(getRequest(), saved.getBasketInvoiceId());
+                if (Tools.isEmpty(data)) {
+                    throwError("components.basket.errorSendingEmail");
+                }
+                sb = Tools.replace(sb, ORDER_PLACEHOLDER, data);
+            }
 
             boolean emailSendOK = SendMail.send(getUser().getFullName(), getUser().getEmail(), entity.getContactEmail(), bied.getSubject(), sb.toString(), getRequest());
             if(!emailSendOK) throwError("components.basket.errorSendingEmail");

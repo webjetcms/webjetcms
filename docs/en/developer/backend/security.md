@@ -68,7 +68,11 @@ Run the script from the root of the repository.
 ./ant/codeql.sh
 ```
 
-The script will check for Java and JavaScript/TypeScript in your working tree, including your uncommitted changes and new files that Git does not ignore. When finished, it will open `report.html` in your default browser and list its path. Each run has its own subfolder in `build/codeql/` that Git ignores. The reports remain on your computer.
+The script will check for Java and JavaScript/TypeScript in your working tree, including your uncommitted changes and new files that Git does not ignore. After a successful analysis, it will replace the results in `build/codeql/`, print the path to `build/codeql/report.html`, and open it in your default browser. The results remain on your computer and are ignored by Git.
+
+If you already have the report open, run `./ant/codeql.sh --agent`. The script will not open another tab. When finished, just refresh the page. If you have an older report open in a subfolder with a date, go to `build/codeql/report.html` once.
+
+After reviewing the finding, you can insert a separate comment `// codeql[ID-pravidla] dôvod výnimky` directly above the reported line. Copy the ID from the expanded rule and explain under what conditions the exception is justified. During further analysis, the finding with the explanation will be displayed in the collapsed **Exceptions in source code** section. It will not be counted in the number of active findings. It will remain in the SARIF file and the status of the finding on GitHub will not change.
 
 To view the findings directly in the code, open the repository folder in VS Code and install the **SARIF Viewer** extension. Open `java.sarif` or `javascript.sarif` from the same folder as the HTML report via **File → Open File…**. In the **SARIF Results** panel, you can filter the results and click to jump to the relevant row. [SARIF Viewer for VS Code](https://marketplace.visualstudio.com/items?itemName=MS-SarifVSCode.sarif-viewer)
 
@@ -81,6 +85,8 @@ If you need to work with HTML code, you need to annotate the attribute:
 - ```@jakarta.persistence.Convert(converter = AllowHtmlAttributeConverter.class)``` - ​​allows all HTML code, we recommend using it minimally, or only in cases where the HTML code is actually supposed to contain, for example, JavaScript or other potentially dangerous code.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverter.class)``` - ​​allows only basic HTML formatting according to [OWASP](https://owasp.org/www-project-java-html-sanitizer/) recommendations. It sanitizes the value **when loading via JPA**, does not change the database write. It is used, for example, for a simple WYSIWYG editor of the ```DataTableColumnType.QUILL``` type.
 - ```@jakarta.persistence.Convert(converter = AllowSafeHtmlAttributeConverterWithSave.class)``` - ​​uses the same HTML policy on **save and load**. It preserves `null` and the protection is not disabled by the value `jpaentity` in the `xssHtmlAllowedFields` configuration. Read-only sanitization also protects older records and values ​​written outside of JPA.
+
+Both safe HTML converters will preserve the `target` attribute only on links with `<a>` and only with the value `_blank`. If such a link has an allowed address with `href`, OWASP will automatically add `rel="noopener noreferrer"`. The converters will not add it to links without the `target` attribute.
 
 The fields `title` and `navbar` in `DocBasic` use `PageTitleAttributeConverter`. This decodes the older WebJET HTML notation `*|...|*` via `Tools.convertToHtmlTags` before cleaning. The protection is also in `setter` and in the older JDBC storage via `EditorDB`. `DocDetails` and `DocHistory` inherit annotations from `DocBasic`.
 

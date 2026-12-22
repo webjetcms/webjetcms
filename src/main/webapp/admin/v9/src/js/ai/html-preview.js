@@ -1,5 +1,5 @@
 import { node, icon } from '../dashboard/widget-utils';
-import { parseAiResponse } from './ai-response-parser';
+import { chatAnswerHtml } from './ai-response-parser';
 import { chatRequestId } from './chat-history-api';
 import { setChatTooltip, initChatTooltips, disposeChatTooltips } from './chat-tooltips';
 
@@ -98,7 +98,7 @@ function previewDocument(html, context) {
         doc.head.append(element);
     }
     const template = document.createElement('template');
-    template.innerHTML = parseAiResponse(html).html || '';
+    template.innerHTML = chatAnswerHtml(html) || '';
     template.content.querySelectorAll('script, iframe, frame, frameset, object, embed, base, meta, link, template, portal, animate, animateMotion, animateTransform, set').forEach(element => element.remove());
     for (const element of template.content.querySelectorAll('*')) {
         for (const attribute of [...element.attributes]) {

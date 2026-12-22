@@ -67,6 +67,33 @@ Ak používate `pug` formát, tak v súbore `build-pug.js` skontrolujte/doplňte
   )
 ```
 
+## Tvorba stránky z blokov cez REST API
+
+Externý klient s právom na webové stránky a s prístupom k cieľovej stránke alebo priečinku môže použiť rovnakú knižnicu ako Website Builder. Na prihlásenie použite [API kľúč](../../custom-apps/spring/api-auth.md).
+
+Pre existujúcu stránku pošlite `docId`, pre novú stránku `groupId` cieľového priečinka. Pri rozpracovanom presune stránky pošlite jej `docId` aj nové `groupId`. WebJET overí prístup k pôvodnej stránke aj k cieľovému priečinku a použije predvolenú šablónu cieľového priečinka. Vybranú šablónu môžete zadať parametrom `tempId`. Ak cieľový priečinok vynucuje svoju šablónu, WebJET použije jej knižnicu a cesty k súborom. Pri ďalších volaniach použite rovnaký kontext.
+
+1. Načítajte `GET /admin/rest/page-builder-library/list?groupId=25`. Pole `blocks` obsahuje ID, skupinu, názov, typ, značky a adresu náhľadu dostupných sekcií. Podľa nich vyberte bloky vhodné pre zadanie. Zoznam môžete filtrovať parametrom `search`. Ak je `hasMore` nastavené na `true`, zvýšte parameter `page` o jeden. Prvá strana má číslo 0.
+2. Načítajte `GET /admin/rest/page-builder-library/describe?groupId=25&ids=…`. Použite ID z prvého kroku. Pri viacerých výberoch zopakujte parameter `ids` pre každé ID. Pre každý blok dostanete jeho `id` a zoznam `slots`. V každej položke je identifikátor textového poľa `id`, poradie sekcie `section` a stĺpca `column` počítané od 1, názov elementu `element` a jeho pôvodný `text`.
+3. Pripravte sekcie požiadavkou `POST /admin/rest/page-builder-library/prepare?groupId=25` s typom obsahu `application/json`. Pošlite bloky v poradí, v akom majú byť na stránke, a nové hodnoty ako obyčajný text. V ukážke nahraďte obidva identifikátory hodnotami z predchádzajúcich odpovedí.
+
+```json
+{
+  "blocks": [
+    {
+      "id": "<id z blocks>",
+      "texts": {
+        "<id zo slots>": "Školenie a podpora"
+      }
+    }
+  ]
+}
+```
+
+Odpoveď obsahuje pole `html` s pripravenými sekciami. Nástroj doplní hodnoty len do označených textových polí v stĺpcoch. Pôvodný text vynechaných polí, štruktúra bloku, obrázky, odkazy aj aplikácie zostávajú v sekcii. Pre náhľad použite tento fragment priamo. Pri vytvorení alebo úprave stránky vložte výsledok do poľa `data` bežnej REST operácie webových stránok. Ak ste pri príprave vybrali šablónu cez `tempId`, pošlite rovnaké `tempId` aj v tele požiadavky na uloženie stránky. Pri vkladaní sekcie do existujúcej stránky najprv načítajte jej aktuálny obsah a doplňte fragment na požadované miesto.
+
+Príprava bloku a uloženie stránky sú dve samostatné operácie. Obmedzenie na textové polia uplatňuje služba prípravy blokov. Server číta nastavené selektory mriežky. Ak šablóna mení pravidlá stĺpcov až v prehliadači cez `pbCustomSettings`, overte použiteľné textové polia v odpovedi `describe` a výsledok v editore. Blok s automatickou navigáciou `ul.pb-automenu` vložte v editore. Položky navigácie sa zostavujú zo sekcií celej stránky vrátane jej pôvodného obsahu. Pri priamom zápise vlastného HTML do `data` sa JavaScript editora nespúšťa. Pri ukladaní platia bežné oprávnenia, spracovanie obsahu a schvaľovanie stránky. [Konvencie blokov Page Buildera](settings.md#konvencia-css-tried-s-podporou-pre-ninja-page-builder)
+
 ## Nastavenie šírky stĺpcov
 
 Editor umožňuje nastaviť šírky stĺpca podľa zvoleného zariadenia. V nástrojovej lište pri prepínači typu editora je možnosť nastaviť veľkosť (šírku) zariadenia.

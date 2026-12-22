@@ -81,10 +81,10 @@ If an approver is set up for a given directory, changes to the directory will no
 
 ### Creating a folder
 
-When creating a new directory, the folder is created as **Unavailable** (internal) and awaits approval. If the option to generate a default page is set, the created page is preset with the display turned off. **Only** a request for approval of the directory creation is sent - the page is approved or rejected together with the directory.
+The new folder is **unavailable** (internal) until approved. WebJET will send one request for folder approval even if the author does not have the **Add Page** right. If WebJET automatically creates a main page when creating [folder](../group.md), it will hide it and include it in the same request.
 
-After **approval**, the folder will automatically be set as available and the default page will be set as displayed.
-After **rejecting**, the folder or page will not be deleted, they will only remain inaccessible/hidden.
+After **approval**, the selected folder availability will be applied and the automatically created main page will be displayed.
+After **rejecting**, the folder will remain internal and the automatically created page will be hidden.
 
 ### Editing a folder
 

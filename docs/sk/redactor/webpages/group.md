@@ -15,8 +15,10 @@ Po kliknutí na priečinok v stromovej štruktúre sa zobrazia web stránky vo v
 - Doména - ak používate Multi Domain WebJET a upravujete koreňový adresár sem zadávate doménu pre ktorú sa zobrazujú stránky v tomto adresári (a podadresároch).
   - Zmeniť presmerovania domény, konfiguračné premenné a prekladové texty s prefixom domény - ak zmeníte doménu a zvolíte túto možnosť doméne sa zmení aj v existujúcich presmerovaniach, konfiguračných premenných a prekladových kľúčoch s prefixom pôvodnej domény.
   - Zmeniť doménu vo všetkých priečinkoch pôvodnej domény - pri premenovaní domény koreňového priečinka zahrnie aj ostatné jazykové vetvy a systémový priečinok. Stránky získajú novú doménu podľa svojho priečinka.
-- Nadradený priečinok - priečinok, ktorý je rodičom tohto priečinka. Určuje kde sa bude tento priečinok nachádzať v stromovej štruktúre.
+- Nadradený priečinok určuje umiestnenie v stromovej štruktúre. Pri presune vyberte existujúci priečinok, ktorý máte právo upravovať. Ak vyberiete presúvaný priečinok alebo niektorý z jeho podpriečinkov, WebJET presun odmietne.
 - Hlavná stránka priečinka - web stránka, ktorá bude použitá ako hlavná web stránka priečinka po kliknutí na názov priečinka v menu.
+  - Pri vytváraní priečinka môžete vybrať existujúcu stránku. Ak žiadnu nevyberiete, WebJET vytvorí prázdnu hlavnú stránku len s právom **Pridať stránku** a pri zapnutom nastavení `groupCreateBlankWebpageAfterCreate`.
+  - S právom **Pridať podadresár** môžete vytvoriť priečinok aj bez práva **Pridať stránku**. Vtedy WebJET automatické vytvorenie stránky preskočí.
 - Dostupnosť priečinku pre verejnosť - určuje či sa jedná o verejný, alebo neverejný (interný) priečinok. Neverejný priečinok sa bežným návštevníkom nezobrazuje v stromovej štruktúre navigácie (zobrazuje sa iba v admin časti). Stránky v neverejnom priečinku sa nedajú vyhľadať a nezobrazujú sa v menu.
 
 ## Karta Šablóna
@@ -66,7 +68,9 @@ Priradiť stránku k hromadnému emailu - stránka bude dostupná pre hromadný 
 
 ## Karta Publikovanie
 
-V tejto karte môžete nastaviť publikovanie zmeny uloženia priečinka do budúcnosti. Ak nastavíte dátum a čas zmeny a zvolíte možnosť Naplánovať vykonanie zmien a priečinok uložíte, tak zmeny, ktoré ste vykonali sa neprejavia ihneď, ale až po zadanom dátume a čase. Môžete tak napr. zverejniť novú sekciu webu až v určitý čas. Publikovaná verzia bude mať hodnotu Menu na Nezobrazovať, nebude sa teda zatiaľ zobrazovať v menu. V načasovanej verzii napr. na zajtra ráno nastavíte hodnotu na Zobraziť. Zajtra ráno sa teda začne adresár zobrazovať v menu.
+Pri úprave existujúceho priečinka zvoľte **Naplánovať vykonanie zmien** a zadajte dátum a čas v budúcnosti. Ak termín chýba alebo už uplynul, WebJET zmenu odmietne a aktuálna verzia priečinka zostane bez zmeny. Vytvorenie ani duplikovanie priečinka sa nedá naplánovať.
+
+Ak sa má nová sekcia webu objaviť v menu napríklad zajtra ráno, pri vytváraní priečinka nastavte v poli **Menu** možnosť **Nezobraziť**. Potom priečinok otvorte, vyberte **Zobraziť** a naplánujte zmenu na zajtrajšie ráno.
 
 Ak existuje naplánovaná verzia na publikovanie v tejto karte ju uvidíte a môžete ju zmazať alebo načítať jej hodnoty do formuláru.
 
@@ -81,6 +85,8 @@ Zobrazí históriu zmien v nastavení priečinka s dátumom a menom redaktora, k
 ## Synchronizácia názvu priečinka a web stránky
 
 Konfiguračná premenná `syncGroupAndWebpageTitle` nastavená na hodnotu `true` zabezpečuje synchronizáciu názvu priečinka a názvu **hlavnej** web stránky. To znamená, že ak sa zmení názov priečinka, automatický sa zmení názov hlavnej web stránky tak, aby bol rovnaký a naopak.
+
+Ak zmeníte titulok hlavnej stránky, priečinok sa premenuje až pri **publikovaní stránky**. Pri uložení pracovnej verzie, počas čakania na schválenie aj do termínu plánovaného publikovania zostane názov priečinka nezmenený.
 
 Existujú však výnimky, kedy táto synchronizácia nenastane ani ak je zapnutá táto konfiguračná premenná.
 

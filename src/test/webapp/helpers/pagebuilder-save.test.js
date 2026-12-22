@@ -1,55 +1,22 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { JSDOM } = require('jsdom');
+const { fixture, withWidgets } = require('./pagebuilder-fixture');
 
-/** Loads the actual Page Builder serializer with its normal cleanup configuration. */
-function fixture(t, html) {
-    const dom = new JSDOM('<!doctype html><div id="page">' + html + '</div>', { runScripts: 'outside-only' });
-    const window = dom.window;
-    t.after(() => window.close());
-    const $ = window.$ = window.jQuery = require('jquery')(window);
-    window.CKEDITOR = { instances: {} };
-    const file = path.resolve(__dirname, '../../../main/webapp/admin/webpages/page-builder/scripts/ninja-page-builder.js.jsp');
-    window.eval(fs.readFileSync(file, 'utf8')
-        .replace(/<%=[\s\S]*?%>/g, 'null')
-        .replace('$.fn[ pluginName ] = function', 'window.PageBuilderPlugin = Plugin;\n    $.fn[ pluginName ] = function'));
-    const builder = Object.create(window.PageBuilderPlugin.prototype);
-    builder.options = builder.get_defaults();
-    builder.options.grid = { section: 'section', container: '.container', row: '.row', column: '.col-12', column_content: '.column-content' };
-    builder.set_settings();
-    builder.set_settings_after();
-    builder.$wrapper = $('#page');
-    return { window, $, builder };
-}
-
-test('Page Builder saves malformed sections and stale editor markers without losing their HTML', t => {
-    const html = '<section data-pb-id="heading"><div class="container">' +
-        '<h1 class="display-3">Nastavenia podľa operačného systému</h1><p>Hlasové a&nbsp;dátové služby.</p></div></section>' +
-        '<section><div class="container"><div class="row"><div class="col-12"><div class="column-content">' +
-        '<div data-ckeditor-instance="editor5" role="textbox" spellcheck="true" tabindex="0" aria-readonly="false" aria-multiline="true">' +
-        '<h3>Hľadám pomoc</h3><a href="/apple">iOS</a><img alt="Android" src="/android.webp"></div>' +
-        '</div></div></div></div></section>';
-    const { $, builder } = fixture(t, html);
-    const original = builder.$wrapper.html();
-    const saved = builder.getSaveNode();
-
-    assert.equal(saved.find('h1').text(), 'Nastavenia podľa operačného systému');
-    assert.equal(saved.find('p').text(), 'Hlasové a\u00a0dátové služby.');
-    assert.equal(saved.find('h3').text(), 'Hľadám pomoc');
-    assert.equal(saved.find('a').attr('href'), '/apple');
-    assert.equal(saved.find('img').attr('src'), '/android.webp');
-    assert.equal(saved.find('[data-pb-id="heading"] .row, [data-pb-id="heading"] .column-content').length, 0);
-    assert.equal(saved.find('[data-ckeditor-instance], [contenteditable], [role="textbox"], [spellcheck], [tabindex], [aria-readonly], [aria-multiline]').length, 0);
-    assert.equal(builder.$wrapper.html(), original, 'Saving must leave the live editor unchanged');
-    assert.equal($('[data-ckeditor-instance="editor5"]').length, 1);
+test('Page Builder saves malformed sections and strips stale editor attributes from the copy', t => {
+    const intro = '<section data-pb-id="heading"><div class="container"><h1 class="display-3">Nastavenia podľa operačného systému</h1>' +
+        '<p>Hlasové a&nbsp;dátové služby.</p></div></section>';
+    const body = '<h3>Hľadám pomoc</h3><a href="/apple">iOS</a><img alt="Android" src="/android.webp">';
+    const attributes = ' data-ckeditor-instance="editor5" role="textbox" spellcheck="true" tabindex="0" aria-readonly="false" aria-multiline="true"';
+    const html = intro + `<section><div class="container"><div class="row"><div class="col-12">
+        <div class="column-content"><div${attributes}>${body}</div></div></div></div></div></section>`;
+    const { builder } = fixture(t, html);
+    assert.equal(builder.getSaveNode().html(), html.replace(attributes, ''));
+    assert.equal(builder.$wrapper.html(), html, 'Saving must leave the live editor unchanged');
 });
 
 test('Page Builder preserves a section without rows or columns', t => {
     const html = '<section><div class="container"><h1>Heading</h1><p>Text</p></div></section>';
-    const { builder } = fixture(t, html);
-    assert.equal(builder.getSaveNode().html(), html);
+    assert.equal(fixture(t, html).builder.getSaveNode().html(), html);
 });
 
 test('A stale editor marker alone must not prevent serialization', t => {
@@ -95,3 +62,72 @@ test('An unexpected error in a live editor still stops the save', t => {
     };
     assert.throws(() => builder.getSaveNode(), /Editor read failure/);
 });
+
+async function widgetFixture(t, html) {
+    const view = withWidgets(t, html);
+    await new Promise(resolve => view.$(resolve));
+    return view;
+}
+
+test('Prepared tabs retain their anchors and navigation labels stay plain text', async t => {
+    const { $ } = await widgetFixture(t, `<section><h1>News &amp; &lt;events&gt;</h1><ul class="pb-automenu"></ul>
+        <div><ul class="pb-autotabs"></ul><div class="tab-pane active" title="Cats &amp; &lt;dogs&gt;" data-title="tab-example"></div></div></section>`);
+    assert.equal($('.pb-autotabs a').text(), 'Cats & <dogs>');
+    assert.equal($('.pb-autotabs a').attr('href'), '#tab-example');
+    assert.equal($('.tab-pane').attr('id'), 'tab-example');
+    assert.equal($('.pb-automenu a').text(), 'News & <events>');
+    assert.equal($('events, dogs').length, 0);
+});
+
+test('duplicating one pane before the original preserves the label of each tab', async t => {
+    const { window, $, builder } = await widgetFixture(t, `<section><ul class="pb-autotabs">
+        <li><a id="label" href="#pane">First</a></li></ul>
+        <div class="tab-pane active" id="pane" data-title="pane" title="First" aria-labelledby="label"></div></section>`);
+    const original = $('.tab-pane');
+    const copy = original.clone();
+    builder.prepare_workbench_paste_ids(copy);
+    copy.insertBefore(original);
+    window.pbAutotabs();
+    assert.equal($('#label').attr('href'), '#pane');
+    const copyLabel = copy.attr('aria-labelledby');
+    assert.notEqual(copyLabel, 'label');
+    assert.equal($('#' + copyLabel).attr('href'), '#' + copy.attr('id'));
+});
+
+for (const [action, accordionId] of [
+    ['duplicate', 'pb-accordion_18a25911c37f4de4a856741eaa1266c5-1'], ['duplicate', 'my-autoaccordion-help'], ['reopen', 'pb-accordion_123-1']
+]) {
+    test(`${action} keeps the original anchors and gives each ${accordionId} its own controls`, async t => {
+        const section = `<section><div class="pb-autoaccordion" id="${accordionId}" data-pb-selector-id="${accordionId}"><div class="accordion-item">
+            <div class="accordion-header" id="heading"><button class="accordion-button" aria-controls="#panel"></button></div>
+            <div class="collapse" id="panel" aria-labelledby="heading" data-bs-parent="#${accordionId}"></div></div></div>
+            <div><ul class="pb-autotabs"><li><a id="tab-link" href="#pb-tab_123">Tab</a></li></ul>
+            <div class="tab-pane active" title="Tab" data-title="pb-tab_123" aria-labelledby="tab-link"></div></div></section>`;
+        const { $, builder } = await widgetFixture(t, action === 'reopen' ? section + section : section);
+        const original = $('section').first();
+        if (action === 'duplicate') {
+            builder.duplicate = true;
+            original.addClass(builder.tag._grid_element).addClass(builder.state.is_moving);
+            builder.move_grid_element_here($('<aside>').addClass(builder.tag.prepend).prependTo(original));
+            assert.equal($('section')[1], original[0]);
+            const copy = $('section').first().find('.pb-autoaccordion');
+            assert.equal(copy.attr('data-pb-selector-id'), copy.attr('id'), 'The style dialog should show the copied anchor');
+            assert.equal(original.find('.pb-autoaccordion').attr('data-pb-selector-id'), accordionId);
+        }
+        const ids = elements => elements.find('[id]').get().map(element => element.id);
+        assert.deepEqual(ids(original), [accordionId, 'heading', 'panel', 'tab-link', 'pb-tab_123']);
+        assert.equal($('section').length, 2);
+        const allIds = ids($('section'));
+        assert.equal(new Set(allIds).size, allIds.length);
+        for (const element of $('section').get()) {
+            const widget = $(element);
+            const button = widget.find('.accordion-button'), panel = widget.find('.collapse');
+            assert.equal(button.attr('aria-controls'), panel.attr('id'));
+            for (const attr of ['data-target', 'data-bs-target']) assert.equal(button.attr(attr), '#' + panel.attr('id'));
+            for (const attr of ['data-parent', 'data-bs-parent']) assert.equal(panel.attr(attr), '#' + widget.find('.pb-autoaccordion').attr('id'));
+            assert.equal(panel.attr('aria-labelledby'), widget.find('.accordion-header').attr('id'));
+            assert.equal(widget.find('.pb-autotabs a').attr('href'), '#' + widget.find('.tab-pane').attr('id'));
+            assert.equal(widget.find('.tab-pane').attr('aria-labelledby'), widget.find('.pb-autotabs a').attr('id'));
+        }
+    });
+}

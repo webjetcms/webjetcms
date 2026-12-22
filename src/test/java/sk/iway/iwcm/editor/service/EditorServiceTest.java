@@ -44,7 +44,7 @@ public class EditorServiceTest extends BaseWebjetTest {
 
     @BeforeEach
     public void setUp() {
-        editorService = new EditorService(null, null, null, null, null, null);
+        editorService = new EditorService(null, null, null, null, null, null, null);
         docDBForTest = new DocDBForTest();
     }
 

@@ -47,7 +47,7 @@ export class StatsByCharts {
      * @param {Object[]} newChartsDefinitions - Array of chart definition objects containing updated data.
      */
     async updateChart(newChartsDefinitions) {
-        newChartsDefinitions.forEach(async newChartDef => {
+        for (const newChartDef of newChartsDefinitions) {
             const chartUniqueId = this.id + "_" + newChartDef.id;
 
             const destroyReponse = await this._destroyChartBeforeUpdate(newChartDef.id);
@@ -75,7 +75,7 @@ export class StatsByCharts {
                     this._renderDoublePieChart(newChartDef, chartUniqueId);
                 }
             }
-        });
+        }
     }
 
     /**
@@ -171,6 +171,7 @@ export class StatsByCharts {
             chartTitle: chartDef.title,
             chartDivId: chartUniqueId,
             chartData: chartDef.values,
+            tooltipAriaLabel: chartDef.tooltipAriaLabel,
             innerRadius: chartDef.type === ChartTools.ChartType.Pie_Donut ? 75 : 0,
             leftLegendPosition: true,
             legendValueText: "[bold]{count}[/]",
@@ -195,6 +196,8 @@ export class StatsByCharts {
                 chartDivId: chartUniqueId,
                 chartData: chartDef.values,
                 horizontal: chartDef.type === ChartTools.ChartType.Bar_Horizontal,
+                categoryLabelField: chartDef.categoryLabelField,
+                tooltipAriaLabel: chartDef.tooltipAriaLabel,
                 colorScheme: chartDef.chart_colorScheme
             }
 
@@ -264,6 +267,7 @@ export class StatsByCharts {
      */
     _renderDoublePieChart(chartDef, chartUniqueId) {
         const chartConfig = {
+            tooltipAriaLabel: chartDef.tooltipAriaLabel,
             yAxeName_inner: this._ifInvalidReturnDefault(chartDef.yAxeName_inner, "count"),
             yAxeName_outer: this._ifInvalidReturnDefault(chartDef.yAxeName_outer, "count"),
             xAxeName: this._ifInvalidReturnDefault(chartDef.xAxeName, "name"),
