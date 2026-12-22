@@ -15,9 +15,9 @@ Mazání dat z vybraných databázových tabulek, mazání je možné z následu
 
 - **Statistika**: Odstraňuje statistická data. Smazání starších dat může významně zlepšit výkon serveru, ztratíte ale informace o návštěvnosti webu za zvolené období.
 - **E-maily**: Umožňuje odstranit odeslané e-maily z aplikace Hromadný e-mail a emaily odeslané s časovým zpožděním (případně emaily odeslané v rámci více uzlového clusteru).
-- **Historie stránek** – období se vztahuje k datu vytvoření verze. Čištění trvale odstraní starší publikované verze, **pracovní verze** i verze se zrušeným plánem publikování.
-  - Při výpočtu počtu i při mazání se vynechají aktuálně publikované verze, naplánované verze a verze čekající na schválení.
-  - Naplánovaná verze zůstává chráněná i po termínu, dokud čeká na publikování. Pokud chcete plán zrušit, smažte konkrétní verzi na kartě [Historie](../../redactor/webpages/history.md) v editoru stránky.
+- **Historie stránek** – období se vztahuje na datum vytvoření verze. Čištění natrvalo odstraní starší publikované verze, **pracovní verze** i verze se zrušeným plánem publikování.
+  - Při výpočtu počtu i při mazání se vynechají aktuální publikované verze, naplánované verze a verze čekající na schválení.
+  - Naplánovaná verze zůstává chráněna i po termínu, než čeká na publikování. Chcete-li plán zrušit, smažte konkrétní verzi na kartě [Historie](../../redactor/webpages/history.md) v editoru stránky.
 - **Monitorování serveru**: Odstraňuje zaznamenaná data z monitorování serveru, jako jsou výkonnostní metriky a logy.
 - **Audit**: Maže záznamy auditu, které monitorují aktivity uživatelů a systémové události, smazat lze pouze vybrané typy záznamů.
 - **Koš webových stránek**: Umožňuje trvale odstranit Webové stránky v koši a Složky webových stránek v koši nacházející se v Koši. Mazání je trvalé a odstraněné položky již nebude možné z Koše obnovit. Automatické mazání lze nastavit také v aplikaci [GDPR / Mazání dat](../../redactor/apps/gdpr/data-deleting.md).
