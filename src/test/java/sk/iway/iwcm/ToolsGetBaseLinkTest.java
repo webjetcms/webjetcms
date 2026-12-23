@@ -41,13 +41,33 @@ class ToolsGetBaseLinkTest {
         request.addParameter("search[title_co]", "R&D");
         request.addParameter("search[docid_in]", "14", "16");
 
-        String baseLink = Tools.getBaseLink(request, new String[] { "page" });
-        String nextPageLink = Tools.addParameterToUrlNoAmp(baseLink, "page", "2");
-        URI nextPageUri = URI.create(HtmlUtils.htmlUnescape(nextPageLink));
-        MockHttpServletRequest nextRequest = MockMvcRequestBuilders.get(nextPageUri).buildRequest(request.getServletContext());
+        MockHttpServletRequest nextRequest = followLinkToSecondPage(request);
 
         assertEquals("R&D", nextRequest.getParameter("search[title_co]"));
         assertArrayEquals(new String[] { "14", "16" }, nextRequest.getParameterValues("search[docid_in]"));
         assertEquals("2", nextRequest.getParameter("page"));
+    }
+
+    @Test
+    void preservesDocIdAndRepeatedFiltersWhenPagingOnShowDoc() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/showdoc.do");
+        request.setAttribute("path_filter_orig_path", "/showdoc.do");
+        request.addParameter("docid", "123");
+        request.addParameter("search[docid_in]", "14", "16");
+        request.addParameter("page", "1");
+
+        MockHttpServletRequest nextRequest = followLinkToSecondPage(request);
+
+        assertEquals("/showdoc.do", nextRequest.getRequestURI());
+        assertArrayEquals(new String[] { "123" }, nextRequest.getParameterValues("docid"));
+        assertArrayEquals(new String[] { "14", "16" }, nextRequest.getParameterValues("search[docid_in]"));
+        assertArrayEquals(new String[] { "2" }, nextRequest.getParameterValues("page"));
+    }
+
+    private static MockHttpServletRequest followLinkToSecondPage(MockHttpServletRequest request) {
+        String baseLink = Tools.getBaseLink(request, new String[] { "page" });
+        String nextPageLink = Tools.addParameterToUrlNoAmp(baseLink, "page", "2");
+        URI nextPageUri = URI.create(HtmlUtils.htmlUnescape(nextPageLink));
+        return MockMvcRequestBuilders.get(nextPageUri).buildRequest(request.getServletContext());
     }
 }

@@ -1618,14 +1618,15 @@ public class Tools
 	}
 
 	/**
-	 * Builds a link to the original path, preserving the order of repeated parameter values.
+	 * Builds a link to the current page, retaining its document ID for docid-based URLs
+	 * and preserving the order of repeated parameter values.
 	 * @param request current request
-	 * @param skipNames parameter names to omit in addition to {@code docid}, or {@code null}
+	 * @param skipNames additional request parameters to omit when appending the query, or {@code null}
 	 * @return the path with URL-encoded parameters separated by {@code &amp;}
 	 */
 	public static String getBaseLink(HttpServletRequest request, String[] skipNames)
 	{
-		String baseLink = PathFilter.getOrigPath(request);
+		String baseLink = PathFilter.getOrigPathDocId(request);
 		Enumeration<String> parameters = request.getParameterNames();
 		while (parameters.hasMoreElements())
 		{
