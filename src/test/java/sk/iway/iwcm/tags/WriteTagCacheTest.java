@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.function.Consumer;
+
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,6 +55,33 @@ class WriteTagCacheTest {
         "/components/news/news.jsp, /components/news/news.jsp, false"
     })
     void rendersSessionSpecificForms(String original, String resolved, boolean excluded) throws Exception {
+        assertCacheBehavior("!INCLUDE(" + original + ", cacheMinutes=5)!", resolved, excluded, request -> {
+            request.setParameter("_writePerfStat", "true");
+            request.setParameter("_disableCache", "true");
+        });
+    }
+
+    /** Static news filters can be shared, but request filters and subsequent pages must render per visitor. */
+    @ParameterizedTest
+    @CsvSource({
+        "search[docid_in], , true",
+        "search.docid_in, 1, true",
+        "search[title_co], 1, true",
+        ", 2, true",
+        ", 1, false",
+        ", , false"
+    })
+    void respectsNewsFiltersAndPaging(String searchParameter, String pageNumber, boolean excluded) throws Exception {
+        String path = "/components/news/news-velocity.jsp";
+        String include = "!INCLUDE(" + path + ", filter[DOCID_in]=\"14,16\", cacheMinutes=5)!";
+        assertCacheBehavior(include, path, excluded, request -> {
+            if (searchParameter != null) request.setParameter(searchParameter, "16");
+            if (pageNumber != null) request.setParameter("page", pageNumber);
+        });
+    }
+
+    private void assertCacheBehavior(String include, String resolved, boolean excluded,
+            Consumer<MockHttpServletRequest> configureRequest) throws Exception {
         var cache = mock(Cache.class);
         when(cache.getObject(startsWith("writeTag_!INCLUDE("))).thenReturn("Cached form");
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
@@ -76,8 +105,7 @@ class WriteTagCacheTest {
             for (String form : new String[] {"Alice's form", "Bob's form"}) {
                 var request = spy(new MockHttpServletRequest());
                 request.setRemoteAddr("192.0.2.50");
-                request.setParameter("_writePerfStat", "true");
-                request.setParameter("_disableCache", "true");
+                configureRequest.accept(request);
                 request.setAttribute("path_filter_orig_path", "/test-page/");
                 request.setAttribute("PageLng", "en");
                 request.getSession().setAttribute("templateInstallName", "site");
@@ -85,7 +113,7 @@ class WriteTagCacheTest {
                 request.getSession().setAttribute("form", form);
                 doReturn(dispatcher).when(request).getRequestDispatcher(resolved);
                 var page = new MockPageContext(request.getServletContext(), request, new MockHttpServletResponse());
-                WriteTag.writeText("!INCLUDE(" + original + ", cacheMinutes=5)!", page, "doc_data");
+                WriteTag.writeText(include, page, "doc_data");
                 assertEquals(excluded ? form : "Cached form", page.getContentAsString());
             }
             verify(cache, times(excluded ? 0 : 2)).getObject(startsWith("writeTag_!INCLUDE("));
