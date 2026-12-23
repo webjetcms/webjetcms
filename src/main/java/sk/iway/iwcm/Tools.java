@@ -1618,9 +1618,10 @@ public class Tools
 	}
 
 	/**
-	 * Vrati URL vratane pripadnych parametrov (okrem docid)
-	 * @param request
-	 * @return
+	 * Builds a link to the original path, preserving the order of repeated parameter values.
+	 * @param request current request
+	 * @param skipNames parameter names to omit in addition to {@code docid}, or {@code null}
+	 * @return the path with URL-encoded parameters separated by {@code &amp;}
 	 */
 	public static String getBaseLink(HttpServletRequest request, String[] skipNames)
 	{
@@ -1645,11 +1646,11 @@ public class Tools
 		   }
 		   if (skipParam) continue;
 
-		   String[] values = request.getParameterValues(name);
-		   for (int i=0; i<values.length; i++)
+		   String encodedName = URLEncode(name);
+		   for (String value : request.getParameterValues(name))
 		   {
-			   String value = ResponseUtils.filter(values[i]);
-			   baseLink = addParameterToUrl(baseLink, name, value);
+			   String encodedValue = URLEncode(ResponseUtils.filter(value));
+			   baseLink = addParametersToUrl(baseLink, encodedName + "=" + encodedValue);
 		   }
 		}
 		return baseLink;
