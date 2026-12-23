@@ -110,7 +110,7 @@ search[title_co]=test
 The following operators are available for `searchType`.
 
 - `eq` - ​​exact match
-- `in` - matches any integer in a list, for example `search[docid_in]=12,34,56`. If any entry is missing or is not a valid integer, the search returns no pages.
+- `in` - matches any integer in a list, for example `search[docid_in]=12,34,56`. If the parameter value is empty (`search[docid_in]=`), the search ignores this filter. If the list contains an empty entry (`12,,56`) or an invalid integer (`12,abc`), the search returns no pages.
 - `gt` - ​​more than
 - `ge` - ​​more than including
 - `le` - ​​less than including

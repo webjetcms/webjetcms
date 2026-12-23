@@ -110,7 +110,7 @@ search[title_co]=test
 Pre `searchType` môžete použiť nasledujúce operátory.
 
 - `eq` - presná zhoda
-- `in` - zhoda s ktorýmkoľvek celým číslom v zozname, napríklad `search[docid_in]=12,34,56`. Ak niektorá hodnota chýba alebo nie je platným celým číslom, vyhľadávanie nevráti žiadne stránky.
+- `in` - zhoda s ktorýmkoľvek celým číslom v zozname, napríklad `search[docid_in]=12,34,56`. Ak je hodnota parametra prázdna (`search[docid_in]=`), filter sa ignoruje. Ak v zozname chýba položka (`12,,56`) alebo niektorá hodnota nie je platným celým číslom (`12,abc`), vyhľadávanie nevráti žiadne stránky.
 - `gt` - viac ako
 - `ge` - viac ako vrátane
 - `le` - menej ako vrátane
