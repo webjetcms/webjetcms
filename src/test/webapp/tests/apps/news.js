@@ -1,6 +1,8 @@
 Feature('apps.news');
 
 const WebjetDteJsTree = require("../../pages/WebjetDteJsTree");
+const testFolder = '/admin/v9/webpages/web-pages-list/?groupid=67';
+let newsFilterPageTitle;
 
 Before(({ login }) => {
     login('admin');
@@ -109,10 +111,10 @@ Scenario('Test editor logic', async ({ I, DTE, Apps }) => {
         I.click( locate(".DTE_Field_Name_perexGroupNot").find( locate("label").withText("PerexWithGroup_B") ));
 
     I.clickCss("#pills-dt-component-datatable-filter-tab");
-        checkFilter(I, 1, "AUTHOR_ID", "<=", "666");
-        checkFilter(I, 2, "DATE_CREATED", "=", "2025-05-05");
-        checkFilter(I, 3, "DATA", "Končí na", 'Kokos, "je", king"');
-        checkFilter(I, 4, "AVAILABLE", "false", null);
+        await checkFilter(I, 1, "AUTHOR_ID", "<=", "666");
+        await checkFilter(I, 2, "DATE_CREATED", "=", "2025-05-05");
+        await checkFilter(I, 3, "DATA", "Končí na", 'Kokos, "je", king"');
+        await checkFilter(I, 4, "AVAILABLE", "=", "false");
 
         I.say("Remove some filters");
             I.click( locate("#filtersTable > tbody > tr:nth-child(1)").find("input.filter-row-select"));
@@ -165,12 +167,114 @@ function addFilter(I, docField, operator, value) {
 
 }
 
-function checkFilter(I, position, docField, operator, value) {
-    I.say("Checking filter");
-    I.seeInField( locate("#filtersTable > tbody > tr:nth-child(" + position + ")").find("select.fieldSelect"),  docField);
-    I.seeInField( locate("#filtersTable > tbody > tr:nth-child(" + position + ")").find("td.operatorTd > select"),  operator);
-    if(value != null) { I.seeInField( locate("#filtersTable > tbody > tr:nth-child(" + position + ")").find("td.valueTd > input"),  value); }
+async function checkFilter(I, position, docField, operator, value) {
+    const row = '#filtersTable tbody tr:nth-child(' + position + ')';
+    I.seeTextEquals(docField, row + ' .fieldSelect option:checked');
+    I.seeTextEquals(operator, row + ' .operatorTd option:checked');
+    I.assertEqual(await I.grabValueFrom(row + ' .valueTd .form-control'), value);
 }
+
+function expectInvalidFilter(I, input) {
+    I.clickCss('#pills-dt-component-datatable-basic-tab');
+    I.switchTo();
+    I.clickCss('.cke_dialog_ui_button_ok');
+    I.switchTo('.cke_dialog_ui_iframe');
+    I.switchTo('#editorComponent');
+    I.waitForVisible(input + ':invalid');
+}
+
+Scenario('Integer IN filter validates, switches input types and reopens with both separators', async ({ I, Apps }) => {
+    Apps.insertApp('Novinky', '#components-news-title', null, false);
+    I.switchTo('.cke_dialog_ui_iframe');
+    I.switchTo('#editorComponent');
+    I.clickCss('#pills-dt-component-datatable-filter-tab');
+
+    addFilter(I, 'DOC_ID', '=', '14');
+    const row = '#filtersTable tbody tr:first-child';
+    const operator = row + ' .operatorTd select';
+    const number = row + ' .valueTd input[type=number]';
+    const text = row + ' .valueTd input[type=text]';
+    I.selectOption(operator, 'IN');
+    I.assertEqual(await I.grabValueFrom(text), '14');
+    I.selectOption(operator, '=');
+    I.assertEqual(await I.grabValueFrom(number), '14');
+    I.selectOption(operator, 'IN');
+    I.fillField(text, '14|16');
+    I.selectOption(operator, '<');
+    I.assertEqual(await I.grabValueFrom(number), '');
+    I.selectOption(operator, 'IN');
+    I.fillField(text, '14,abc,16');
+    expectInvalidFilter(I, text);
+
+    I.fillField(text, '14,\u00a016');
+    addFilter(I, 'DOC_ID', 'IN', '15|16');
+    expectInvalidFilter(I, '#filtersTable tr:last-child .integer-list');
+    I.checkOption('#filtersTable tr:last-child .filter-row-select');
+    I.clickCss('#filtersDiv button.btn-danger');
+    addFilter(I, 'AUTHOR_ID', 'IN', '2|5');
+    addFilter(I, 'DATE_CREATED', '=', null);
+    I.dontSeeElementInDOM('#filtersTable tr:last-child .operatorTd option[value=in]');
+    Apps.confirm();
+    Apps.openAppEditor();
+    I.clickCss('#pills-dt-component-datatable-filter-tab');
+    await checkFilter(I, 1, 'DOC_ID', 'IN', '14, 16');
+    await checkFilter(I, 2, 'AUTHOR_ID', 'IN', '2|5');
+    I.seeNumberOfElements('#filtersTable tbody tr', 2);
+    Apps.cancel();
+});
+
+Scenario('Published news list shows only pages selected by the integer IN filter', async ({ I, DT, DTE, Apps }) => {
+    const title = 'autotest-news-in-' + I.getRandomText();
+    const include = '!INCLUDE(/components/news/news-velocity.jsp, groupIds=24, perexNotRequired=true, template=news01, filter[DOCID_ge]=14, filter[DOCID_le]=16';
+    I.amOnPage(testFolder);
+    DT.waitForLoader();
+    DT.clickAddButton();
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-basic-tab');
+    I.fillField('#DTE_Field_title', title);
+    I.fillField('#DTE_Field_navbar', title);
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    await DTE.fillCkeditor('<div id="comma">' + include + ', filter[docid_IN]="14, 16")!</div>' +
+        '<div id="baseline">' + include + ')!</div>' +
+        '<div id="pipe">' + include + ', filter[DOCID_in]="14|16")!</div>' +
+        '<a id="news-search" href="?search%5Bdocid_in%5D=15,16">Search news</a>');
+    DTE.save();
+    newsFilterPageTitle = title;
+    DT.filterEquals('title', title);
+    const id = await I.grabAttributeFrom(locate('#datatableInit tr').withText(title), 'id');
+    I.amOnPage('/showdoc.do?docid=' + id);
+    I.seeNumberOfVisibleElements('#baseline h3 a', 3);
+    for (const list of ['#comma', '#pipe']) {
+        I.seeNumberOfVisibleElements(list + ' h3 a', 2);
+        I.seeElement(list + ' h3 a[href$="/trhy-su-nadalej-vydesene.html"]');
+        I.seeElement(list + ' h3 a[href$="/konsolidacia-napriec-trhmi.html"]');
+    }
+
+    I.clickCss('#news-search');
+    I.waitInUrl('docid_in');
+    I.seeNumberOfVisibleElements('#baseline h3 a', 2);
+    I.seeNumberOfVisibleElements('#comma h3 a', 1);
+    I.seeElement('#comma h3 a[href$="/konsolidacia-napriec-trhmi.html"]');
+
+    Apps.openAppEditor(id);
+    I.clickCss('#pills-dt-component-datatable-filter-tab');
+    await checkFilter(I, 3, 'DOC_ID', 'IN', '14, 16');
+    Apps.cancel();
+});
+
+Scenario('Cleanup published integer IN filter page', ({ I, DT }) => {
+    if (!newsFilterPageTitle) return;
+    I.amOnPage(testFolder);
+    DT.waitForLoader();
+    DT.filterEquals('title', newsFilterPageTitle);
+    const page = locate('#datatableInit tbody tr').withText(newsFilterPageTitle);
+    I.waitForVisible(page);
+    I.seeNumberOfVisibleElements('#datatableInit tbody tr', 1);
+    DT.deleteAll();
+    DT.waitForLoader();
+    I.waitForInvisible(page);
+    newsFilterPageTitle = null;
+});
 
 Scenario('zoznam noviniek', ({ I, DT, DTE }) => {
 

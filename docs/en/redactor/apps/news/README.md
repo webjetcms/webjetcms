@@ -86,9 +86,11 @@ This is used if you have a TOP News section at the top of the homepage where you
 
 ### Filter
 
-In the filter tab, you can define advanced options for displaying news according to database attributes and conditions. `A/AND` is used between individual conditions, so all specified filter conditions must be met.
+On the **Filter** tab, you specify which pages to display. Each page must meet all the specified conditions (`AND`).
 
-![](editor-dialog-filter.png)
+To select multiple pages by ID, select the field `DOC_ID` and the operator `IN`. In the **Value** field, enter, for example, `12, 34, 56` or `12|34|56`. Pages with any of these IDs that also meet the other conditions will be displayed. You can use the operator `IN` with all integer fields. For each field, enter the entire list on one line.
+
+![News filter with DOC_ID field, IN operator and values 12, 34, 56](editor-dialog-filter.png)
 
 ### News
 
@@ -105,9 +107,10 @@ search[fieldName_searchType]=value
 search[title_co]=test
 ```
 
-while the value `searchType` can have the following options:
+You can use the following operators for `searchType`.
 
 - `eq` - ​​exact match
+- `in` - match any integer in the list, for example `search[docid_in]=12,34,56`. If the parameter value is empty (`search[docid_in]=`), the filter is ignored. If an item is missing from the list (`12,,56`) or any value is not a valid integer (`12,abc`), the search will not return any pages.
 - `gt` - ​​more than
 - `ge` - ​​more than including
 - `le` - ​​less than including

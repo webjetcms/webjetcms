@@ -1618,13 +1618,15 @@ public class Tools
 	}
 
 	/**
-	 * Vrati URL vratane pripadnych parametrov (okrem docid)
-	 * @param request
-	 * @return
+	 * Builds a link to the current page, retaining its document ID for docid-based URLs
+	 * and preserving the order of repeated parameter values.
+	 * @param request current request
+	 * @param skipNames additional request parameters to omit when appending the query, or {@code null}
+	 * @return the path with URL-encoded parameters separated by {@code &amp;}
 	 */
 	public static String getBaseLink(HttpServletRequest request, String[] skipNames)
 	{
-		String baseLink = PathFilter.getOrigPath(request);
+		String baseLink = PathFilter.getOrigPathDocId(request);
 		Enumeration<String> parameters = request.getParameterNames();
 		while (parameters.hasMoreElements())
 		{
@@ -1645,11 +1647,11 @@ public class Tools
 		   }
 		   if (skipParam) continue;
 
-		   String[] values = request.getParameterValues(name);
-		   for (int i=0; i<values.length; i++)
+		   String encodedName = URLEncode(name);
+		   for (String value : request.getParameterValues(name))
 		   {
-			   String value = ResponseUtils.filter(values[i]);
-			   baseLink = addParameterToUrl(baseLink, name, value);
+			   String encodedValue = URLEncode(value);
+			   baseLink = addParametersToUrl(baseLink, encodedName + "=" + encodedValue);
 		   }
 		}
 		return baseLink;
