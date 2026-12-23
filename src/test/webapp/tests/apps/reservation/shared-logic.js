@@ -1,4 +1,52 @@
+function clickDate(I, year, month, day) {
+    const formattedMonth = month.toString().padStart(2, '0');
+    const formattedDay = day.toString().padStart(2, '0');
+
+    I.click(locate('div').withAttr({ 'data-vc-date': `${year}-${formattedMonth}-${formattedDay}` }));
+    I.waitForElement(locate(locate('div').withAttr({ 'data-vc-date': `${year}-${formattedMonth}-${formattedDay}`})).find('button').withAttr({'aria-selected':'true'}));
+}
+
+function waitForCalendarUpdate(I) {
+    // The calendar already shows the new dates while the occupancy request can still redraw it and close the picker.
+    I.waitForFunction(() => window.jQuery.active === 0, [], 20);
+}
+
+/**
+ * Select a month in the day booking calendar.
+ * @param {CodeceptJS.I} I
+ * @param {number} year
+ * @param {number} month - starts from 1
+ */
+async function setDate(I, year, month) {
+    waitForCalendarUpdate(I);
+    I.clickCss("button.vc-year");
+    I.waitForVisible(".vc-years");
+
+    const yearSelector = `button[data-vc-years-year='${year}']`;
+
+    // The occupancy refresh closes the year picker. Advance through the available years and reopen it.
+    for (let i = 0; i < 12 && !await I.grabNumberOfVisibleElements(yearSelector); i++) {
+        I.click(locate('button[data-vc-years-year]').last());
+        waitForCalendarUpdate(I);
+        I.clickCss("button.vc-year");
+        I.waitForVisible(".vc-years");
+    }
+    I.waitForVisible(yearSelector, 5);
+    I.clickCss(yearSelector);
+    waitForCalendarUpdate(I);
+    I.clickCss("button.vc-month");
+    I.waitForVisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
+    I.clickCss("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
+    I.waitForInvisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
+    waitForCalendarUpdate(I);
+
+    const monthId = month < 10 ? "0" + month : "" + month;
+    I.waitForVisible("div.vc-date[data-vc-date='" + year + "-" + monthId + "-01']");
+}
+
 module.exports = {
+    setDate,
+    clickDate,
 
     verifyReservationPrice(I, reservationObjectName, dateFrom, dateTo, timeFrom, timeTo, expectedPrice) {
         // Nastav rezerváciu

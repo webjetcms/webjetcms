@@ -105,6 +105,24 @@ module.exports = {
         }
     },
 
+    /** Run body checks in the message document, then return to the mailbox for headers and actions. */
+    withinContent(callback) {
+        const provider = this.getTempmailProvider();
+        if (provider.withinContent) return provider.withinContent(callback);
+        return callback(provider.getContentSelector());
+    },
+
+    /** Read all answers, including unchecked fields, even when the mail client strips the form tag. */
+    grabFormAnswers(formName) {
+        return this.withinContent(async content => {
+            const form = `${content} form[name="formMailForm-${formName}"]`;
+            // TempMail Plus keeps WebJET's outer div but removes the form inside it.
+            const answers = content === "body" ? `${form}, body > div:only-child:not(:has(form))` : form;
+            await I.waitForElement(answers, 10);
+            return I.grabHTMLFrom(answers);
+        });
+    },
+
     getContentSelector() {
         var provider = this.getTempmailProvider();
         if (provider && provider.getContentSelector) {

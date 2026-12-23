@@ -201,6 +201,7 @@ Device tracking can be disabled by setting the configuration variable `adminNewD
 
 ### Websites
 
+- Statistics - renewed [Click Map](redactor/apps/stat/heat-map.md) with support for different window widths, fixed containers and preview of historical page versions. Measurement is enabled in a template or template group and respects consent to statistical cookies (#318).
 - Page editor - new menu [Styles](redactor/webpages/working-in-editor/README.md#working-with-styles-and-text-formatting). It displays active styles with the option to remove them and allows you to select the edited paragraph, column or entire section. For proper functionality, it is necessary to have correctly set [CSS selectors](frontend/page-builder/blocks.md#structure-selectors) and created [additional comments](frontend/examples/template-bare/README.md#searching-and-style-groups) in the CSS file of the website. (#356).
 
 <div class="video-container">
@@ -512,6 +513,8 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 ### Bug fixes
 
+- [Database cleaning](sysadmin/data-deleting/README.md) - when bulk deleting page history, the currently published versions, scheduled versions, and versions awaiting approval will be preserved (#320).
+- Statistics - when a table is missing, a brief error message is written in the entire section without an exception stack trace. Other database errors retain a detailed trace (#318).
 - Websites - after renaming or moving a folder, its subfolders can be immediately searched for by the new full path (#428).
 - Websites - bulk changes to folder properties, such as menu display, will also apply to subfolders just created on another cluster node (#428).
 - Web pages - when deleting a page just created on another cluster node, a confirmation window with a list of mirrored pages opens even before the local cache is synchronized (#428).
@@ -614,6 +617,7 @@ In one WebJET CMS you can have multiple (dozens) domains and subsequently have s
 
 #### Groundbreaking changes
 
+- Clickmap – search for the expression `sk.iway.iwcm.components.stat.StatApp` and the path `/components/stat/heat_map_tracker.jsp` in pages including shared headers and footers. Transfer the original selector `container` to the appropriate template, remove the entire original application embedding and publish the pages. Turn on measurement by selecting **Statistics + clickmap** in the template or template group. [Migration procedure](redactor/apps/stat/heat-map.md#migration-from-older-component)
 - Forms - for classic forms and the Form application, the encryption key is easily loaded exclusively from the form's server settings. If it was previously entered only in the HTML field `encryptKey`, transfer it to the **Encryption key** field in the administration. The parameter sent by the visitor no longer affects encryption. More in the [Form encryption] guide (redactor/apps/form/encryption.md#setting-up-the-public-key-for-a-form) (#376).
 - Databases - the minimum supported version is MariaDB 10.11 LTS or MySQL 8.4 LTS. Before updating WebJET CMS on an older server, update the database according to the manufacturer's instructions. Details and requirements for the updated JDBC driver are in the [installation guide](install/setup/README.md#basic-requirements-for-server) (#349).
 - Statistics - browsers are saved without version numbers after updating, which change very often these days. After deploying this version, it is necessary to start the migration of historical statistics to URL `/admin/v9/settings/stat-browser-migration/`, without completing it, historical data will remain divided by browser version number (#303).

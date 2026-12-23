@@ -142,6 +142,7 @@ private String[] safePages = new String[] {
 	"/components/server_monitoring/monitor.jsp",
 	"/components/site_browser/site_browser.jsp",
 	"/components/slider/slider.jsp",
+	"/components/stat/heat_map_tracker.jsp",
 	"/components/stat/stat_async_ajax.jsp",
 
 	"/components/top-public-ajax.jsp",

@@ -2,6 +2,7 @@ Feature('apps.reservation.day-book-app');
 
 const assert = require('assert');
 const SL = require("./shared-logic");
+const { setDate, clickDate } = SL;
 const TempMail = require('../../../pages/TempMail');
 
 let randomNumber;
@@ -258,9 +259,11 @@ Scenario('Check emails - need approve', async ({ I, DT, DTE, TempMail }) => {
     TempMail.openLatestEmail();
 
     I.see("Vytvorenie rezervácie");
-    I.see(`Dobrý deň ${authorName} Playwright2`);
-    I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
-    I.see("bola vytvorená a čaká na schválenie.");
+    await TempMail.withinContent(() => {
+        I.see(`Dobrý deň ${authorName} Playwright2`);
+        I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
+        I.see("bola vytvorená a čaká na schválenie.");
+    });
     TempMail.deleteCurrentEmail();
 
     I.say("Log as approver and reject reservation");
@@ -273,9 +276,11 @@ Scenario('Check emails - need approve', async ({ I, DT, DTE, TempMail }) => {
     await TempMail.login("webjetcustomer");
     TempMail.openLatestEmail();
     I.see("Zamietnutie rezervácie");
-    I.see(`Dobrý deň ${authorName} Playwright2`);
-    I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
-    I.see("bola zamietnutá schvaľovateľom : Tester Playwright .");
+    await TempMail.withinContent(() => {
+        I.see(`Dobrý deň ${authorName} Playwright2`);
+        I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
+        I.see("bola zamietnutá schvaľovateľom : Tester Playwright .");
+    });
     TempMail.deleteCurrentEmail();
 });
 
@@ -316,9 +321,11 @@ Scenario('Check emails - DONT need approve', async ({ I, DT, DTE, TempMail }) =>
     TempMail.openLatestEmail();
 
     I.see("Vytvorenie rezervácie");
-    I.see(`Dobrý deň ${authorName} Playwright`);
-    I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
-    I.see("bola vytvorená a schválená.");
+    await TempMail.withinContent(() => {
+        I.see(`Dobrý deň ${authorName} Playwright`);
+        I.see(`Vaša rezervácia objektu ${reservationObjectNameB} na celý deň v termíne`);
+        I.see("bola vytvorená a schválená.");
+    });
     TempMail.deleteCurrentEmail();
 });
 
@@ -360,14 +367,6 @@ function submitReservation(I, requiresApproval = false) {
         I.waitForText('Vaša rezervácia bola úspešne vytvorená a teraz čaká na schválenie.', 10);
 }
 
-function clickDate(I, year, month, day) {
-    const formattedMonth = month.toString().padStart(2, '0');
-    const formattedDay = day.toString().padStart(2, '0');
-
-    I.click(locate('div').withAttr({ 'data-vc-date': `${year}-${formattedMonth}-${formattedDay}` }));
-    I.waitForElement(locate(locate('div').withAttr({ 'data-vc-date': `${year}-${formattedMonth}-${formattedDay}`})).find('button').withAttr({'aria-selected':'true'}));
-}
-
 function checkOccupancy(I, year, month, day, fraction){
     const formattedMonth = month.toString().padStart(2, '0');
     const formattedDay = day.toString().padStart(2, '0');
@@ -396,43 +395,6 @@ function checkCheckOutOnly(I, year, month, day) {
     I.moveCursorTo(locate('div').withAttr({ 'data-vc-date': `${year}-${formattedMonth}-${formattedDay}` }));
     I.waitForElement('.vc-date__popup.custom-popup[data-vc-date-popup]', 5);
     I.see('Check-out ONLY', '.vc-date__popup.custom-popup[data-vc-date-popup]');
-}
-
-function waitForCalendarUpdate(I) {
-    // The calendar already shows the new dates while the occupancy request can still redraw it and close the picker.
-    I.waitForFunction(() => window.jQuery.active === 0, [], 20);
-}
-
-/**
- * Set Date
- * @param {number} year
- * @param {number} month - starts from 1
- */
-async function setDate(I, year, month) {
-    waitForCalendarUpdate(I);
-    I.clickCss("button.vc-year");
-    I.waitForVisible(".vc-years");
-
-    const yearSelector = `button[data-vc-years-year='${year}']`;
-
-    for (let i = 0; i < 12; i++) {
-    if (await I.grabNumberOfVisibleElements(yearSelector)) {
-        await I.clickCss(yearSelector);
-        break;
-    }
-    await I.clickCss('.vc-arrow.vc-arrow_next');
-    await I.wait(0.5);
-    }
-
-    waitForCalendarUpdate(I);
-    I.clickCss("button.vc-month");
-    I.waitForVisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
-    I.clickCss("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
-    I.waitForInvisible("button.vc-months__month[data-vc-months-month='" + (month - 1) + "']");
-    waitForCalendarUpdate(I);
-
-    const monthId = month < 10 ? "0" + month : "" + month;
-    I.waitForVisible("div.vc-date[data-vc-date='" + year + "-" + monthId + "-01']");
 }
 
 async function deleteFilteredReservations(DT, I, filter, value) {
