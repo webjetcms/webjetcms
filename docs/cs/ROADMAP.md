@@ -81,7 +81,7 @@ Zvažujeme rozšíření [nástrojů pro vyhledávače](redactor/apps/seo/README
 - [x] +Administrace - odstranit závislost na `Vue.js` a nahradit interní komponenty nativními webovými komponenty (#58722).
 - [ ] +Upravit načítání admin části tak, aby se vyměnilo přes volání REST služby pouze vnitřek stránky, nikoli kompletní reload HTML kódu.
 - [x] +Vylepšit úvodní stránku administrace - dynamické bloky, možnost vlastního nastavení co se zobrazí, užitečné informace a bloky (#332).
-- [x] V aplikaci Novinky můžete vybrat více stránek podle `DOC_ID` pomocí operátoru `IN` (#58914).
+- [x] V aplikaci Novinky lze vybrat více stránek podle `DOC_ID` pomocí operátoru `IN` (#58914).
 - [x] +AI - upravit vytváření `chunk` tak, aby pokud možno začínali a končili na hranicích vět nebo slov (#58778).
 - [x] +Webové stránky - konfigurovatelné výchozí zobrazení pro uživatele bez vlastního nastavení (`webpagesTreeDefaultSettings`), ve výchozím nastavení uspořádat vzestupně podle pořadí; zobrazení ID a pořadí lze zapnout v konfiguraci (#368).
 - [x] +Webové stránky - hromadné přidání a odebrání značky i skupiny uživatelů při zachování ostatních skupin přes menu Další akce, do kterého byl přesunut i Import/Export (#368).

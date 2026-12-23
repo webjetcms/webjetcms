@@ -81,7 +81,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [x] +Administration - remove dependency on `Vue.js` and replace internal components with native web components (#58722).
 - [ ] +Modify the loading of the admin section so that only the inside of the page is replaced via a REST service call, not a complete reload of the HTML code.
 - [x] +Improve the administration homepage - dynamic blocks, ability to customize what is displayed, useful information and blocks (#332).
-- [x] In News, you can select multiple pages by `DOC_ID` using the `IN` operator (#58914).
+- [x] In the News app, multiple pages can be selected by `DOC_ID` using the `IN` operator (#58914).
 - [x] +AI - adjust `chunk` generation so that they start and end at sentence or word boundaries where possible (#58778).
 - [x] +Websites - configurable default view for user without custom setting (`webpagesTreeDefaultSettings`), default to ascending order; ID and order display can be enabled in configuration (#368).
 - [x] +Websites - bulk addition and removal of tags and user groups while preserving other groups via the More Actions menu, to which Import/Export (#368) has also been moved.

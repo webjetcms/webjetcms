@@ -1,9 +1,14 @@
 package sk.iway.iwcm;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.net.URI;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.web.util.HtmlUtils;
 
 class ToolsGetBaseLinkTest {
 
@@ -27,5 +32,22 @@ class ToolsGetBaseLinkTest {
 
         assertEquals("/news/?search%5Bdocid_in%5D=14%2C15&amp;search%5Bdocid_in%5D=16%7C17",
                 Tools.getBaseLink(request, null));
+    }
+
+    @Test
+    void preservesTextAndRepeatedIdsWhenFollowingAPagingLink() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("path_filter_orig_path", "/news/");
+        request.addParameter("search[title_co]", "R&D");
+        request.addParameter("search[docid_in]", "14", "16");
+
+        String baseLink = Tools.getBaseLink(request, new String[] { "page" });
+        String nextPageLink = Tools.addParameterToUrlNoAmp(baseLink, "page", "2");
+        URI nextPageUri = URI.create(HtmlUtils.htmlUnescape(nextPageLink));
+        MockHttpServletRequest nextRequest = MockMvcRequestBuilders.get(nextPageUri).buildRequest(request.getServletContext());
+
+        assertEquals("R&D", nextRequest.getParameter("search[title_co]"));
+        assertArrayEquals(new String[] { "14", "16" }, nextRequest.getParameterValues("search[docid_in]"));
+        assertEquals("2", nextRequest.getParameter("page"));
     }
 }

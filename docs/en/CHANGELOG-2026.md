@@ -50,7 +50,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ### Websites
 
-- In [News](redactor/apps/news/README.md#filter), use the `IN` operator to select multiple pages by ID or enter a list of values for any other integer field (#58914).
+- In the [News] application (redactor/apps/news/README.md#filter), you can use the `IN` operator to select multiple pages by ID or specify a list of values for another integer field (#58914).
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
 ### File Explorer

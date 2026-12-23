@@ -86,11 +86,11 @@ This is used if you have a TOP News section at the top of the homepage where you
 
 ### Filter
 
-On the **Filter** tab, choose which pages to display. Each page must meet all the conditions you specify (`AND`).
+On the **Filter** tab, you specify which pages to display. Each page must meet all the specified conditions (`AND`).
 
-To select several pages by ID, choose `DOC_ID` and the `IN` operator. In **Value**, enter a list such as `12, 34, 56` or `12|34|56`. The list shows pages that match any of these IDs and meet the other conditions. You can use `IN` with any integer field. Enter all values for each field in a single row.
+To select multiple pages by ID, select the field `DOC_ID` and the operator `IN`. In the **Value** field, enter, for example, `12, 34, 56` or `12|34|56`. Pages with any of these IDs that also meet the other conditions will be displayed. You can use the operator `IN` with all integer fields. For each field, enter the entire list on one line.
 
-![News filter using the IN operator for page IDs 12, 34, and 56](editor-dialog-filter.png)
+![News filter with DOC_ID field, IN operator and values 12, 34, 56](editor-dialog-filter.png)
 
 ### News
 
@@ -107,10 +107,10 @@ search[fieldName_searchType]=value
 search[title_co]=test
 ```
 
-The following operators are available for `searchType`.
+You can use the following operators for `searchType`.
 
 - `eq` - ​​exact match
-- `in` - matches any integer in a list, for example `search[docid_in]=12,34,56`. If the parameter value is empty (`search[docid_in]=`), the search ignores this filter. If the list contains an empty entry (`12,,56`) or an invalid integer (`12,abc`), the search returns no pages.
+- `in` - match any integer in the list, for example `search[docid_in]=12,34,56`. If the parameter value is empty (`search[docid_in]=`), the filter is ignored. If an item is missing from the list (`12,,56`) or any value is not a valid integer (`12,abc`), the search will not return any pages.
 - `gt` - ​​more than
 - `ge` - ​​more than including
 - `le` - ​​less than including

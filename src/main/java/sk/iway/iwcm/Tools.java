@@ -1649,7 +1649,7 @@ public class Tools
 		   String encodedName = URLEncode(name);
 		   for (String value : request.getParameterValues(name))
 		   {
-			   String encodedValue = URLEncode(ResponseUtils.filter(value));
+			   String encodedValue = URLEncode(value);
 			   baseLink = addParametersToUrl(baseLink, encodedName + "=" + encodedValue);
 		   }
 		}

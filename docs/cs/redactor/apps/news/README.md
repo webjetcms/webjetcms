@@ -86,7 +86,7 @@ Používá se to v případě, že máte na úvodní stránce v horní části s
 
 ### Filtr
 
-Na kartě **Filtr** určíte, které stránky se mají zobrazit. Každá stránka musí splňovat všechny zadané podmínky (`AND`).
+Na kartě **Filter** určíte, které stránky se mají zobrazit. Každá stránka musí splňovat všechny zadané podmínky (`AND`).
 
 Chcete-li vybrat více stránek podle ID, zvolte pole `DOC_ID` a operátor `IN`. Do pole **Hodnota** zadejte například `12, 34, 56` nebo `12|34|56`. Zobrazí se stránky s kterýmkoli z těchto ID, které splňují i ostatní podmínky. Operátor `IN` můžete použít u všech celočíselných polí. Pro každé pole zadejte celý seznam do jednoho řádku.
 
