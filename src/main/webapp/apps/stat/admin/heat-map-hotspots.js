@@ -63,8 +63,9 @@ export class HeatMapHotspots {
 
     values(clicks) {
         const total = this.report.totalClicks;
-        return {clicks: clicks.toLocaleString(), total: total.toLocaleString(),
-            percent: (total > 0 ? 100 * clicks / total : 0).toLocaleString(undefined, {maximumFractionDigits: 1})};
+        const {formatNumber} = this.viewer;
+        return {clicks: formatNumber(clicks), total: formatNumber(total),
+            percent: formatNumber(total > 0 ? 100 * clicks / total : 0)};
     }
 
     populate() {

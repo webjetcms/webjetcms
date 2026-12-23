@@ -8,6 +8,8 @@ export class HeatMapViewer {
     constructor(element, texts) {
         this.element = element;
         this.texts = texts;
+        const locale = window.userLng === "cz" ? "cs" : window.userLng || "sk";
+        this.formatNumber = new Intl.NumberFormat(locale, {maximumFractionDigits: 1}).format;
         this.api = "/admin/rest/stat/heat-map";
         this.params = new URLSearchParams(window.location.search);
         this.docId = Number(this.params.get("docId"));
@@ -176,7 +178,7 @@ export class HeatMapViewer {
             option.dataset.mode = item.mode || "DOCUMENT";
             const label = item.mode === "CONTAINER" ? this.texts.container : this.texts.window;
             option.textContent = label + " " + item.width + " px";
-            if (!this.comparing) option.textContent += " · " + this.texts.clicks + ": " + (previewOnly ? 0 : item.clicks).toLocaleString();
+            if (!this.comparing) option.textContent += " · " + this.texts.clicks + ": " + this.formatNumber(previewOnly ? 0 : item.clicks);
             this.nodes.Width.append(option);
         }
         if ([...this.nodes.Width.options].some(option => option.value === requestedValue)) this.nodes.Width.value = requestedValue;
@@ -417,7 +419,7 @@ class HeatMapPreview {
     }
 
     updateSummary(clicks) {
-        this.nodes.TotalClicks.textContent = this.texts.clicks + ": " + clicks.toLocaleString();
+        this.nodes.TotalClicks.textContent = this.texts.clicks + ": " + this.viewer.formatNumber(clicks);
         this.nodes.ScaleSummary.textContent = this.viewer.nodes.Scale.selectedOptions[0].textContent;
         this.nodes.Summary.hidden = false;
     }

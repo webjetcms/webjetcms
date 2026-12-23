@@ -11,11 +11,12 @@ const adminPath = path.resolve(__dirname, "../../../main/webapp/apps/stat/admin"
 test("container groups restore their offset at the representative viewport and hide mismatched maps", {timeout: 60000}, async t => {
     const browser = await chromium.launch({headless: true, ignoreDefaultArgs: ["--hide-scrollbars"]});
     t.after(() => browser.close());
-    const page = await browser.newPage({viewport: {width: 1024, height: 1000}});
+    const page = await browser.newPage({locale: "en-US", viewport: {width: 1024, height: 1000}});
+    await page.addInitScript(() => { window.userLng = "sk"; });
     page.setDefaultTimeout(10000);
     const markup = fs.readFileSync(path.join(adminPath, "heat-map-details.html"), "utf8").split('<section id="heatMapViewer"')[1];
     const texts = {loading: "Loading", error: "Error", previewError: "Preview error", clicks: "Clicks",
-        areaLoading: "Counting", areaResult: "Area: {clicks} of {total} clicks", version: "Version", versionA: "Version A", versionB: "Version B",
+        areaLoading: "Counting", areaResult: "Area: {clicks} of {total} clicks · {percent}%", version: "Version", versionA: "Version A", versionB: "Version B",
         container: "Container", window: "Window", containerMissing: "Missing container {width} px",
         empty: "No clicks", emptyWidth: "No clicks at this width", hotspot: "Hotspot {rank}", hotspotsLoading: "Loading hotspots",
         hotspotsError: "Hotspot error", hotspotsTop: "Top {count}: {clicks} clicks · {percent}%",
@@ -39,17 +40,17 @@ test("container groups restore their offset at the representative viewport and h
         if (/\/heat-map-(viewer|area|hotspots)\.js$/.test(url.pathname)) return route.fulfill({contentType: "text/javascript", body: fs.readFileSync(path.join(adminPath, path.basename(url.pathname)), "utf8")});
         if (url.pathname.endsWith("heat-map.css")) return route.fulfill({contentType: "text/css", body: fs.readFileSync(path.join(adminPath, "heat-map.css"), "utf8")});
         if (url.pathname.endsWith("/widths")) return route.fulfill({json: emptyReport ? [] : [
-            {width: 1140, mode: "CONTAINER", clicks: 20, previewWidth: 1369},
+            {width: 1140, mode: "CONTAINER", clicks: 32, previewWidth: 1369},
             {width: 1140, mode: "DOCUMENT", clicks: 2, previewWidth: 1140}]});
-        if (url.pathname.endsWith("/metadata")) return route.fulfill({json: {title: "Preview", source: "current", tileSize: 1024, clicks: 20, versions,
+        if (url.pathname.endsWith("/metadata")) return route.fulfill({json: {title: "Preview", source: "current", tileSize: 1024, clicks: 32, versions,
             previewWidth: url.searchParams.get("mode") === "CONTAINER" ? 1369 : 1140, containerSelector: ".container"}});
-        if (url.pathname.endsWith("/area")) return route.fulfill({json: {clicks: 5, totalClicks: 20}});
+        if (url.pathname.endsWith("/area")) return route.fulfill({json: {clicks: 4, totalClicks: 32}});
         if (url.pathname.endsWith("/hotspots")) {
             hotspotRequests.push(url);
             if (hotspotFailure) return route.fulfill({status: 500, body: "autotest error"});
-            return route.fulfill({json: {totalClicks: 20, hotspots: [
-                {x1: 980, y1: 280, x2: 1100, y2: 400, x: 1040, y: 350, clicks: 13},
-                {x1: 440, y1: 2240, x2: 560, y2: 2360, x: 487, y: 2300, clicks: 5}
+            return route.fulfill({json: {totalClicks: 32, hotspots: [
+                {x1: 980, y1: 280, x2: 1100, y2: 400, x: 1040, y: 350, clicks: 20},
+                {x1: 440, y1: 2240, x2: 560, y2: 2360, x: 487, y: 2300, clicks: 8}
             ]}});
         }
         if (url.hostname === "cdn.example") {
@@ -78,7 +79,7 @@ test("container groups restore their offset at the representative viewport and h
     await page.goto("https://heatmap.test/view?docId=11");
     await page.locator("#heatMapTiles img").first().waitFor();
     assert.deepEqual(await page.locator("#heatMapWidth option").allTextContents(), [
-        "Container 1140 px · Clicks: 20", "Window 1140 px · Clicks: 2"]);
+        "Container 1140 px · Clicks: 32", "Window 1140 px · Clicks: 2"]);
     const frame = page.frames().find(item => item.url().includes("/html/preview"));
     const previewUrl = frame.url();
     async function checkPreviewScripts(context) {
@@ -93,6 +94,11 @@ test("container groups restore their offset at the representative viewport and h
     assert.equal(await frame.evaluate(() => innerWidth), 1369);
     assert.equal(await page.locator("#heatMapTiles").evaluate(el => el.style.transform), "translate(114.5px, 0px)");
     assert.ok(tiles.every(url => url.searchParams.get("mode") === "CONTAINER" && url.searchParams.get("width") === "1140"));
+    await t.test("hotspot shares follow the administration language even in an English browser", async () => {
+        await page.locator("#heatMapHotspotTop").waitFor();
+        assert.equal(await page.locator("#heatMapHotspotTop").textContent(), "Top 2: 28 clicks · 87,5%");
+        assert.equal(await page.locator("#heatMapHotspotOther").textContent(), "Other: 4 clicks · 12,5%");
+    });
     await t.test("ranked rows select and scroll to recorded regions without changing the source width", async () => {
         const rows = page.locator("#heatMapHotspotList button");
         await rows.nth(1).waitFor();
@@ -100,7 +106,7 @@ test("container groups restore their offset at the representative viewport and h
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.getElementById("heatMapFrame").contentWindow.scrollY > 1000);
         assert.equal(await rows.nth(1).getAttribute("aria-pressed"), "true");
-        assert.equal(await page.locator("#heatMapHotspotResult").textContent(), "Hotspot 2: 5 of 20 clicks · 25%");
+        assert.equal(await page.locator("#heatMapHotspotResult").textContent(), "Hotspot 2: 8 of 32 clicks · 25%");
         assert.equal(await page.locator("#heatMapHotspotBox").evaluate(el => el.style.left), "554.5px");
         await page.selectOption("#heatMapScale", "0.5");
         await page.waitForFunction(() => document.querySelector('#heatMapHotspotMarkers button[aria-pressed="true"]').style.width === "56px");
@@ -110,6 +116,10 @@ test("container groups restore their offset at the representative viewport and h
         await page.selectOption("#heatMapScale", "1");
         await page.locator("#heatMapSelectArea").click();
         assert.equal(await page.locator("#heatMapHotspotLayer").isVisible(), false);
+        const layer = page.locator("#heatMapAreaLayer");
+        await layer.dragTo(layer, {sourcePosition: {x: 150, y: 80}, targetPosition: {x: 250, y: 150}});
+        await page.locator('#heatMapAreaResult[aria-busy="false"]').waitFor();
+        assert.equal(await page.locator("#heatMapAreaCount").textContent(), "Area: 4 of 32 clicks · 12,5%");
         await rows.first().click();
         const viewport = await page.locator("#heatMapViewport").boundingBox();
         const box = await page.locator("#heatMapHotspotBox").boundingBox();

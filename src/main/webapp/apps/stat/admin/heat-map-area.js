@@ -93,9 +93,10 @@ export class HeatMapArea {
                 {width: this.preview.groupWidth, mode: this.preview.mode, ...this.bounds}, signal);
             if (signal.aborted) return;
             const percent = result.totalClicks > 0 ? 100 * result.clicks / result.totalClicks : 0;
+            const {formatNumber} = this.viewer;
             this.nodes.AreaCount.textContent = this.viewer.texts.areaResult
-                .replace("{clicks}", result.clicks.toLocaleString()).replace("{total}", result.totalClicks.toLocaleString())
-                .replace("{percent}", percent.toLocaleString(undefined, {maximumFractionDigits: 1}));
+                .replace("{clicks}", formatNumber(result.clicks)).replace("{total}", formatNumber(result.totalClicks))
+                .replace("{percent}", formatNumber(percent));
         } catch (error) {
             if (!signal.aborted) this.nodes.AreaCount.textContent = this.viewer.texts.areaError;
         } finally {

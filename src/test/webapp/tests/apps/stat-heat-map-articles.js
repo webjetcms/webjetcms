@@ -162,13 +162,15 @@ Scenario("generates article heatmap clicks across viewport widths", async ({ I, 
     for (const width of widths) {
         I.amOnPage(adminUrl);
         const baseline = await I.executeScript(async ({pages, dateRange}) => {
-            return Promise.all(pages.map(async page => {
+            const baseline = [];
+            for (const page of pages) {
                 const api = `/admin/rest/stat/heat-map/widths?docId=${page.docId}&dateRange=${dateRange}`;
                 const response = await fetch(api, {cache: "no-store", headers: {"X-CSRF-Token": window.csrfToken}});
-                if (!response.ok) throw new Error(`Cannot read heatmap baseline: HTTP ${response.status}`);
+                if (!response.ok) throw new Error(`Cannot read heatmap baseline for ${page.docId}: HTTP ${response.status}`);
                 const groups = await response.json();
-                return {docId: page.docId, api, groups};
-            }));
+                baseline.push({docId: page.docId, api, groups});
+            }
+            return baseline;
         }, {pages, dateRange});
 
         I.amOnPage(pages[0].url);
@@ -220,25 +222,33 @@ Scenario("generates article heatmap clicks across viewport widths", async ({ I, 
         I.relogin("admin");
         I.amOnPage(adminUrl);
         // This Playwright version treats an async predicate as truthy before it resolves. Poll synchronous state.
+        // Allow for the minute-based StatWriteBuffer flush and a further cache refresh.
         I.waitForFunction(baseline => {
-            const state = window.autotestArticleHeatMapPoll || (window.autotestArticleHeatMapPoll = {nextCheck: 0, pending: false});
+            const state = window.autotestArticleHeatMapPoll || (window.autotestArticleHeatMapPoll = {nextCheck: 0, pending: false, results: []});
             if (state.error) throw new Error(state.error);
-            if (state.results?.every(item => item.added >= item.expected)) return true;
+            if (state.results.length === baseline.length) return true;
             if (state.pending || Date.now() < state.nextCheck) return false;
-            state.nextCheck = Date.now() + 2000;
             state.pending = true;
-            Promise.all(baseline.map(async item => {
-                const response = await fetch(item.api, {cache: "no-store", headers: {"X-CSRF-Token": window.csrfToken}});
-                if (!response.ok) throw new Error(`Cannot verify heatmap for ${item.docId}: HTTP ${response.status}`);
-                const groups = await response.json();
-                const relevantClicks = rows => rows.filter(group => group.mode === "CONTAINER" ? item.containerWidths.includes(group.width)
-                    : group.width === item.width).reduce((sum, group) => sum + group.clicks, 0);
-                return {docId: item.docId, added: relevantClicks(groups) - relevantClicks(item.groups), expected: item.expected, groups};
-            })).then(results => { state.results = results; })
-                .catch(error => { state.error = error.message; })
-                .finally(() => { state.pending = false; });
+            // Read one report at a time and stop querying articles whose clicks are already stored.
+            async function checkReports() {
+                for (const item of baseline) {
+                    if (state.results.some(result => result.docId === item.docId)) continue;
+                    const response = await fetch(item.api, {cache: "no-store", headers: {"X-CSRF-Token": window.csrfToken}});
+                    if (!response.ok) throw new Error(`Cannot verify heatmap for ${item.docId}: HTTP ${response.status}`);
+                    const groups = await response.json();
+                    const relevantClicks = rows => rows.filter(group => group.mode === "CONTAINER" ? item.containerWidths.includes(group.width)
+                        : group.width === item.width).reduce((sum, group) => sum + group.clicks, 0);
+                    const added = relevantClicks(groups) - relevantClicks(item.groups);
+                    if (added >= item.expected) state.results.push({docId: item.docId, added, expected: item.expected, groups});
+                }
+            }
+            checkReports().catch(error => { state.error = error.message; }).finally(() => {
+                // HeatMapRestController caches /widths for 30 seconds, even with cache: "no-store".
+                state.nextCheck = Date.now() + 30000;
+                state.pending = false;
+            });
             return false;
-        }, baseline, 90);
+        }, baseline, 130);
         const results = await I.executeScript(() => window.autotestArticleHeatMapPoll.results);
         for (const result of results) {
             I.assertAbove(result.added, result.expected - 1, `Missing stored clicks for ${result.docId} at ${width}px.`);
