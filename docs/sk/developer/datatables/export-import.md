@@ -96,6 +96,7 @@ V anotácii ```@DatatableColumn``` je možné použiť nasledovné možnosti
 
 - ```@DataTableColumnEditorAttr(key = "data-dt-import-updateByColumn", value = "PROPERTY")``` - v dialógu pre import nastaví pre tento stĺpec vyhľadávanie podľa stĺpca ```PROPERTY```. Potrebné ak napr. v ```editorFields``` prepisujete nejakú vlastnosť (napr. ```login```) ale pri importe potrebujete v databáze vyhľadávať/párovať podľa pôvodného atribútu ```login```.
 - ```@DataTableColumnEditorAttr(key = "data-dt-import-hidden", value = "true")``` - takto anotovaný atribút sa v dialógu pre import nezobrazí.
+- ```@DataTableColumnEditorAttr(key = "data-dt-import-skip-empty", value = "true")``` - Pri importe výberového poľa sa prázdna bunka alebo bunka obsahujúca iba medzery preskočí ešte pred prevodom názvu na ID. Pri aktualizácii sa tak zachová pôvodná hodnota. Explicitná hodnota `0` sa importuje.
 - ```@DataTableColumn(className = "not-export")``` - stĺpec s CSS triedou ```not-export``` sa nebude exportovať.
 
 ### Špeciálny typ importu

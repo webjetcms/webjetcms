@@ -104,7 +104,7 @@ class CustomFieldsRestControllerTest {
         stored.setTemplatesGroupId(8L);
         var submitted = mapper.readValue("{\"id\":1,\"entityId\":null,\"installName\":\"NEW\"}", CustomFieldsEntity.class);
         ReflectionTestUtils.invokeMethod(controller, "setImporting", true);
-        ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("id", "entityId", "installName"));
+        ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("id", "entityId", "installName", "templatesGroupId"));
 
         try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
             tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
@@ -114,6 +114,10 @@ class CustomFieldsRestControllerTest {
             assertEquals("new", stored.getInstallName());
             assertEquals(8L, stored.getTemplatesGroupId());
             assertEquals(42L, stored.getEntityId());
+
+            var clearGroup = mapper.readValue("{\"id\":1,\"templatesGroupId\":0}", CustomFieldsEntity.class);
+            controller.copyEntityIntoOriginal(clearGroup, stored);
+            assertEquals(0L, stored.getTemplatesGroupId());
         }
     }
 

@@ -188,6 +188,33 @@ test("Exported empty values clear numbers and dates without bypassing select opt
     assert.equal(requests[0].data[1].status, 1);
 });
 
+test("Updating template groups skips blank cells before option lookup and preserves explicit zero", {timeout: 5000}, async t => {
+    const fields = [
+        {name: "id", data: "id", label: "ID"},
+        {name: "templatesGroupId", data: "templatesGroupId", label: "Template group", type: "select", attr: {"data-dt-import-skip-empty": "true"}},
+        {name: "status", data: "status", label: "Status", type: "select"}
+    ];
+    const [request] = await importWorkbook(t, fields, [
+        ["id", "templatesGroupId", "status"],
+        [1],
+        [2, "", ""],
+        [3, "  ", "  "],
+        [4, 0],
+        [5, "0"],
+        [6, " Products "]
+    ], 25, {"templatesGroupId-": "0", "templatesGroupId-Products": "8", "status-": "0"});
+
+    assert.deepEqual(request.importedColumns, ["id", "templatesGroupId", "status"]);
+    for (const index of [0, 1, 2]) {
+        assert.equal(Object.hasOwn(request.data[index], "templatesGroupId"), false);
+    }
+    assert.equal(request.data[1].status, "0", "Unmarked selects still resolve their empty option");
+    assert.equal(request.data[2].status, "0");
+    assert.equal(request.data[3].templatesGroupId, 0);
+    assert.equal(request.data[4].templatesGroupId, "0");
+    assert.equal(request.data[5].templatesGroupId, "8");
+});
+
 test("Missing multi-select cells stay omitted while supplied options and explicit empty strings are imported", {timeout: 5000}, async t => {
     const fields = [
         {name: "id", data: "id", label: "ID"},

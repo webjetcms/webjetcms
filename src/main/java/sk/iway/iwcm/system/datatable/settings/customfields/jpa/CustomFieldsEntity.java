@@ -107,7 +107,8 @@ public class CustomFieldsEntity {
     private Long bonusEntityId;
 
     @Column(name = "templates_group_id")
-    @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.templatesGroupId", tab = "bonus", className = "ai-off")
+    @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.templatesGroupId", tab = "bonus", className = "ai-off",
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "data-dt-import-skip-empty", value = "true")))
     private Long templatesGroupId;
 
     @Column(name = "install_name", length = 128)
