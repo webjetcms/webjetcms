@@ -28,6 +28,7 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
+import sk.iway.iwcm.doc.TemplatesGroupDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.system.datatable.json.LabelValue;
 import sk.iway.iwcm.system.multidomain.DomainIdScopeResolver;
@@ -146,7 +147,13 @@ public class CustomFieldsService {
             TemplateDetails template = hasId(templateId) && templateId <= Integer.MAX_VALUE
                 ? TemplatesDB.getInstance().getTemplate(templateId.intValue()) : null;
             if (template == null) bonus = null;
-            else templatesGroupId = template.getTemplatesGroupId();
+            else {
+                templatesGroupId = template.getTemplatesGroupId();
+                // A template can retain the ID of a deleted group.
+                if (hasId(templatesGroupId) && TemplatesGroupDB.getInstance().getByIdCached(templatesGroupId) == null) {
+                    templatesGroupId = null;
+                }
+            }
         }
         Map<Character, CustomFieldsEntity> effective = new LinkedHashMap<>();
         for (CustomFieldsEntity field : customFieldsRepository.findAllCandidates(main.getClassName(), main.getEntityId(), domainId)) {

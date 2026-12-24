@@ -20,6 +20,8 @@ import sk.iway.iwcm.components.enumerations.model.EnumerationTypeRepository;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
+import sk.iway.iwcm.doc.TemplatesGroupBean;
+import sk.iway.iwcm.doc.TemplatesGroupDB;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearchDto;
@@ -37,6 +39,9 @@ class CustomFieldsLookupTest {
         when(templates.getTemplate(7)).thenReturn(template(7, 3));
         when(templates.getTemplate(8)).thenReturn(template(8, 3));
         when(templates.getTemplate(9)).thenReturn(template(9, 4));
+        var groups = mock(TemplatesGroupDB.class);
+        when(groups.getByIdCached(3L)).thenReturn(new TemplatesGroupBean());
+        when(groups.getByIdCached(4L)).thenReturn(new TemplatesGroupBean());
 
         var global = rule("A", false);
         var installation = rule("A", true);
@@ -57,11 +62,13 @@ class CustomFieldsLookupTest {
         try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
                 var constants = mockStatic(Constants.class);
                 var cloud = mockStatic(CloudToolsForCore.class);
-                var templateDb = mockStatic(TemplatesDB.class)) {
+                var templateDb = mockStatic(TemplatesDB.class);
+                var groupDb = mockStatic(TemplatesGroupDB.class)) {
             tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(repository);
             constants.when(Constants::getInstallName).thenReturn("SHOP");
             cloud.when(CloudToolsForCore::getDomainId).thenReturn(5);
             templateDb.when(TemplatesDB::getInstance).thenReturn(templates);
+            groupDb.when(TemplatesGroupDB::getInstance).thenReturn(groups);
 
             assertEquals(List.of(specificTemplate), CustomFieldsService.getCustomFields(context));
             verify(templates).getTemplate(7);
@@ -73,6 +80,38 @@ class CustomFieldsLookupTest {
             assertEquals(List.of(specificPage), CustomFieldsService.getCustomFields(context, differentGroup));
             constants.when(Constants::getInstallName).thenReturn("another");
             assertEquals(List.of(group), CustomFieldsService.getCustomFields(context, sameGroup));
+        }
+    }
+
+    @Test
+    void ignoresDeletedGroupButKeepsRulesForTheTemplate() {
+        var context = new CustomFieldsSearchDto(DocDetails.class.getName(), 42L);
+        context.setBonusParam(7);
+        var templates = mock(TemplatesDB.class);
+        when(templates.getTemplate(7)).thenReturn(template(7, 3));
+        var groups = mock(TemplatesGroupDB.class);
+        when(groups.getByIdCached(3L)).thenReturn(null);
+
+        var global = rule("A", false);
+        var deletedGroup = templateRule(null, 3L, true);
+        var specificTemplate = templateRule(7L, null, true);
+        specificTemplate.setAlphabet("B");
+        var repository = mock(CustomFieldsRepository.class);
+        when(repository.findAllCandidates(DocDetails.class.getName(), 42L, 5))
+            .thenReturn(List.of(global, deletedGroup, specificTemplate));
+
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
+                var constants = mockStatic(Constants.class);
+                var cloud = mockStatic(CloudToolsForCore.class);
+                var templateDb = mockStatic(TemplatesDB.class);
+                var groupDb = mockStatic(TemplatesGroupDB.class)) {
+            tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(repository);
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(5);
+            templateDb.when(TemplatesDB::getInstance).thenReturn(templates);
+            groupDb.when(TemplatesGroupDB::getInstance).thenReturn(groups);
+
+            assertEquals(List.of(global, specificTemplate), CustomFieldsService.getCustomFields(context));
+            assertEquals(List.of('B'), CustomFieldsService.getRequiredFieldsAlphabets(context));
         }
     }
 
