@@ -1,6 +1,6 @@
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
-%><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*,sk.iway.iwcm.users.*" %>
+%><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*,sk.iway.iwcm.users.*,sk.iway.iwcm.stripes.RegUserAction" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 <%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
 <%
@@ -10,13 +10,10 @@ String hash = request.getParameter("hash");
 
 if (userId > 0 && Tools.isNotEmpty(hash))
 {
-	boolean authorizeOK = UsersDB.checkHast(userId, hash);
-	if (authorizeOK)
-	{
-		//posli mu info email
-		AuthorizeAction.sendInfoEmail(userId, null, request);
-		request.setAttribute("authorizeOK", "true");
-	}
+	String message = RegUserAction.confirmRegistrationEmail(userId, hash, request);
+	if ("user.authorize.success".equals(message)) request.setAttribute("authorizeOK", "true");
+	%><iwcm:text key="<%=message%>"/><%
+	return;
 }
 else if (userId == -1 && Tools.isNotEmpty(hash))
 {

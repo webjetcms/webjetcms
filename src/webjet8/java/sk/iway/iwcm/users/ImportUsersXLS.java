@@ -392,7 +392,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 			ps.setString(44, getValue(row, "deliveryCountry"));
 			ps.setString(45, getValue(row, "deliveryPhone"));
 			ps.setInt(46, getIntValue(row, "parentId"));
-			ps.setInt(47, CloudToolsForCore.getDomainId());
+			ps.setInt(47, CloudToolsForCore.getUserDomainId());
 
 			ps.execute();
 			ps.close();
