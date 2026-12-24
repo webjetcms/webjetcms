@@ -1,5 +1,7 @@
 Feature('apps.forum');
 
+const { fileSelector } = require('../../helpers/elfinder');
+
 var randomNumber;
 var question = "Test filtrovania a ikon, diskusia";
 var subject = "Forum_filter_diskusia";
@@ -323,21 +325,29 @@ Scenario("sending notifications to email", async ({I, DTE, TempMail, Document}) 
     await TempMail.login('webjetcms1');
     if (!await TempMail.isInboxEmpty()){
         TempMail.openLatestEmail();
-        I.dontSee(subject);
+        await TempMail.withinContent(() => I.dontSee(subject));
     }
 
     I.say('Creating a response to a new post');
     I.relogin('tester_forum2');
     I.amOnPage("/apps/diskusia/?NO_WJTOOLBAR=true");
     I.click(locate('.media-body').withText(subject).find('a').withText('[Odpovedať]'));
-    DTE.fillCleditor("#forum", "Toto je odpoved na testovaci prispevok. "+random);
+    const reply = "Toto je odpoved na testovaci prispevok. " + random;
+    DTE.fillCleditor("#forum", reply);
     I.clickCss("div.ui-dialog button.btn.btn-primary");
+    I.waitForText("Príspevok je uložený", 10);
+    I.waitForText(reply, 10, "#forumContentDiv");
 
     I.say('Checking if the dialog was received');
-    await TempMail.login('webjetcms1');
-    TempMail.openLatestEmail();
+    // A previous run's notification can still be the newest email while this reply is in transit.
+    for (let attempt = 0; attempt < 6; attempt++) {
+        await TempMail.login('webjetcms1');
+        TempMail.openLatestEmail();
+        const messages = await TempMail.withinContent(content => I.grabTextFromAll(content));
+        if (messages.some(text => text.includes(subject))) break;
+    }
     I.see('Do diskusie bola pridaná odpoveď na váš príspevok');
-    I.see(subject);
+    await TempMail.withinContent(() => I.see(subject));
     TempMail.deleteCurrentEmail();
 
 });
@@ -389,21 +399,13 @@ Scenario("image attachment verification", async ({I, DTE, Document}) => {
 
     I.amOnPage('/admin/v9/files/index/#elf_iwcm_1_L2ltYWdlcy9hcHBzL2ZvcnVt');
     I.waitForElement("#nav-iwcm_1_L2ltYWdlcy9hcHBzL2ZvcnVt.elfinder-navbar-expanded", 10);
-    I.wait(1);
-
-    const imageSelector = '.elfinder-cwd-filename[title*="penguin.jpg"]';
-    let numVisible;
-    do {
-        numVisible = await I.grabNumberOfVisibleElements(imageSelector);
-        I.say("Number of visible elements: " + numVisible);
-        if (numVisible) {
-            I.waitForVisible(imageSelector);
-            I.clickCss(imageSelector);
-            I.pressKey('Delete');
-            I.clickCss('.elfinder-confirm-accept');
-            I.waitForInvisible(imageSelector, 10);
-        }
-    } while (numVisible);
+    const imageSelector = fileSelector(decodeURIComponent(new URL(imageUrl).pathname.split('/').pop()));
+    I.waitForVisible(imageSelector, 10);
+    I.clickCss(imageSelector);
+    I.pressKey('Delete');
+    I.waitForVisible('.elfinder-confirm-accept', 10);
+    I.clickCss('.elfinder-confirm-accept');
+    I.waitForDetached(imageSelector, 10);
 
     let response = await I.sendGetRequest(imageUrl + '?_disableCache=true');
     //console.log(response);

@@ -115,3 +115,9 @@ The list of current sessions on the website also includes a list of non-logged-i
  Click on a user name to view detailed login statistics for the selected user.
 
 ![](logon-current-page.png)
+
+## Click map
+
+Clickmap shows where visitors click, based on a fixed container width or exact window width. It lets you compare versions of a page and see the number of clicks in a selected area.
+
+Enabling measurement and using the map is described in the separate documentation [Click Map](./heat-map.md).

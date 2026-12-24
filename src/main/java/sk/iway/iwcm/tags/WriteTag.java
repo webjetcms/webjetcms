@@ -371,7 +371,8 @@ public class WriteTag extends BodyTagSupport
 
 		boolean writePerfStat = MonitoringManager.isWritePerfStatEnabled(request);
 		if (writePerfStat) PathFilter.setNoCacheHeaders(response);
-		boolean disableCache = request.getAttribute("isPreview") != null || MonitoringManager.isCacheBypassEnabled(request);
+		boolean disableCache = request.getAttribute("isPreview") != null || Boolean.TRUE.equals(request.getAttribute("heatMapPreview"))
+				|| MonitoringManager.isCacheBypassEnabled(request);
 
 		buff = WriteTagToolsForCore.fixXhtml(buff, request);
 		buff = WriteTagToolsForCore.preventSpam(buff, request);
@@ -521,10 +522,16 @@ public class WriteTag extends BodyTagSupport
 									cacheTimePos = -1;
 								}
 
-								//news komponenta nemoze cachovat ak ma parameter page
-								if (cacheTimePos!=-1 && includeText.indexOf("/news/news")!=-1 && (request.getParameter("page")!=null && "1".equals(request.getParameter("page"))==false))
+								// The shared news cache key omits paging and both Stripes search parameter formats.
+								if (cacheTimePos != -1 && originalFileName.contains("/news/news"))
 								{
-									cacheTimePos = -1;
+									String page = request.getParameter("page");
+									if ((page != null && !"1".equals(page)) || request.getParameterMap().keySet().stream()
+											.map(String::trim)
+											.anyMatch(key -> key.startsWith("search[") || key.startsWith("search.")))
+									{
+										cacheTimePos = -1;
+									}
 								}
 
 								if (cacheTimePos != -1)

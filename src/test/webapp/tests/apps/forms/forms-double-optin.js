@@ -32,9 +32,11 @@ Scenario("Formular @singlethread", async ({ I, DT, TempMail}) => {
     await TempMail.login('webjetcms');
     TempMail.openLatestEmail();
     I.see('Formulár-doubleoptin');
-    I.see(username);
-    I.see(email);
-    I.see(text);
+    await TempMail.withinContent(() => {
+        I.see(username);
+        I.see(email);
+        I.see(text);
+    });
     TempMail.deleteCurrentEmail();
 
     //
@@ -80,7 +82,7 @@ async function confirmEmail(TempMail, I) {
     await TempMail.login(username);
     TempMail.openLatestEmail();
     I.see('Stranka s textom e-mailu');
-    I.clickCss('//a[text()="ODKAZ"]');
+    await TempMail.withinContent(() => I.clickCss('//a[text()="ODKAZ"]'));
     I.switchToNextTab();
     I.closeOtherTabs();
 }

@@ -5,7 +5,7 @@ let originalAllowAllFiles;
 const allowAllFilesKey = 'editorImageDialogAllowAllFiles';
 const pdfName = 'archive_replace.pdf';
 const imageName = 'mxjfiles-watermelon-23023.png';
-const fileSelector = name => locate('.elfinder-cwd-filename').withTextEquals(name);
+const { fileSelector } = require('../../helpers/elfinder');
 
 Before(({ login }) => {
     login('admin');
@@ -63,6 +63,8 @@ Scenario('image dialog rejects documents and accepts images in Files', async ({ 
     I.waitForElement(nameInput, 10);
     I.fillField(nameInput, folderName);
     I.pressKey('Enter');
+    // The temporary node already shows the name while mkdir is still pending.
+    I.waitForDetached(nameInput, 15);
     I.waitForElement(fileSelector(folderName), 15);
     I.doubleClick(fileSelector(folderName));
     I.waitForText(folderName, 15, '.elfinder-path');

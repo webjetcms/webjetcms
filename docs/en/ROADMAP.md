@@ -81,8 +81,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [x] +Administration - remove dependency on `Vue.js` and replace internal components with native web components (#58722).
 - [ ] +Modify the loading of the admin section so that only the inside of the page is replaced via a REST service call, not a complete reload of the HTML code.
 - [x] +Improve the administration homepage - dynamic blocks, ability to customize what is displayed, useful information and blocks (#332).
-- [ ] +Filter in the news application does not allow entering DOC ID of multiple pages if they wanted to select multiple pages according to the filter “DOC_ID equals”
-The filter only takes the first value. So add the `IN` option to allow multiple values ​​(#JT-2139).
+- [x] In the News app, multiple pages can be selected by `DOC_ID` using the `IN` operator (#58914).
 - [x] +AI - adjust `chunk` generation so that they start and end at sentence or word boundaries where possible (#58778).
 - [x] +Websites - configurable default view for user without custom setting (`webpagesTreeDefaultSettings`), default to ascending order; ID and order display can be enabled in configuration (#368).
 - [x] +Websites - bulk addition and removal of tags and user groups while preserving other groups via the More Actions menu, to which Import/Export (#368) has also been moved.
@@ -105,7 +104,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [ ] Migration of the most used applications to the Spring version using Thymeleaf templates.
 - [x] Discontinue `Apache Struts` framework, replace `logic:present,logic:iterate,bean:write` with either `JSTL` variant, or implement similar functionality into `iwcm:present,iwcm:iterate,iwcm:beanrwite` (#57789).
 - [ ] Moving JSP files, Java classes and JavaScript libraries of the old version 8 to the `obsolete` jar archive, which will not be a standard part of WebJET CMS. It can be used on old projects where all customer applications have not yet been updated to the `Spring` version, but without support and updates from WebJET CMS.
-- [ ] Statistics - click map - functionality restored, responsiveness problem resolved (separate records based on window width).
+- [x] Statistics - click map - functionality restored, merging fixed centered containers and separate recording of exact window widths during smooth layout (#318).
 - [x] Statistics - ability to filter bots for error page statistics (#58053).
 - [ ] Log files - filter by installation name.
 - [ ] `quill` - ​​add the ability to set menu items including colors.

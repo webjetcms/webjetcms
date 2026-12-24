@@ -69,13 +69,15 @@ Scenario('Eshop - check created invoice email notification', async ({I, TempMail
     await TempMail.login(basketUserEmail + TempMail.getTempMailDomain());
     TempMail.openLatestEmail();
     I.waitForText("Nová objednávka", 10, TempMail.getSubjectSelector());
-    I.see("potvrdzujeme prijatie vašej objednávky číslo");
-    //verify invoice_email.jsp fields
-    I.see("Fakturačná adresa");
-    I.see("Smasung Galaxy S9 64GB");
-    I.see("iPhone X 128GB");
-    I.see("Celková suma k úhrade: 3 126,36 €");
-    I.see(invoiceNote);
+    await TempMail.withinContent(() => {
+        I.see("potvrdzujeme prijatie vašej objednávky číslo");
+        //verify invoice_email.jsp fields
+        I.see("Fakturačná adresa");
+        I.see("Smasung Galaxy S9 64GB");
+        I.see("iPhone X 128GB");
+        I.see("Celková suma k úhrade: 3 126,36 €");
+        I.see(invoiceNote);
+    });
     TempMail.closeEmail();
     await TempMail.destroyInbox();
 });
@@ -190,8 +192,10 @@ Scenario('Eshop invoice change status email test', async ({I, TempMail}) => {
     await TempMail.login(basketUserEmail + TempMail.getTempMailDomain());
     TempMail.openLatestEmail();
     I.waitForText("Zmena stavu objednavky", 10, TempMail.getSubjectSelector());
-    I.see("Nastala zmena stavu objednávky.");
-    I.see("Vaša objednávka je aktuálne v stave Čiastočne zaplatená.");
+    await TempMail.withinContent(() => {
+        I.see("Nastala zmena stavu objednávky.");
+        I.see("Vaša objednávka je aktuálne v stave Čiastočne zaplatená.");
+    });
     TempMail.closeEmail();
     await TempMail.destroyInbox();
 });

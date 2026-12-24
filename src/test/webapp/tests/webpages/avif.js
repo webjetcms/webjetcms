@@ -1,5 +1,6 @@
 Feature('webpages.avif');
 
+const { fileSelector } = require('../../helpers/elfinder');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { PNG } = require('pngjs');
@@ -95,7 +96,7 @@ async function upload(I, name) {
     I.clickCss('.elfinder-button-icon-upload');
     I.waitForElement('.elfinder-dialog input[type=file]:not([directory])', 10);
     I.attachFile('.elfinder-dialog input[type=file]:not([directory])', 'tests/webpages/' + name);
-    I.waitForElement(`.elfinder-cwd-filename[title="${name}"]`, 30);
+    I.waitForElement(fileSelector(name), 30);
     I.waitForInvisible('.elfinder-notify-upload', 30);
 }
 
@@ -126,14 +127,14 @@ async function prepare({ I, Document }, name, withPage = false) {
 async function createFolder(I, page, existingFile) {
     createdFolders.push([page, folderName]);
     I.amOnPage(page);
-    I.waitForElement(`.elfinder-cwd-filename[title="${existingFile}"]`, 20);
-    I.click(`.elfinder-cwd-filename[title="${existingFile}"]`);
+    I.waitForElement(fileSelector(existingFile), 20);
+    I.click(fileSelector(existingFile));
     I.clickCss('.elfinder-button-icon-mkdir');
     I.waitForVisible('.elfinder-cwd-filename textarea', 10);
     I.fillField('.elfinder-cwd-filename textarea', folderName);
     I.pressKey('Enter');
-    I.waitForText(folderName, 10, '.elfinder-cwd-wrapper');
-    I.doubleClick(`.elfinder-cwd-filename[title="${folderName}"]`);
+    I.waitForVisible(fileSelector(folderName), 10);
+    I.doubleClick(fileSelector(folderName));
     I.waitForElement(locate('.elfinder-navbar-dir.ui-state-active').withText(folderName), 10);
 }
 
@@ -184,10 +185,10 @@ async function verifyPage({ I, DTE, DT, Document }) {
 
 async function cropInEditor(I) {
     I.amOnPage(filesPage);
-    I.waitForElement(`.elfinder-cwd-filename[title="${folderName}"]`, 20);
-    I.doubleClick(`.elfinder-cwd-filename[title="${folderName}"]`);
-    I.waitForElement(`.elfinder-cwd-filename[title="${fileName}"]`, 10);
-    I.rightClick(`.elfinder-cwd-filename[title="${fileName}"]`);
+    I.waitForElement(fileSelector(folderName), 20);
+    I.doubleClick(fileSelector(folderName));
+    I.waitForElement(fileSelector(fileName), 10);
+    I.rightClick(fileSelector(fileName));
     I.waitForVisible('.elfinder-contextmenu', 10);
     I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-wjeditswitch');
     I.switchToNextTab();
@@ -224,7 +225,7 @@ async function cleanup({ I, DT, DTE, Document }) {
         I.amOnPage(page);
         I.refreshPage();
         I.waitForVisible('.elfinder-cwd', 20);
-        const folder = `.elfinder-cwd-filename[title="${name}"]`;
+        const folder = fileSelector(name);
         if (await I.grabNumberOfVisibleElements(folder)) {
             I.rightClick(folder);
             I.waitForVisible('.elfinder-contextmenu', 10);

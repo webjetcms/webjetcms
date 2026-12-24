@@ -125,6 +125,16 @@ try
 	boolean useAjax = pageParams.getBooleanValue("useAjax", false);
 	boolean insertPerexPre = pageParams.getBooleanValue("insertPerexPre",true);
 
+	// AJAX and iframe requests do not inherit the preview request attributes.
+	boolean isPreview = Boolean.TRUE.equals(request.getAttribute("isPreview"));
+	if (paramPageParams != null && "1".equals(request.getParameter("bannerPreview")))
+	{
+		Identity user = sk.iway.iwcm.users.UsersDB.getCurrentUser(request);
+		if (user != null && user.isValid() && user.isAdmin()) isPreview = true;
+	}
+	boolean skipBannerStatistics = isPreview || "true".equals(request.getAttribute("StatDB.isSearchEngine"));
+	String previewParam = isPreview ? "&bannerPreview=1" : "";
+
 	String baseJumbotronClass = "jumbotron-has-video";
 	if (group != null && group.contains("fullscreen")) baseJumbotronClass = "jumbotron-has-video-fullscreen";
 	String jumbotronVideoClass = pageParams.getValue("jumbotronVideoClass", baseJumbotronClass);
@@ -154,7 +164,7 @@ try
 		%>
 		<div class="bannerAjaxDiv" id="bannerAjaxDiv<%=divId.intValue()%>"></div><script type="text/javascript">
 		$(document).ready( function() {
-			$.ajax( { url: "/components/banner/banner.jsp?did=<%=divId.intValue()%>&pageParams=<%=Tools.URLEncode(base64encoded) %>", cache: false, success: function(data) { writeFlashWebJETToDiv(data, "bannerAjaxDiv<%=divId.intValue()%>"); if (data.indexOf("OBJECT")!=-1 || data.indexOf("object")!=-1) { $("#bannerAjaxDiv<%=divId.intValue()%>").html( $("#bannerAjaxDiv<%=divId.intValue()%> > OBJECT").html() ); } } } );
+			$.ajax( { url: "/components/banner/banner.jsp?did=<%=divId.intValue()%>&pageParams=<%=Tools.URLEncode(base64encoded) %><%=previewParam%>", cache: false, success: function(data) { writeFlashWebJETToDiv(data, "bannerAjaxDiv<%=divId.intValue()%>"); if (data.indexOf("OBJECT")!=-1 || data.indexOf("object")!=-1) { $("#bannerAjaxDiv<%=divId.intValue()%>").html( $("#bannerAjaxDiv<%=divId.intValue()%> > OBJECT").html() ); } } } );
 		});
 		</script>
 		<%
@@ -173,7 +183,7 @@ try
 		String base64encoded = new String(b64.encode(paramPageParams.getBytes()));
 		base64encoded = Tools.replace(base64encoded, "=", "|");
 
-		out.print("<iframe class='bannerIframe' scrolling='no' width='"+pageParams.getIntValue("iframeWidth", 468)+"' height='"+pageParams.getIntValue("iframeHeight", 60)+"' src='/components/banner/banner.jsp?pageParams="+Tools.URLEncode(base64encoded)+"' marginWidth=0 marginHeight=0 frameBorder=0></iframe>");
+		out.print("<iframe class='bannerIframe' scrolling='no' width='"+pageParams.getIntValue("iframeWidth", 468)+"' height='"+pageParams.getIntValue("iframeHeight", 60)+"' src='/components/banner/banner.jsp?pageParams="+Tools.URLEncode(base64encoded)+previewParam+"' marginWidth=0 marginHeight=0 frameBorder=0></iframe>");
 		return;
 	}
 
@@ -290,9 +300,9 @@ try
 		{
 			try
 			{
-				if ("true".equals((String)request.getAttribute("StatDB.isSearchEngine")))
+				if (skipBannerStatistics)
 				{
-					//priznak vyhladavaca pre clk.jsp
+					// Keep the redirect, but do not count clicks from previews or search engines.
 					statClick += "se=1&";
 				}
 				//out.println("Banner ID = "+banner.getBannerId()+"<br>priority = "+banner.getPriority());
@@ -425,7 +435,7 @@ try
 					}
 				}
 
-				if ("true".equals((String)request.getAttribute("StatDB.isSearchEngine"))==false)
+				if (!skipBannerStatistics)
 				{
 					//zarataj statistiku videni
 					BannerDB.statAddView(banner.getBannerId());

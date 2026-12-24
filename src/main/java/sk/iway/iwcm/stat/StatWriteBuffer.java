@@ -14,6 +14,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 
 /**
@@ -53,6 +54,23 @@ public class StatWriteBuffer
 		UpdateInsertSqlPair insertOnly = new UpdateInsertSqlPair(null, sql);
 		Logger.debug(StatWriteBuffer.class, String.format("Appending to buffer: %s ", sql));
 		appendToBuffer(insertOnly, table, parameters);
+	}
+
+	/**
+	 * Queues an idempotent event insert into an explicit monthly partition.
+	 * Duplicate event keys are skipped without interrupting later buffered events.
+	 *
+	 * @param sql parameterized insert statement
+	 * @param table base table name used for automatic creation
+	 * @param partitionSuffix validated monthly suffix, for example {@code _2026_9}
+	 * @param parameters insert parameters
+	 */
+	public static void addIdempotent(String sql, String table, String partitionSuffix, Object... parameters)
+	{
+		if (partitionSuffix == null || !partitionSuffix.matches("_[0-9]{4}_(?:[1-9]|1[0-2])")) {
+			throw new IllegalArgumentException("Invalid statistics partition suffix");
+		}
+		appendToBuffer(new UpdateInsertSqlPair(sql, partitionSuffix, true), table, parameters);
 	}
 
 	/**
@@ -178,7 +196,7 @@ public class StatWriteBuffer
 		PreparedStatement ps = null;
 		PreparedStatement psFollowing = null;
 		int saved = 0;
-		int deferred = 0;
+		int processed = 0;
 		try
 		{
 			db_conn = DBPool.getConnection();
@@ -199,12 +217,14 @@ public class StatWriteBuffer
 					}
 					saved++;
 				}
-				catch (SQLTransactionRollbackException ex)
+				catch (SQLException ex)
 				{
-					if (ex.getErrorCode() != ER_LOCK_DEADLOCK) throw ex;
-					appendToBuffer(sql, table, params);
-					deferred++;
+					if (ex instanceof SQLTransactionRollbackException && ex.getErrorCode() == ER_LOCK_DEADLOCK)
+						appendToBuffer(sql, table, params);
+					else if (!sql.ignoreDuplicateKeys || !isDuplicateKey(ex, Constants.DB_TYPE))
+						throw ex;
 				}
+				processed++;
 			}
 
 			ps.close();
@@ -214,7 +234,7 @@ public class StatWriteBuffer
 		}
 		catch (Exception ex)
 		{
-			boolean created = StatNewDB.createStatTablesFromError(ex.getMessage(), null, table);
+			boolean created = StatNewDB.createStatTablesFromError(ex.getMessage(), sql.partitionSuffix, table);
 			if (created==false) {
 				sk.iway.iwcm.Logger.error(ex);
 			}
@@ -226,9 +246,20 @@ public class StatWriteBuffer
 			}
 			catch (Exception ex2){sk.iway.iwcm.Logger.error(ex2);}
 		}
-		// An immediate retry must skip both committed rows and rows queued for the next flush.
-		statements.subList(0, saved + deferred).clear();
+		// Retry only the suffix after committed rows, duplicate events and deferred deadlocks.
+		statements.subList(0, processed).clear();
 		return saved;
+	}
+
+	static boolean isDuplicateKey(SQLException exception, int databaseType)
+	{
+		for (SQLException current = exception; current != null; current = current.getNextException()) {
+			if (databaseType == Constants.DB_PGSQL && "23505".equals(current.getSQLState())) return true;
+			if (databaseType == Constants.DB_MYSQL && current.getErrorCode() == 1062) return true;
+			if (databaseType == Constants.DB_MSSQL && (current.getErrorCode() == 2601 || current.getErrorCode() == 2627)) return true;
+			if (databaseType == Constants.DB_ORACLE && current.getErrorCode() == 1) return true;
+		}
+		return false;
 	}
 
 	private static void setParams(Object[] params, PreparedStatement ps) throws SQLException

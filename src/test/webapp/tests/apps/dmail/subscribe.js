@@ -36,10 +36,12 @@ Scenario('Dmail', async ({ I, Document, DT, DTE, TempMail }) => {
     await TempMail.login("webjetcmsdmail");
     TempMail.openLatestEmail();
     I.waitForText("Potvrdenie odberu newslettra", 10);
-    I.see(userName);
-    I.see(userSurname);
-    I.click(TempMail.getContentSelector()+" a");
-    I.wait(2);
+    await TempMail.withinContent(content => {
+        I.see(userName);
+        I.see(userSurname);
+        I.click(content + " a");
+    });
+    I.waitForNumberOfTabs(2, 10);
     I.switchToNextTab();
 
     I.say("Verifying user in subscribers");
@@ -85,9 +87,8 @@ Scenario('Dmail simple', async ({ I, TempMail, DT, DTE }) => {
     await TempMail.login("webjetcmsdmailsimple");
     TempMail.openLatestEmail();
     I.waitForText("Potvrdenie odberu newslettra", 10);
-    I.wait(2);
-    I.click( TempMail.getContentSelector()+" a");
-
+    await TempMail.withinContent(content => I.click(content + " a"));
+    I.waitForNumberOfTabs(2, 10);
     I.switchToNextTab();
     I.waitForElement(locate(".modal-content > .modal-header > .modal-title").withText("Newsletter"), 10);
     I.waitForElement(locate("#subscribeSimpleModal > div > div > div.modal-body").withText("Vaša voľba je autorizovaná"), 10);

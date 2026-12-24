@@ -81,8 +81,7 @@ Zvažujeme rozšíření [nástrojů pro vyhledávače](redactor/apps/seo/README
 - [x] +Administrace - odstranit závislost na `Vue.js` a nahradit interní komponenty nativními webovými komponenty (#58722).
 - [ ] +Upravit načítání admin části tak, aby se vyměnilo přes volání REST služby pouze vnitřek stránky, nikoli kompletní reload HTML kódu.
 - [x] +Vylepšit úvodní stránku administrace - dynamické bloky, možnost vlastního nastavení co se zobrazí, užitečné informace a bloky (#332).
-- [ ] +Filtr v aplikaci novinky neumožňuje zadat DOC ID více stránek kdyby chtěli podle filtru “DOC_ID rovná se” zvolit více stránek
-filtr bere pouze první hodnotu. Dodělat tedy možnost `IN` pro možnost zadání více hodnot (#JT-2139).
+- [x] V aplikaci Novinky lze vybrat více stránek podle `DOC_ID` pomocí operátoru `IN` (#58914).
 - [x] +AI - upravit vytváření `chunk` tak, aby pokud možno začínali a končili na hranicích vět nebo slov (#58778).
 - [x] +Webové stránky - konfigurovatelné výchozí zobrazení pro uživatele bez vlastního nastavení (`webpagesTreeDefaultSettings`), ve výchozím nastavení uspořádat vzestupně podle pořadí; zobrazení ID a pořadí lze zapnout v konfiguraci (#368).
 - [x] +Webové stránky - hromadné přidání a odebrání značky i skupiny uživatelů při zachování ostatních skupin přes menu Další akce, do kterého byl přesunut i Import/Export (#368).
@@ -105,7 +104,7 @@ filtr bere pouze první hodnotu. Dodělat tedy možnost `IN` pro možnost zadán
 - [ ] Přechod nejpoužívanějších aplikací do Spring verze s využitím Thymeleaf šablon.
 - [x] Zrušení `Apache Struts` framework, nahrazení `logic:present,logic:iterate,bean:write` buď za `JSTL` variantu, nebo implementace podobné funkcionality do `iwcm:present,iwcm:iterate,iwcm:beanrwite` (#57789).
 - [ ] Přesun JSP souborů, Java tříd a JavaScript knihoven staré verze 8 do `obsolete` jaře archivu, který nebude standardní součástí WebJET CMS. Může být použit na starých projektech, kde zatím není provedena aktualizace všech zákaznických aplikací na `Spring` verze, ale bez podpory a aktualizací ze strany WebJET CMS.
-- [ ] Statistika - mapa kliknutí - obnovení funkcionality, vyřešení problému responzivnosti (samostatná evidence dle šířky okna).
+- [x] Statistika - mapa kliknutí - obnovení funkcionality, slučování pevných vycentrovaných kontejnerů a samostatná evidence přesných šířek okna při plynulém rozložení (#318).
 - [x] Statistika - možnost filtrovat botů pro statistiku vadných stránek (#58053).
 - [ ] Log soubory - filtrovat podle jména instalace.
 - [ ] `quill` - ​​přidat možnost nastavit položky menu včetně barev.

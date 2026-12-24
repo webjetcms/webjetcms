@@ -127,7 +127,7 @@ public class FormMailService {
 		//for multistep-form-stats.js
 		if ("relay.denied.email@onetimeusemail.com".equals(email))
 		{
-			throw new SaveFormException(prop.getText("checkform.emailNotSend"), "emailNotSend", true, null);
+			throw SaveFormException.emailDeliveryFailed(prop);
 		}
 
 		String emailEncoding = SetCharacterEncodingFilter.getEncoding();
@@ -369,7 +369,7 @@ public class FormMailService {
 		Adminlog.add(Adminlog.TYPE_MULTISTEP_FORM_USERS, sb.toString(), (long)MultistepFormsService.getFormIdStatic(form.getFormName()), form.getId());
 
 		if (sendFailed) {
-			throw new SaveFormException(prop.getText("checkform.emailNotSend"), "emailNotSend", true, null);
+			throw SaveFormException.emailDeliveryFailed(prop);
 		}
     }
 }

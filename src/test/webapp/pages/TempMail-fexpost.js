@@ -44,8 +44,21 @@ module.exports = {
         I.clickCss("div.inbox > div:nth-of-type(2) div.subj");
         I.waitForElement("div#info", 10);
         I.waitForElement("div.subject.mb-20", 60);
-        I.wait(1);
+        I.waitForVisible("#mail-text:not(:empty)", 10);
+    },
 
+    /** TempMail Plus isolates HTML messages in a sandboxed frame. Keep the header and controls outside it. */
+    async withinContent(callback) {
+        const frame = "#mail-text iframe.mail-frame";
+        // A newly attached frame may still have zero height while the mail client sizes it.
+        if (await I.executeScript(selector => document.querySelector(selector) !== null, frame)) {
+            I.waitForVisible(frame, 10);
+            return within({ frame }, async () => {
+                await I.waitForElement("body:not(:empty)", 10);
+                return callback("body");
+            });
+        }
+        return callback(this.getContentSelector());
     },
 
     /**

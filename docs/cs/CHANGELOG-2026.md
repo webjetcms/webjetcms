@@ -50,6 +50,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ### Webové stránky
 
+- V aplikaci [Novinky](redactor/apps/news/README.md#filter) můžete operátorům `IN` vybrat více stránek podle ID nebo zadat seznam hodnot pro jiné celočíselné pole (#58914).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
 
 ### Volitelná pole
@@ -204,6 +205,7 @@ Sledování zařízení lze vypnout nastavením konfigurační proměnné `admin
 
 ### Webové stránky
 
+- Statistika - obnovena [Mapa kliknutí](redactor/apps/stat/heat-map.md) s podporou různých šířek okna, pevných kontejnerů a náhledem historických verzí stránky. Měření se zapíná v šabloně nebo skupině šablon a respektuje souhlas se statistickými cookies (#318).
 - Editor stránek - nová nabídka [Styly](redactor/webpages/working-in-editor/README.md#práce-se-styly-a-formátování-textu). Zobrazuje aktivní styly s možností jejich odebrání a umožňuje vybrat upravovaný odstavec, sloupec či celou sekci. Pro správnou funkčnost je třeba mít správně nastavené [CSS selektory](frontend/page-builder/blocks.md#selektory-struktury) a vytvořené [doplňkové komentáře](frontend/examples/template-bare/README.md#vyhledávání-a-skupiny-stylů) v CSS soubor (#356).
 
 <div class="video-container">
@@ -515,6 +517,8 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 ### Oprava chyb
 
+- [Čištění databáze](sysadmin/data-deleting/README.md) - při hromadném mazání historie stránek se zachovají aktuální publikované verze, naplánované verze i verze čekající na schválení (#320).
+- Statistika - při chybějící tabulce se v celé sekci zapisuje stručná chybová zpráva bez výpisu zásobníku výjimky. Ostatní databázové chyby si zachovávají podrobný výpis (#318).
 - Webové stránky - po přejmenování nebo přesunu složky lze jeho podsložky hned vyhledat podle nové celé cesty (#428).
 - Webové stránky - hromadná změna vlastností složky, například zobrazení v menu, se uplatní i na podsložky právě vytvořené na jiném uzlu clusteru (#428).
 - Webové stránky - při mazání stránky právě vytvořené na jiném uzlu clusteru se potvrzovací okno se seznamem zrcadlených stránek otevře i před synchronizací lokální cache (#428).
@@ -617,6 +621,7 @@ V jednom WebJET CMS můžete mít více (desítky) domén a následně mít men�
 
 #### Průlomové změny
 
+- Mapa kliknutí – ve stránkách včetně společných hlaviček a patiček vyhledejte výraz `sk.iway.iwcm.components.stat.StatApp` i cestu `/components/stat/heat_map_tracker.jsp`. Přeneste původní selektor `container` do příslušné šablony, odstraňte celé původní vložení aplikace a stránky publikujte. Měření zapněte volbou **Statistika + mapa kliknutí** v šabloně nebo skupině šablon. [Postup přechodu](redactor/apps/stat/heat-map.md#přechod-ze-staršího-komponentu)
 - Formuláře - šifrovací klíč se u klasických formulářů a aplikací Formulář snadno načítá výhradně ze serverových nastavení formuláře. Pokud byl dosud zadán pouze v HTML poli `encryptKey`, přeneste jej do pole **Šifrovací klíč** v administraci. Parametr odeslaný návštěvníkům již šifrování neovlivňuje. Více v návodu [Šifrování formulářů](redactor/apps/form/encryption.md#nastavení-veřejného-klíče-pro-formulář) (#376).
 - Databáze - minimální podporovaná verze je MariaDB 10.11 LTS nebo MySQL 8.4 LTS. Před aktualizací WebJET CMS na starším serveru aktualizujte databázi podle postupu jejího výrobce. Podrobnosti a požadavky aktualizovaného JDBC ovladače jsou v [návodu k instalaci](install/setup/README.md#základní-požadavky-na-server) (#349).
 - Statistika – prohlížeče se po aktualizaci ukládají bez čísla verze, která se v dnešní době velmi často mění. Po nasazení této verze je třeba spustit migraci historických statistik na URL `/admin/v9/settings/stat-browser-migration/`, bez jejího dokončení zůstanou historické údaje rozděleny podle čísla verze prohlížečů (#303).
