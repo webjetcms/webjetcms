@@ -151,7 +151,7 @@ public class UserChangePasswordService {
 
         //Filter user by DOMAIN ... IF it's needed
         if (UserDetailsService.isUsersSplitByDomain()) {
-            int domainId = CloudToolsForCore.getDomainId();
+            int domainId = CloudToolsForCore.getUserDomainId();
 
             suitableUsers = suitableUsers.stream()
                 .filter(user -> user.getDomainId() == domainId)

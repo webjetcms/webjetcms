@@ -47,8 +47,7 @@ public class UserDetailsEntity extends UserDetailsBasic {
     public void prePersist() {
         if (this.getDomainId()==null) {
             if (UserDetailsService.isUsersSplitByDomain()) {
-                //in multiweb we must set current domainId
-                this.setDomainId(CloudToolsForCore.getDomainId());
+                this.setDomainId(CloudToolsForCore.getUserDomainId());
             } else {
                 this.setDomainId(1);
             }

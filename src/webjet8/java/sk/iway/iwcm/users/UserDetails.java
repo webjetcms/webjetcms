@@ -682,7 +682,7 @@ public class UserDetails implements Serializable
 
 	public void setEmailAddress(String emailAddress)
 	{
-		this.email = emailAddress;
+		setEmail(emailAddress);
 	}
 	/**
 	 * @return Returns the dateOfBirth.

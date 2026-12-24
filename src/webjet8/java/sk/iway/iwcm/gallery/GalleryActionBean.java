@@ -1,10 +1,14 @@
 package sk.iway.iwcm.gallery;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+
+import javax.servlet.http.HttpServletResponse;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,8 +19,10 @@ import net.sourceforge.stripes.action.Resolution;
 import net.sourceforge.stripes.action.StreamingResolution;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.FileIndexerTools;
 import sk.iway.iwcm.common.UploadFileTools;
 import sk.iway.iwcm.components.gallery.GalleryApp;
@@ -255,32 +261,36 @@ public class GalleryActionBean extends WebJETActionBean
 
 		try {
 			List<String> errors = new ArrayList<>();
+			Identity user = getCurrentUser();
+			if (user == null || !user.isAdmin() ||
+				(!user.isEnabledItem("menuGallery") && !user.isEnabledItem("menuWebpages"))) {
+				getContext().getResponse().setStatus(HttpServletResponse.SC_FORBIDDEN);
+				errors.add("Access is denied");
+				return saveImageError(result, errors);
+			}
 
 			if(Tools.isEmpty(img)) {
 				errors.add("Img can not be empty");
 			}
 
-			if(Tools.isEmpty(virtualPath)) {
-				errors.add("VirtualPath can not be empty");
+			if (isSafeUploadPath(virtualPath) == false || user.isFolderWritable(virtualPath) == false) {
+				errors.add("Invalid or inaccessible virtualPath");
 			}
 
-			if(width == 0) {
-				errors.add("Width can not be zero");
+			String filename = getSafeImageFileName(img);
+			if (filename == null || filename.lastIndexOf('_') < 1) {
+				errors.add("Invalid image file name or type");
 			}
 
-			if(height == 0) {
-				errors.add("Height can not be zero");
+			if(width <= 0 || height <= 0) {
+				errors.add("Width and height must be positive");
 			}
 
 			if (errors.size() > 0) {
-				result.put("errors", new JSONArray(errors));
-				result.put("result", false);
-
-				return new StreamingResolution("application/json", result.toString());
+				return saveImageError(result, errors);
 			}
 
 
-			String filename = img.substring(img.lastIndexOf('/') + 1);
 			String extension = filename.substring(filename.lastIndexOf('.') + 1);
 
 			String file = virtualPath + "/" + filename;
@@ -289,7 +299,10 @@ public class GalleryActionBean extends WebJETActionBean
 			String smallFileUrl = file.substring(0, file.lastIndexOf('_')) + "_" + width + "_" + height + "." + extension;
 			String realPathFileSmall = Tools.getRealPath(smallFileUrl);
 
-			FileTools.downloadFile(img, file);
+			if (FileTools.downloadFile(img, file) == false) {
+				errors.add("Image download failed");
+				return saveImageError(result, errors);
+			}
 
 			//save pixabay image URL for later use
 			if(this.img.contains(PIXABAY)) {
@@ -331,6 +344,56 @@ public class GalleryActionBean extends WebJETActionBean
 		}
 
 		return new StreamingResolution("application/json", result.toString());
+	}
+
+	private Resolution saveImageError(JSONObject result, List<String> errors)
+	{
+		result.put("errors", new JSONArray(errors));
+		result.put("result", false);
+		return new StreamingResolution("application/json", result.toString());
+	}
+
+	static boolean isSafeUploadPath(String path)
+	{
+		if (Tools.isEmpty(path) || path.startsWith("/") == false || path.contains("\\") ||
+			path.contains("//") || FileBrowserTools.hasForbiddenSymbol(path)) return false;
+
+		for (int i = 0; i < path.length(); i++) {
+			if (Character.isISOControl(path.charAt(i))) return false;
+		}
+		for (String segment : path.split("/")) {
+			if (".".equals(segment) || "..".equals(segment)) return false;
+		}
+
+		return isUnderRoot(path, Constants.getString("imagesRootDir")) ||
+			isUnderRoot(path, Constants.getString("filesRootDir")) || isUnderRoot(path, "/shared");
+	}
+
+	private static boolean isUnderRoot(String path, String root)
+	{
+		return Tools.isNotEmpty(root) && (path.equals(root) || path.startsWith(root + "/"));
+	}
+
+	static String getSafeImageFileName(String imageUrl)
+	{
+		if (Tools.isEmpty(imageUrl)) return null;
+		try {
+			URI uri = URI.create(imageUrl);
+			String scheme = uri.getScheme();
+			if (scheme == null || ("http".equalsIgnoreCase(scheme) == false && "https".equalsIgnoreCase(scheme) == false)
+				|| uri.getHost() == null) return null;
+			String path = uri.getRawPath();
+			if (Tools.isEmpty(path)) return null;
+			String name = path.substring(path.lastIndexOf('/') + 1);
+			int dot = name.lastIndexOf('.');
+			if (dot < 1 || name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") == false) return null;
+			String extension = name.substring(dot + 1).toLowerCase(Locale.ROOT);
+			if (List.of("jpg", "jpeg", "gif", "bmp", "tiff", "tif", "png", "eps").contains(extension) == false) return null;
+			return name;
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public String getimg()

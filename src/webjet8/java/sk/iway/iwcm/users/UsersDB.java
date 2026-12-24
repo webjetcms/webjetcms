@@ -14,6 +14,7 @@ import sk.iway.iwcm.dmail.EmailDB;
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.stat.StatNewDB;
+import sk.iway.iwcm.stripes.RegUserAction;
 import sk.iway.iwcm.system.Modules;
 
 import javax.servlet.http.HttpServletRequest;
@@ -41,9 +42,15 @@ public class UsersDB
 	public static final int APPROVE_NONE = 2;
 	public static final int APPROVE_LEVEL2 = 3;
 
+	public static final String ADMIN_APPROVAL_HASH_PREFIX = "V";
+
 	public static final String IS_ADMIN_SECTION_KEY = "isAdminSection";
 
 	private static final String CACHE_KEY = "UsersDB.users";
+	private static final String EMAIL_USER_CACHE_KEY = "UsersDB.email.";
+
+	// User IDs are globally unique. A cache hit must still respect the scope of the original lookup.
+	private record CachedUser(Integer domainId, UserDetails user) {}
 
 	private static Random rand = new Random();
 
@@ -52,22 +59,17 @@ public class UsersDB
 	}
 
 	/**
-	 * Specialna verzia UsersDB.getDomainIdSqlWhere pre USERS tabulku, kde pre NIE CLOUD WJ nerozlisujeme userov podla domen
-	 * @param addAnd
-	 * @return
+	 * Split accounts are restricted to one domain. Unlike shared content, they
+	 * never include records from domainIdCommon.
 	 */
 	public static String getDomainIdSqlWhere(boolean addAnd) {
-		if (InitServlet.isTypeCloud()) return CloudToolsForCore.getDomainIdSqlWhere(addAnd);
+		Integer domainId = getUserDomainFilter();
+		if (domainId == null) return addAnd ? " " : " 1=1 ";
+		return (addAnd ? " AND " : " ") + "domain_id=" + domainId + " ";
+	}
 
-		//ak sa jedna o standardny (NIE CLOUD) WJ tak vratime prazdnu podmienku, pouzivatelia su medzi domenami zhodny
-		if (addAnd)
-		{
-				return " "; //toto je zbytocne, netreba dat ziadnu podmienku: AND 1=1
-		}
-		else
-		{
-				return " 1=1 ";
-		}
+	private static Integer getUserDomainFilter() {
+		return UserDetailsService.isUsersSplitByDomain() ? CloudToolsForCore.getUserDomainId() : null;
 	}
 
 	public static void fillUserDetails(UserDetails usr, ResultSet rs) throws Exception
@@ -182,7 +184,7 @@ public class UsersDB
 
 			db_conn = DBPool.getConnection();
 
-			String statement = "SELECT * FROM users WHERE "+DB.fixAiCiCol("CONCAT(CONCAT(first_name, ' '), last_name)")+" LIKE ?";
+			String statement = "SELECT * FROM users WHERE "+DB.fixAiCiCol("CONCAT(CONCAT(first_name, ' '), last_name)")+" LIKE ?"+getDomainIdSqlWhere(true);
 			//if (Constants.DB_TYPE == Constants.DB_MSSQL) statement = "SELECT * FROM  users WHERE (first_name + ' ' + last_name) Like ?";
 
 			ps = db_conn.prepareStatement(statement);
@@ -411,12 +413,16 @@ public class UsersDB
 	 */
 	public static UserDetails getUserByEmail(String email, boolean newest, int cacheInSeconds)
 	{
-		Cache cache = Cache.getInstance();
+		Integer domainId = null;
+		String cacheKey = null;
 		if (cacheInSeconds > 0) {
-			UserDetails user = (UserDetails) cache.getObject("user-email-" + email);
-
-			if (user != null) {
-				return user;
+			domainId = getUserDomainFilter();
+			cacheKey = "user-email-" + (domainId == null ? "shared" : domainId) + "-" + newest + "-" + email;
+			Cache cache = Cache.getInstance();
+			Integer userId = (Integer) cache.getObject(cacheKey);
+			if (userId != null) {
+				UserDetails user = getUserInDomain((CachedUser) cache.getObject(EMAIL_USER_CACHE_KEY + userId), domainId);
+				if (user != null && email != null && email.equalsIgnoreCase(user.getEmail())) return user;
 			}
 		}
 
@@ -461,8 +467,11 @@ public class UsersDB
 			}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
 		}
 
-		if (cacheInSeconds > 0) {
-			cache.setObjectSeconds("user-email-" + email, usr, cacheInSeconds);
+		if (cacheInSeconds > 0 && usr != null) {
+			// Keep the caller's TTL and allow eviction by ID without populating the long-lived ID cache.
+			Cache cache = Cache.getInstance();
+			cache.setObjectSeconds(EMAIL_USER_CACHE_KEY + usr.getUserId(), new CachedUser(domainId, usr), cacheInSeconds);
+			cache.setObjectSeconds(cacheKey, usr.getUserId(), cacheInSeconds);
 		}
 
 		return (usr);
@@ -1041,6 +1050,8 @@ public class UsersDB
 		    if(descriptionPrefix == null)
                 descriptionPrefix = "";
 			user = UsersDB.getUser(userId);
+			boolean splitUsers = UserDetailsService.isUsersSplitByDomain();
+			if (splitUsers && user == null) return "error";
 			if (user != null)	Adminlog.add(Adminlog.TYPE_USER_DELETE, descriptionPrefix+"Delete user login="+user.getLogin()+" name="+user.getFullName()+" email="+user.getEmail()+" groups="+user.getUserGroupsIds(), userId, -1);
 			else Adminlog.add(Adminlog.TYPE_USER_DELETE, descriptionPrefix+"Delete user "+userId, userId, -1);
 
@@ -1048,8 +1059,14 @@ public class UsersDB
 			String sql = "DELETE FROM  users WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true);
 			PreparedStatement ps = con.prepareStatement(sql);
 			ps.setInt(1, userId);
-			ps.execute();
+			int deleted = ps.executeUpdate();
 			ps.close();
+
+			// The related tables below have no domain filter of their own.
+			if (splitUsers && deleted == 0) {
+				con.close();
+				return "error";
+			}
 
 			ps = con.prepareStatement("DELETE FROM groups_approve WHERE user_id=?");
 			ps.setInt(1, userId);
@@ -1117,11 +1134,12 @@ public class UsersDB
 	public static boolean saveUser(UserDetails user)
 	{
 		UserDetails oldUser = UsersDB.getUser(user.getLogin());
+		boolean splitUsers = UserDetailsService.isUsersSplitByDomain();
+		boolean newUser = user.getUserId() < 1;
 		boolean saveOK = false;
 
 		Connection db_conn = null;
 		PreparedStatement ps = null;
-		ResultSet rs = null;
 
 		if (oldUser != null)
 		{
@@ -1141,7 +1159,7 @@ public class UsersDB
 							" delivery_phone, delivery_psc, delivery_adress, position, parent_id, allow_login_start, allow_login_end, domain_id) " +
 							" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-			if (user.getUserId() > 0)
+			if (!newUser)
 			{
 				sql = "UPDATE  users SET title=?, first_name=?, last_name=?, login=?, is_admin=?, user_groups=?, authorized=?," +
 				" company=?, adress=?, PSC=?, country=?, email=?, phone=?, editable_groups=?, " +
@@ -1154,7 +1172,7 @@ public class UsersDB
 			}
 
 			int i=1;
-			ps = db_conn.prepareStatement(sql);
+			ps = newUser ? db_conn.prepareStatement(sql, new String[] {"user_id"}) : db_conn.prepareStatement(sql);
 			ps.setString(i++, DB.prepareString(user.getTitle(), 16));
 			ps.setString(i++, user.getFirstName());
 			ps.setString(i++, user.getLastName());
@@ -1252,42 +1270,50 @@ public class UsersDB
 			if (Tools.isNotEmpty(user.getAllowLoginEnd())) ps.setTimestamp(i++, new Timestamp(DB.getTimestamp(user.getAllowLoginEnd())));
 			else ps.setNull(i++, Types.TIMESTAMP);
 
-			if (user.getUserId()<1) ps.setInt(i++, CloudToolsForCore.getDomainId());
+			if (newUser) ps.setInt(i++, CloudToolsForCore.getUserDomainId());
+			else ps.setInt(i++, user.getUserId());
 
-			if (user.getUserId() > 0)
-			{
-				ps.setInt(i++, user.getUserId());
-			}
-
+			if (newUser) db_conn.setAutoCommit(false);
 			try
 			{
-				ps.execute();
+				int affected = ps.executeUpdate();
+				if (newUser)
+				{
+					if (affected != 1) throw new SQLException("Expected to insert one user");
+					int userId;
+					try (ResultSet keys = ps.getGeneratedKeys())
+					{
+						userId = keys.next() ? keys.getInt(1) : 0;
+					}
+					if (userId < 1) throw new SQLException("No user_id returned for the inserted user");
+					db_conn.commit();
+					user.setUserId(userId);
+				}
+				else if (splitUsers && affected == 0)
+				{
+					// With useAffectedRows=true, MariaDB also returns zero for an unchanged profile.
+					// Verify the account's domain before saving the password and settings separately.
+					try (PreparedStatement check = db_conn.prepareStatement("SELECT 1 FROM users WHERE user_id=?" + getDomainIdSqlWhere(true)))
+					{
+						check.setInt(1, user.getUserId());
+						try (ResultSet result = check.executeQuery())
+						{
+							if (!result.next()) return false;
+						}
+					}
+				}
 			}
 			catch (Exception ex2)
 			{
-				//zamedzime tym chybe Cannot insert duplicate key row in object 'dbo.users' with unique index 'IX_login_name'.
-				//a podari sa nam vratit user_id spravne
+				if (newUser)
+				{
+					db_conn.rollback();
+					throw ex2;
+				}
 				sk.iway.iwcm.Logger.error(ex2);
+				if (splitUsers) return false;
 			}
 			ps.close();
-
-			if (user.getUserId() < 1)
-			{
-				Logger.debug(UsersDB.class, "Getting new userId form login " + user.getLogin());
-
-				ps = db_conn.prepareStatement("SELECT max(user_id) AS user_id FROM  users WHERE "+DB.fixAiCiCol("login")+"=?"+UsersDB.getDomainIdSqlWhere(true));
-				ps.setString(1, DB.fixAiCiValue(user.getLogin()));
-				rs = ps.executeQuery();
-				if (rs.next())
-				{
-					user.setUserId(rs.getInt("user_id"));
-				}
-				rs.close();
-				ps.close();
-
-				Logger.debug(UsersDB.class, "userId="+user.getUserId());
-			}
-			rs = null;
 			ps = null;
 
 			db_conn.close();
@@ -1310,13 +1336,12 @@ public class UsersDB
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
+			if (newUser && user.getUserId() < 1) return false;
 		}
 		finally
 		{
 			try
 			{
-				if (rs != null)
-					rs.close();
 				if (ps != null)
 					ps.close();
 				if (db_conn != null)
@@ -1378,108 +1403,71 @@ public class UsersDB
 	 */
 	public static String getGenerateAuthorizeHash(int userId)
 	{
-		String hash = null;
-
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		try
-		{
-			hash = Password.generatePassword(32);
-
-			Logger.debug(UsersDB.class, "getGenerateAuthorizeHash - userId="+userId+" hash="+hash);
-
-
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("UPDATE  users SET authorize_hash=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-			ps.setString(1, hash);
-			ps.setInt(2, userId);
-			ps.execute();
-			ps.close();
-			db_conn.close();
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			hash = null;
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-
-		return hash;
+		return getGenerateAuthorizeHash(userId, false);
 	}
 
-	public static boolean checkHast(int userId, String hash)
+	public static String getGenerateAuthorizeHash(int userId, boolean requireAdminApproval)
 	{
-		boolean ok = false;
-
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
+		String hash = requireAdminApproval ? ADMIN_APPROVAL_HASH_PREFIX + Password.generatePassword(31) : Password.generatePassword(32);
+		String sql = "UPDATE users SET authorize_hash=? WHERE user_id=?" + getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
 		{
-
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT * FROM  users WHERE authorize_hash=? AND user_id=?"+UsersDB.getDomainIdSqlWhere(true));
 			ps.setString(1, hash);
 			ps.setInt(2, userId);
-			rs = ps.executeQuery();
-			if (rs.next())
-			{
-				ok = true;
-			}
-			rs.close();
-			ps.close();
-
-			if (ok)
-			{
-				//vymaz hash (aby sa nemohol znovaautorizovat, ked ho admin zadisabluje)
-				ps = db_conn.prepareStatement("UPDATE  users SET authorized=?, authorize_hash=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-				ps.setBoolean(1, true);
-				ps.setNull(2, Types.VARCHAR);
-				ps.setInt(3, userId);
-				ps.execute();
-				ps.close();
-			}
-
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
+			return ps.executeUpdate() == 1 ? hash : null;
 		}
 		catch (Exception ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
+			Logger.error(ex);
+			return null;
 		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
+	}
 
-		return(ok);
+	/** Activate only accounts for which confirmation of the email is sufficient. */
+	public static boolean checkHast(int userId, String hash)
+	{
+		// Older registrations could receive an ordinary activation link even when a group required
+		// admin approval. Check the stored group IDs in the same update so those links cannot bypass approval.
+		String sql = "UPDATE users SET authorized=?, authorize_hash=NULL WHERE user_id=? AND authorize_hash=?"
+				+ " AND authorize_hash NOT LIKE ? AND (field_e IS NULL OR field_e NOT LIKE ?)"
+				+ " AND NOT EXISTS (SELECT 1 FROM user_groups ug WHERE ug.require_approve=" + DB.getBooleanSql(true)
+				+ " AND ug.allow_user_edit=" + DB.getBooleanSql(true)
+				+ " AND CONCAT(CONCAT(',', users.user_groups), ',') LIKE CONCAT(CONCAT('%,', ug.user_group_id), ',%'))"
+				+ getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
+			ps.setBoolean(1, true);
+			ps.setInt(2, userId);
+			ps.setString(3, hash);
+			ps.setString(4, ADMIN_APPROVAL_HASH_PREFIX + "%");
+			ps.setString(5, RegUserAction.REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-%");
+			return ps.executeUpdate() == 1;
+		}
+		catch (Exception ex)
+		{
+			Logger.error(ex);
+			return false;
+		}
+	}
+
+	/** Consume a verification link without activating the account. Only the winning update may notify the approver. */
+	public static boolean consumeAdminApprovalHash(int userId, String hash, String approvalField)
+	{
+		String sql = "UPDATE users SET authorize_hash=NULL WHERE user_id=? AND authorize_hash=? AND field_e=? AND authorized=?"
+				+ getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
+			ps.setInt(1, userId);
+			ps.setString(2, hash);
+			ps.setString(3, approvalField);
+			ps.setBoolean(4, false);
+			return ps.executeUpdate() == 1;
+		}
+		catch (Exception ex)
+		{
+			Logger.error(ex);
+			return false;
+		}
 	}
 
 	public static boolean checkHash(int userId, String hash) {
@@ -2639,11 +2627,11 @@ public class UsersDB
 		return true;
 	}
 
-	private static Map<Integer, UserDetails> getUserCache()
+	private static Map<Integer, CachedUser> getUserCache()
 	{
 		Cache cache = Cache.getInstance();
 		@SuppressWarnings("unchecked")
-		Map<Integer, UserDetails> cachedUsers = (Map<Integer, UserDetails>)cache.getObject(CACHE_KEY);
+		Map<Integer, CachedUser> cachedUsers = (Map<Integer, CachedUser>)cache.getObject(CACHE_KEY);
 		if (cachedUsers == null)
 		{
 			cachedUsers = new Hashtable<>();
@@ -2653,15 +2641,19 @@ public class UsersDB
 		return cachedUsers;
 	}
 
+	private static UserDetails getUserInDomain(CachedUser cached, Integer domainId)
+	{
+		return cached != null && Objects.equals(cached.domainId(), domainId) ? cached.user() : null;
+	}
+
 	public static UserDetails getUserCached(int userId)
 	{
-		Map<Integer, UserDetails> cachedUsers = UsersDB.getUserCache();
-
-		UserDetails user = cachedUsers.get(userId);
+		Integer domainId = getUserDomainFilter();
+		UserDetails user = getUserInDomain(getUserCache().get(userId), domainId);
 		if (user == null)
 		{
 			user = UsersDB.getUser(userId);
-			if (user != null) cachedUsers.put(userId, user);
+			if (user != null) getUserCache().put(userId, new CachedUser(domainId, user));
 		}
 
 		return user;
@@ -2669,8 +2661,8 @@ public class UsersDB
 
 	public static void removeUserFromCache(int userId)
 	{
-		Map<Integer, UserDetails> cachedUsers = UsersDB.getUserCache();
-		cachedUsers.remove(userId);
+		getUserCache().remove(userId);
+		Cache.getInstance().removeObject(EMAIL_USER_CACHE_KEY + userId);
 
 		UserDetailsService.removeUserFromCache((long)userId);
 	}
