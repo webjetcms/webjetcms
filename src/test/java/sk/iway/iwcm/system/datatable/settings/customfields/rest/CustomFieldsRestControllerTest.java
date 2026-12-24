@@ -3,6 +3,7 @@ package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
@@ -23,6 +24,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 
+import jakarta.validation.ConstraintViolationException;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
@@ -37,6 +39,7 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntit
 import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.system.multidomain.DomainIdScopeResolver;
+import sk.iway.iwcm.system.spring.DatatableExceptionHandlerV2;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Exercises partial requests before validation, import lookup and merging with stored rules. */
@@ -121,22 +124,47 @@ class CustomFieldsRestControllerTest {
         }
     }
 
-    @Test
-    void validatesImportedDependenciesAfterMergingWithExistingRestrictions() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reportsConflictingDependenciesAfterMergingImportedRow(boolean skipWrongData) {
         var stored = rule(1L, "");
         stored.setTemplatesGroupId(8L);
         var prop = mock(Prop.class);
         doReturn(prop).when(controller).getProp();
         when(prop.getText("settings.custom-fields.templatesGroupId.exclusive")).thenReturn("Conflicting template");
         ReflectionTestUtils.invokeMethod(controller, "setImporting", true);
+        ReflectionTestUtils.invokeMethod(controller, "setLastImportedRow", 26);
         ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("bonusEntityId"));
+        doReturn(skipWrongData).when(controller).isSkipWrongData();
         var submitted = new CustomFieldsEntity();
         submitted.setBonusEntityId(25L);
-        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
+                var props = mockStatic(Prop.class)) {
             tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
-            var error = assertThrows(RuntimeException.class, () -> controller.copyEntityIntoOriginal(submitted, stored));
-            assertEquals("Conflicting template", error.getMessage());
+            if (skipWrongData) {
+                // The importer adds the row number when it collects skipped rows.
+                var error = assertThrowsExactly(RuntimeException.class, () -> controller.copyEntityIntoOriginal(submitted, stored));
+                assertEquals("Conflicting template", error.getMessage());
+            } else {
+                props.when(Prop::getInstance).thenReturn(prop);
+                when(prop.getText("datatable.error.importRow", "27", "Conflicting template")).thenReturn("Row 27: Conflicting template");
+                var error = assertThrows(ConstraintViolationException.class, () -> controller.copyEntityIntoOriginal(submitted, stored));
+                var response = new DatatableExceptionHandlerV2().handleException(error).getBody();
+                assertEquals("Row 27: Conflicting template", response.getError());
+            }
         }
+    }
+
+    @Test
+    void reportsConflictingDependenciesWithoutRowOnDirectInsert() {
+        var prop = mock(Prop.class);
+        doReturn(prop).when(controller).getProp();
+        when(prop.getText("settings.custom-fields.templatesGroupId.exclusive")).thenReturn("Conflicting template");
+        var field = rule(null, "");
+        field.setTemplatesGroupId(8L);
+        field.setBonusEntityId(25L);
+        var error = assertThrowsExactly(RuntimeException.class, () -> controller.insertItem(field));
+        assertEquals("Conflicting template", error.getMessage());
     }
 
     @Test

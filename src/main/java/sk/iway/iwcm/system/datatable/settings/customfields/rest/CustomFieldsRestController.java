@@ -230,7 +230,11 @@ public class CustomFieldsRestController extends DatatableRestControllerV2<Custom
             }
         }
         String dependencyError = CustomFieldsService.getDependencyError(entity);
-        if (dependencyError != null) throwError(dependencyError);
+        if (dependencyError != null) {
+            // Skipped rows receive their row number in the import summary.
+            if (isImporting() && !isSkipWrongData()) throwConstraintViolation(dependencyError);
+            else throwError(dependencyError);
+        }
         validateInstallationDomain(entity);
         if (hasDuplicate(entity, excludedId)) throwError("settings.custom-fields.duplicity-err");
     }
