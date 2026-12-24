@@ -6,10 +6,15 @@ import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringTokenizer;
+import java.util.regex.Matcher;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -18,6 +23,7 @@ import net.sourceforge.stripes.action.FileBean;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.Resolution;
 import net.sourceforge.stripes.action.SimpleMessage;
+import net.sourceforge.stripes.action.StrictBinding;
 import net.sourceforge.stripes.util.bean.BeanUtil;
 import net.sourceforge.stripes.validation.SimpleError;
 import net.sourceforge.stripes.validation.ValidationErrors;
@@ -66,12 +72,38 @@ import sk.iway.iwcm.users.UsersDB;
  *@created      Date: 16.10.2007 16:28:45
  *@modified     $Date: 2010/02/05 14:40:41 $
  */
+@StrictBinding(defaultPolicy = StrictBinding.Policy.DENY, allow = {
+	"usr.login", "usr.password", "usr.oldPassword", "usr.title", "usr.firstName", "usr.lastName",
+	"usr.company", "usr.email", "usr.emailAddress", "usr.dateOfBirth", "usr.sexMale", "userImage", "usr.signature",
+	"usr.adress", "usr.city", "usr.zip", "usr.PSC", "usr.country", "usr.phone",
+	"usr.deliveryFirstName", "usr.deliveryLastName", "usr.deliveryCompany", "usr.deliveryAdress",
+	"usr.deliveryCity", "usr.deliveryPsc", "usr.deliveryCountry", "usr.deliveryPhone",
+	"usr.fieldA", "usr.fieldB", "usr.fieldC", "usr.fieldD", "usr.fieldE"
+})
 public class RegUserAction extends WebJETActionBean
 {
 	public static final String REQUIRE_AUTHORIZATION_AFTER_VERIFICATION = "requireAuthorizationAfterVerification";
+	private static final String APPROVAL_EMAIL_PREFIX = REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-";
+	private static final String ALLOW_SAVE_OTHER_USER = "RegUserAction.ALLOW_SAVE_OTHER_USER";
+	enum Verification {
+		NONE(null),
+		EMAIL_ONLY("components.user.requireEmailVerification.body"),
+		EMAIL_THEN_ADMIN("components.user.requireEmailVerification.bodyBeforeApproval"),
+		// Public mail helpers replace existing placeholders without appending a link.
+		TEMPLATE_ONLY(null);
+
+		private final String bodyKey;
+
+		Verification(String bodyKey) {
+			this.bodyKey = bodyKey;
+		}
+	}
 
 	UserDetails usr = null;
 	FileBean userImage = null;
+	private boolean invalidTarget;
+	private boolean editingOtherUser;
+	private String storedApprovalEmailField;
 
 	/**
 	 * Priprav udaje pouzivatela na zobrazenie vo formulari
@@ -82,27 +114,30 @@ public class RegUserAction extends WebJETActionBean
 		super.setContext(context);
 
 		Identity loggedUser = getCurrentUser();
-
-		usr = new UserDetails();
-		Logger.debug(RegUserAction.class, "Seesion: "+getSession());
-		if (loggedUser != null)
+		invalidTarget = false;
+		editingOtherUser = false;
+		storedApprovalEmailField = null;
+		if (loggedUser == null)
 		{
-			Logger.error(this,"mam lognuteho usera");
-			int id = Tools.getIntValue(context.getRequest().getParameter("usr.userId"), -1);
-			if (getSession().getAttribute("RegUserAction.ALLOW_SAVE_OTHER_USER")!=null && id > 0)
-			{
-				usr = UsersDB.getUser(id);
-				//getSession().removeAttribute("RegUserAction.ALLOW_SAVE_OTHER_USER");
-				getRequest().setAttribute("RegUserAction.ALLOW_SAVE_OTHER_USER", "true");
-			}
-			else
-			{
-				usr = UsersDB.getUser(loggedUser.getUserId());
-			}
+			usr = new UserDetails();
+			return;
 		}
 
-		//toto tu treba kvoli UsersDB.getUser(loggedUser.getUserId()); - ak bol medzicasom zmazany z DB
-		if (usr == null) usr = new UserDetails();
+		// An application (e.g. LMS) can delegate edits of non-admin accounts through the session.
+		int currentUserId = loggedUser.getUserId();
+		int id = Tools.getIntValue(getRequest().getParameter("usr.userId"), -1);
+		editingOtherUser = id > 0 && id != currentUserId && getSession().getAttribute(ALLOW_SAVE_OTHER_USER) != null;
+		usr = UsersDB.getUser(editingOtherUser ? id : currentUserId);
+		if (usr == null || (editingOtherUser && usr.isAdmin()))
+		{
+			// Keep the form renderable without turning a failed edit into a registration.
+			invalidTarget = true;
+			usr = new UserDetails();
+			return;
+		}
+		if (editingOtherUser) getRequest().setAttribute(ALLOW_SAVE_OTHER_USER, "true");
+		if (usr.getFieldE() != null && usr.getFieldE().startsWith(APPROVAL_EMAIL_PREFIX))
+			storedApprovalEmailField = usr.getFieldE();
 
 		//nastavime hodnotu hesla na nezmenenu
 		if (Tools.isNotEmpty(usr.getPassword()))
@@ -122,69 +157,49 @@ public class RegUserAction extends WebJETActionBean
 
 		Logger.debug(RegUserAction.class, "---> SAVE");
 		PageParams pageParams = new PageParams(getRequest());
-		if (usr != null)
+		if (usr != null && !invalidTarget)
 		{
-			String groupIdsEditable = pageParams.getValue("groupIdsEditable", "");
-			if (Tools.isNotEmpty(groupIdsEditable))
-			{
-				StringTokenizer st = new StringTokenizer(groupIdsEditable, ",+; ");
-				while (st.hasMoreTokens())
-				{
-					int userGroupId = Tools.getIntValue(st.nextToken(), -1);
-					if (userGroupId>0)
-					{
-						usr.removeFromGroup(userGroupId);
-					}
-				}
-			}
-
+			boolean isNewUser = usr.getUserId() < 1;
 			boolean requireApprove = false;
-			boolean requireEmailVerificationByGroup = false;
+			boolean requireEmailVerification = pageParams.getBooleanValue("requireEmailVerification", false);
 
 			//MBO: po potvrdeni mailu, treba aby ho autorizoval admin
-			boolean requireAuthorizationAfterVerification = pageParams.getBooleanValue("requireAuthorizationAfterVerification", false);
-
-			String groupIds = pageParams.getValue("groupIds", "1");
-			//pridame mu pozadovane skupiny
-			UserGroupsDB userGroupsDB = UserGroupsDB.getInstance(Constants.getServletContext(), true, "iwcm");
-			StringTokenizer st = new StringTokenizer(groupIds, ",+; ");
-			while (st.hasMoreTokens())
+			boolean requireAuthorizationAfterVerification = pageParams.getBooleanValue(REQUIRE_AUTHORIZATION_AFTER_VERIFICATION, false);
+			String infoemail = pageParams.getValue("infoemail", "");
+			if (isNewUser && requireAuthorizationAfterVerification)
 			{
-				int userGroupId = Tools.getIntValue(st.nextToken(), -1);
-				if (userGroupId>0)
+				// Use the historical default only if it belongs to an administrator of this site.
+				if (Tools.isEmpty(infoemail) && findApproverId("web@interway.sk") > 0) infoemail = "web@interway.sk";
+				if (!Tools.isEmail(infoemail))
 				{
-					UserGroupDetails ugd = userGroupsDB.getUserGroup(userGroupId);
-					if (ugd!=null && ugd.isAllowUserEdit())
-					{
-						usr.addToGroup(userGroupId);
-						if (usr.getUserId()<1 && ugd.isRequireApprove()) requireApprove = true;
-						if (usr.getUserId()<1 && ugd.isRequireEmailVerification()) requireEmailVerificationByGroup = true;
-					}
+					Logger.error(RegUserAction.class, "Two-step registration requires a valid approval mailbox (infoemail).");
+					getRequest().setAttribute("errorText", prop.getText("components.user.newuser.errorSavingUser"));
+					return new ForwardResolution("/components/maybeError.jsp");
 				}
 			}
 
-			//pridame skupiny podla preferencii z formularu (ak nejake boli zadane)
-			String[] ugID = getRequest().getParameterValues("user_group_id");
-			if (ugID != null && ugID.length > 0)
+			// Only process groups configured by the page. A checkbox can change an editable group only.
+			Set<Integer> fixedGroups = new LinkedHashSet<>(Arrays.asList(Tools.getTokensInteger(pageParams.getValue("groupIds", ""), ",+; ")));
+			Set<Integer> formGroups = new LinkedHashSet<>(fixedGroups);
+			formGroups.addAll(Arrays.asList(Tools.getTokensInteger(pageParams.getValue("groupIdsEditable", ""), ",+; ")));
+			String[] selected = getRequest().getParameterValues("user_group_id");
+			List<String> selectedGroups = selected == null ? List.of() : Arrays.asList(selected);
+			UserGroupsDB userGroupsDB = UserGroupsDB.getInstance(true);
+			for (int userGroupId : formGroups)
 			{
-				for (int i=0; i<ugID.length; i++)
+				if (userGroupId < 1) continue;
+				UserGroupDetails group = userGroupsDB.getUserGroup(userGroupId);
+				if (group == null || !group.isAllowUserEdit()) continue;
+
+				if (!fixedGroups.contains(userGroupId) && !selectedGroups.contains(Integer.toString(userGroupId)))
 				{
-					int userGroupId = Tools.getIntValue(ugID[i], -1);
-					if (userGroupId>0)
-					{
-						UserGroupDetails ugd = userGroupsDB.getUserGroup(userGroupId);
-						if (ugd!=null && ugd.isAllowUserEdit())
-						{
-							usr.addToGroup(userGroupId);
-							if (usr.getUserId()<1 && ugd.isRequireApprove()) requireApprove = true;
-						}
-						else if (ugd!=null)
-						{
-							//aby sa nestalo, ze ho chcu zaregistrovat do nejakej skupiny, ktora ma nastavene approve ale zabudli nastavit allow user edit
-							if (usr.getUserId()<1 && ugd.isRequireApprove()) requireApprove = true;
-						}
-					}
+					usr.removeFromGroup(userGroupId);
+					continue;
 				}
+
+				usr.addToGroup(userGroupId);
+				if (isNewUser && group.isRequireApprove()) requireApprove = true;
+				if (isNewUser && group.isRequireEmailVerification()) requireEmailVerification = true;
 			}
 
             //user "dedi" skupiny po userovi ktory ho vytvara
@@ -206,14 +221,9 @@ public class RegUserAction extends WebJETActionBean
                 }
             }
 
-			boolean requireEmailVerification = pageParams.getBooleanValue("requireEmailVerification", false);
-			if (requireApprove) requireEmailVerification = false;
-
-			if (requireEmailVerificationByGroup)
-			{
-				//tak predsa ano :)
-				requireEmailVerification=true;
-			}
+			// A confirmation link must never replace a required administrator approval.
+			if (requireAuthorizationAfterVerification) requireEmailVerification = true;
+			else if (requireApprove) requireEmailVerification = false;
 
 			if ("true".equals(getSession().getAttribute("RegUserAction.ALLWAYS_AUTHORIZE")))
 			{
@@ -222,22 +232,19 @@ public class RegUserAction extends WebJETActionBean
 				//getSession().removeAttribute("RegUserAction.ALLWAYS_AUTHORIZE");
 			}
 
-			usr.setAuthorized(!requireApprove);
-			if (usr.getUserId()<1 && requireEmailVerification) usr.setAuthorized(false);
-			boolean isNewUser = true;
-			if (usr.getUserId()>0) isNewUser = false;
+			if (isNewUser) usr.setAuthorized(!requireApprove && !requireEmailVerification);
 
 			if (usr.getUserId()<1) Adminlog.add(Adminlog.TYPE_USER_INSERT, "New user :"+ "id= " + usr.getUserId() + "login= " + usr.getLogin()+	"name= " + usr.getFirstName() +" "+usr.getLastName(), usr.getUserId(), -1);
 			else  Adminlog.add(Adminlog.TYPE_USER_SAVE, "Update user :"+ "id= " + usr.getUserId() + "login= " + usr.getLogin()+	"name= " + usr.getFirstName() +" "+usr.getLastName(), usr.getUserId(), -1);
 
 			uploadFileProcedure();
 
-			if (requireAuthorizationAfterVerification)
+			if (isNewUser && requireAuthorizationAfterVerification)
 			{
-//				ulozi priznak do volneho pola
-				String infoemail = pageParams.getValue("infoemail", "web@interway.sk");
-				usr.setFieldE(REQUIRE_AUTHORIZATION_AFTER_VERIFICATION+"-"+infoemail);
+				usr.setFieldE(APPROVAL_EMAIL_PREFIX + infoemail);
 			}
+			else if (storedApprovalEmailField != null) usr.setFieldE(storedApprovalEmailField);
+			else if (usr.getFieldE() != null && usr.getFieldE().startsWith(APPROVAL_EMAIL_PREFIX)) usr.setFieldE("");
 			boolean saveOK = UsersDB.saveUser(usr);
 
 			String originalPassword = "";
@@ -261,11 +268,9 @@ public class RegUserAction extends WebJETActionBean
 				}
 
 				//treba poslat notifikaciu / schvalenie?
-				String infoemail = pageParams.getValue("infoemail", "");
-
 				//aby sa v info maili neposlala info o schvaleni
 				if (isNewUser && requireEmailVerification) usr.setAuthorized(true);
-				if (isNewUser && Tools.isEmail(infoemail) && !requireAuthorizationAfterVerification) sendEmailToAdmin(infoemail);
+				if (isNewUser && Tools.isEmail(infoemail) && !requireAuthorizationAfterVerification) sendEmailToAdmin(usr, infoemail, findApproverId(infoemail), getRequest());
 				if (isNewUser && requireEmailVerification) usr.setAuthorized(false);
 
 				//updatni usera v session
@@ -304,26 +309,15 @@ public class RegUserAction extends WebJETActionBean
 					int notAuthorizedEmailDocId = pageParams.getIntValue("notAuthorizedEmailDocId", -1);
 					if (isNewUser)
 					{
+						Verification verification = Verification.NONE;
+						if (requireEmailVerification) verification = requireAuthorizationAfterVerification ? Verification.EMAIL_THEN_ADMIN : Verification.EMAIL_ONLY;
+						boolean sent = false;
 						if (notAuthorizedEmailDocId>0)
 						{
-							sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, notAuthorizedEmailDocId, getRequest());
-							messageKey = "components.user.newuser.auth_email_sent";
+							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, notAuthorizedEmailDocId, getRequest(), verification);
 						}
 						else if (requireEmailVerification)
 						{
-							// MBO: aby som to jsp mohol mat includnute v stranke
-							String authUrl = Tools.getBaseHref(getRequest()) + pageParams.getValue("emailVerificationAuthorizationLink", "/components/user/authorize.jsp");
-
-
-							int originalDocId = Tools.getDocId(getRequest());
-							if (originalDocId<1) originalDocId = pageParams.getIntValue("originalDocId", -1);
-							if (originalDocId > 0)
-							{
-								String url = DocDB.getURLFromDocId(originalDocId, getRequest());
-								authUrl = Tools.getBaseHref(getRequest()) + url;
-							}
-							authUrl = Tools.addParametersToUrlNoAmp(authUrl, "userId=!LOGGED_USER_ID!&hash=!AUTHORIZE_HASH!");
-
 							DocDetails authDoc = new DocDetails();
 
 							authDoc.setAuthorId(usr.getUserId());
@@ -331,16 +325,15 @@ public class RegUserAction extends WebJETActionBean
 							authDoc.setAuthorName(usr.getFirstName()+" "+usr.getLastName());
 
 							authDoc.setTitle(prop.getText("components.user.requireEmailVerification.subject", Tools.getBaseHref(getRequest())));
-							authDoc.setData(prop.getText("components.user.requireEmailVerification.body", Tools.getBaseHref(getRequest()), authUrl));
+							authDoc.setData(prop.getText(verification.bodyKey, Tools.getBaseHref(getRequest()), verificationUrl(getRequest(), pageParams)));
 
-							boolean sendOK = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, authDoc, getRequest());
-							if (sendOK) messageKey = "components.user.newuser.user_auth_email_sent";
-							else messageKey = "components.user.newuser.user_auth_email_NOTsent";
+							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, authDoc, getRequest(), verification);
 						}
+
+						if (requireEmailVerification)
+							messageKey = sent ? "components.user.newuser.user_auth_email_sent" : "components.user.newuser.user_auth_email_NOTsent";
 						else
-						{
 							messageKey = "components.user.newuser.auth_email_sent";
-						}
 					} else {
 						messageKey = "groupedit.require_approve";
 					}
@@ -405,66 +398,75 @@ public class RegUserAction extends WebJETActionBean
 		return (new ForwardResolution("/components/maybeError.jsp"));
 	}
 
-	private void sendEmailToAdmin(String infoemail)
+	private static String verificationUrl(HttpServletRequest request, PageParams params)
 	{
-		//id a heslo schvalovatela
-		int uid = -1;
+		int docId = Tools.getDocId(request);
+		if (docId < 1) docId = params.getIntValue("originalDocId", -1);
+		String path = docId > 0 ? DocDB.getURLFromDocId(docId, request)
+				: params.getValue("emailVerificationAuthorizationLink", "/components/user/authorize.jsp");
+		return Tools.addParametersToUrlNoAmp(Tools.getBaseHref(request) + path, "userId=!LOGGED_USER_ID!&hash=!AUTHORIZE_HASH!");
+	}
 
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
+	public static String confirmRegistrationEmail(int userId, String hash, HttpServletRequest request)
+	{
+		if (userId < 1 || Tools.isEmpty(hash)) return "user.authorize.fail";
+		if (UsersDB.checkHast(userId, hash))
 		{
-			db_conn = DBPool.getConnection();
+			AuthorizeAction.sendInfoEmail(userId, null, request);
+			return "user.authorize.success";
+		}
 
-			ps = db_conn.prepareStatement("SELECT user_id, password FROM  users WHERE email=? AND is_admin="+DB.getBooleanSql(true)+UsersDB.getDomainIdSqlWhere(true)+ " ORDER BY user_id ASC");
+		UserDetails user = UsersDB.getUser(userId);
+		if (user == null || user.getFieldE() == null || !user.getFieldE().startsWith(APPROVAL_EMAIL_PREFIX)) return "user.authorize.fail";
+		String infoemail = user.getFieldE().substring(APPROVAL_EMAIL_PREFIX.length());
+		if (!Tools.isEmail(infoemail)) return "user.authorize.fail";
+
+		int approverId = findApproverId(infoemail);
+		if (!hash.startsWith(UsersDB.ADMIN_APPROVAL_HASH_PREFIX) && approverId < 1)
+		{
+			// Old links predate the reserved form field. Verify a shared mailbox against the registration page.
+			PageParams params = new PageParams(request);
+			if (!params.getBooleanValue(REQUIRE_AUTHORIZATION_AFTER_VERIFICATION, false)
+					|| !infoemail.equalsIgnoreCase(params.getValue("infoemail", ""))) return "user.authorize.fail";
+		}
+		if (!UsersDB.consumeAdminApprovalHash(userId, hash, user.getFieldE())) return "user.authorize.fail";
+		sendEmailToAdmin(user, infoemail, approverId, request);
+		return "user.authorize.success.waitingForAdmin";
+	}
+
+	private static int findApproverId(String infoemail)
+	{
+		String sql = "SELECT user_id FROM users WHERE email=? AND is_admin=" + DB.getBooleanSql(true)
+				+ UsersDB.getDomainIdSqlWhere(true) + " ORDER BY user_id ASC";
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
 			ps.setString(1, infoemail);
-			rs = ps.executeQuery();
-			if (rs.next())
+			try (ResultSet rs = ps.executeQuery())
 			{
-				uid = rs.getInt("user_id");
+				return rs.next() ? rs.getInt("user_id") : -1;
 			}
-			rs.close();
-			ps.close();
-
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
 		}
 		catch (Exception ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
+			Logger.error(ex);
+			return -1;
 		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
+	}
 
+	private static void sendEmailToAdmin(UserDetails usr, String infoemail, int approverId, HttpServletRequest request)
+	{
 		try
 		{
-			Prop prop = Prop.getInstance(getRequest());
+			Prop prop = Prop.getInstance(request);
 
-			String url = Tools.getBaseHref(getRequest()) + "/admin";
+			String url = Tools.getBaseHref(request) + "/admin";
 
 			String message = prop.getText("reguser.new_registration") + "<br/>";
 
 			if (!usr.isAuthorized())
 			{
 				message += prop.getText("reguser.need_approve") + " ";
-				if (usr.getUserId() > 0 && uid > 0)
+				if (usr.getUserId() > 0 && approverId > 0)
 				{
 					message += prop.getText("reguser.clink_on_link") + ":<br/>";
 					String authUrl = url + "/v9/users/user-list/#dt-filter-id=" + usr.getUserId() + "&dt-select=true";
@@ -567,6 +569,12 @@ public class RegUserAction extends WebJETActionBean
 		Logger.debug(RegUserAction.class, "validation, errors="+errors);
 		Prop prop = Prop.getInstance(PageLng.getUserLng(getRequest()));
 
+		if (invalidTarget)
+		{
+			errors.addGlobalError(new SimpleError(prop.getText("components.user.newuser.errorSavingUser")));
+			return;
+		}
+
 		PageParams pageParams = new PageParams(getRequest());
 
 		//toto tu musi byt, inak asi exspirovala session
@@ -650,7 +658,7 @@ public class RegUserAction extends WebJETActionBean
 			errors.add("user.email", new SimpleError(prop.getText("userForm.err.email")));
 		}
 
-        if (getRequest().getAttribute("RegUserAction.ALLOW_SAVE_OTHER_USER")==null)
+        if (!editingOtherUser)
         {
             // pre akukolvek zmenu pozaduj stare heslo
             if (this.usr.getUserId() > 0)
@@ -1010,6 +1018,11 @@ public class RegUserAction extends WebJETActionBean
 	 */
 	public static boolean sendNotAuthorizedInfoEmail(int userId, String password, int docId, HttpServletRequest request)
 	{
+		return sendNotAuthorizedInfoEmail(userId, password, docId, request, Verification.TEMPLATE_ONLY);
+	}
+
+	private static boolean sendNotAuthorizedInfoEmail(int userId, String password, int docId, HttpServletRequest request, Verification verification)
+	{
 		boolean emailSend = false;
 		try
 		{
@@ -1018,7 +1031,7 @@ public class RegUserAction extends WebJETActionBean
 			DocDB docDB = DocDB.getInstance();
 			DocDetails doc = docDB.getDoc(docId);
 
-			return sendNotAuthorizedInfoEmail(userId, password, doc, request);
+			return sendNotAuthorizedInfoEmail(userId, password, doc, request, verification);
 		}
 		catch (Exception ex)
 		{
@@ -1038,6 +1051,11 @@ public class RegUserAction extends WebJETActionBean
 	 */
 	public static boolean sendNotAuthorizedInfoEmail(int userId, String password, DocDetails doc, HttpServletRequest request)
 	{
+		return sendNotAuthorizedInfoEmail(userId, password, doc, request, Verification.TEMPLATE_ONLY);
+	}
+
+	static boolean sendNotAuthorizedInfoEmail(int userId, String password, DocDetails doc, HttpServletRequest request, Verification verification)
+	{
 		boolean emailSend = false;
 		try
 		{
@@ -1049,6 +1067,18 @@ public class RegUserAction extends WebJETActionBean
 			{
 				String body = doc.getData();
 				String subject = doc.getTitle();
+				if (verification.bodyKey != null && !body.contains("!AUTHORIZE_HASH!"))
+				{
+					// A custom template can predate the email verification step.
+					String url = verificationUrl(request, new PageParams(request));
+					body += "<br/><br/>" + Prop.getInstance(request).getText(verification.bodyKey, Tools.getBaseHref(request), url);
+				}
+				else if (verification == Verification.NONE && body.contains("!AUTHORIZE_HASH!"))
+				{
+					// Legacy templates can contain activation links even when only an administrator can approve the account.
+					String message = Prop.getInstance(request).getText("components.user.newuser.auth_email_sent");
+					body = body.replaceAll("(?is)<a\\s[^>]*!AUTHORIZE_HASH![^>]*>.*?</a\\s*>", Matcher.quoteReplacement(message));
+				}
 
 				//	replacni !BR! za \n
 				body = Tools.replace(body, "!BR!", "\n");
@@ -1079,8 +1109,12 @@ public class RegUserAction extends WebJETActionBean
 				body = Tools.replace(body, "!LOGGED_USER_PHONE!", uform.getPhone());
 				body = Tools.replace(body, "!LOGGED_USER_ZIP!", uform.getPSC());
 				body = Tools.replace(body, "!LOGGED_USER_ID!", Integer.toString(uform.getUserId()));
-				String authorizeHash  = UsersDB.getGenerateAuthorizeHash(uform.getUserId());
-				String hash = authorizeHash != null ? authorizeHash : "";
+				String hash = switch (verification) {
+					case NONE -> "";
+					case EMAIL_ONLY, TEMPLATE_ONLY -> UsersDB.getGenerateAuthorizeHash(userId);
+					case EMAIL_THEN_ADMIN -> UsersDB.getGenerateAuthorizeHash(userId, true);
+				};
+				if (hash == null) return false;
 				body = Tools.replace(body, "!AUTHORIZE_HASH!", hash);
 
 				//uprav relativne cesty
