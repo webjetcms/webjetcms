@@ -98,7 +98,7 @@ public class UserDetailsController extends DatatableRestControllerV2<UserDetails
             one.setAuthorized(Boolean.TRUE);
         } else {
             if (UserDetailsService.isUsersSplitByDomain()) {
-                if (one.getDomainId()!=CloudToolsForCore.getDomainId()) return null;
+                if (one.getDomainId() == null || one.getDomainId() != CloudToolsForCore.getUserDomainId()) return null;
             }
         }
         return one;
@@ -118,7 +118,7 @@ public class UserDetailsController extends DatatableRestControllerV2<UserDetails
             if (stored == null) return false;
 
             if (UserDetailsService.isUsersSplitByDomain()) {
-                if (stored.getDomainId() == null || stored.getDomainId().intValue() != CloudToolsForCore.getDomainId()) return false;
+                if (stored.getDomainId() == null || stored.getDomainId().intValue() != CloudToolsForCore.getUserDomainId()) return false;
             }
 
             if (Boolean.TRUE.equals(stored.getAdmin())) return canEditAdmins;
@@ -132,7 +132,7 @@ public class UserDetailsController extends DatatableRestControllerV2<UserDetails
     @Override
 	public void beforeSave(UserDetailsEntity entity) {
 		if (UserDetailsService.isUsersSplitByDomain()) {
-			int currentDomainId = CloudToolsForCore.getDomainId();
+			int currentDomainId = CloudToolsForCore.getUserDomainId();
 			Integer submittedDomainId = entity.getDomainId();
 			if (submittedDomainId != null && submittedDomainId.intValue() > 0 &&
 				submittedDomainId.intValue() != currentDomainId) {
@@ -269,7 +269,7 @@ public class UserDetailsController extends DatatableRestControllerV2<UserDetails
         }
 
         if (UserDetailsService.isUsersSplitByDomain()) {
-            predicates.add(builder.equal(root.get("domainId"), CloudToolsForCore.getDomainId()));
+            predicates.add(builder.equal(root.get("domainId"), CloudToolsForCore.getUserDomainId()));
         }
 
         super.addSpecSearch(params, predicates, root, builder);

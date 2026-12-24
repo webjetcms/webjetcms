@@ -1000,6 +1000,8 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 - Číselníky - po pridaní, úprave, importe alebo zmazaní položky či typu číselníka v administrácii sa vymaže cache položiek (#447).
 - Databáza - metódy `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čítajú údaje bez otvorenia vlastnej transakcie, predíde sa tým chybe `Transaction is currently active` (#447).
 - Konfigurácia - opravené automatické vykonanie naplánovaných zmien opravením nastavenia úlohy `ConfPreparedPublisher` (#446).
+- Bezpečnosť - sprísnená kontrola oprávnení pri ukladaní obrázkov do galérie, správe udalostí v kalendári a synchronizácii webových stránok. Pri rozdelení používateľov podľa domén sú dostupné iba účty aktuálnej domény. Ak skupina vyžaduje schválenie správcom, účet už nemožno aktivovať samotným odkazom z e-mailu.
+- Registrácia používateľov – Pri prázdnom poli Používateľské skupiny (`groupIds`) v registračnom formulári už WebJET používateľa automaticky nepridá do skupiny s ID 1. Ak schválenie registrácie alebo overenie e-mailovej adresy vyžadovala iba táto skupina, WebJET môže tento krok vynechať. Automatické priradenie zachováte výberom skupiny s ID 1 v nastaveniach formulára (`groupIds=1`).
 
 ## 2026.0.40
 

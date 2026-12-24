@@ -1,17 +1,17 @@
 package sk.iway.iwcm.components.calendar;
 
-import static sk.iway.iwcm.system.stripes.WebJETActionBean.RESOLUTION_CLOSE;
-import static sk.iway.iwcm.system.stripes.WebJETActionBean.RESOLUTION_CONTINUE;
-
 import java.util.List;
 
-import net.sourceforge.stripes.action.ActionBean;
+import jakarta.servlet.http.HttpServletResponse;
+
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.action.DefaultHandler;
 import net.sourceforge.stripes.action.DontValidate;
+import net.sourceforge.stripes.action.ErrorResolution;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.HandlesEvent;
 import net.sourceforge.stripes.action.Resolution;
+import net.sourceforge.stripes.action.StrictBinding;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -26,8 +26,8 @@ import sk.iway.iwcm.calendar.EventForm;
 import sk.iway.iwcm.calendar.EventTypeDB;
 import sk.iway.iwcm.calendar.EventTypeDetails;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.stripes.WebJETActionBean;
 import sk.iway.iwcm.users.SettingsBean;
-import sk.iway.iwcm.users.UsersDB;
 
 /**
  *  CalendarActionBean.java
@@ -40,16 +40,22 @@ import sk.iway.iwcm.users.UsersDB;
  *@created      Date: 23.1.2009 13:53:50
  *@modified     $Date: 2009/08/04 07:51:02 $
  */
-public class CalendarActionBean implements ActionBean
+@StrictBinding(defaultPolicy = StrictBinding.Policy.DENY, allow = {
+	"userId", "calendarId", "akcia", "event.*", "eventType.*", "approveEventId", "approveStatus",
+	"odporuceneId", "odporucitAkcia", "vyraz", "region", "eventTypes", "domain", "approverMail"
+})
+public class CalendarActionBean extends WebJETActionBean
 {
-	private ActionBeanContext context;
+	private static final String CALENDAR_PERM = "cmp_calendar";
+	private static final String APPROVAL_PERMS = CALENDAR_PERM + "&cmp_calendar_approve";
+
 	private int userId;
 	private int calendarId;
 	private String akcia;
 	private EventForm event = new EventForm();
 	private EventTypeDetails eventType = new EventTypeDetails();
 	private int approveEventId;
-	private int approveStatus;
+	private int approveStatus = -1;
 	private String odporuceneId;
 	private int odporucitAkcia;
 	private String vyraz;
@@ -59,19 +65,19 @@ public class CalendarActionBean implements ActionBean
 	private String approverMail;
 
 	@Override
-	public ActionBeanContext getContext()
-	{
-		return context;
-	}
-	@Override
    public void setContext(ActionBeanContext context)
    {
- 	   this.context = context;
- 	   if (context.getRequest().getParameter("typeId") != null)
+		super.setContext(context);
+		int typeId = Tools.getIntValue(getRequest().getParameter("typeId"), -1);
+		if (typeId == -1) return;
+
+		// Stripes binds form fields before authorization. Never bind into the shared cached type.
+		eventType.setTypeId(typeId);
+		EventTypeDetails stored = EventTypeDB.getTypeById(typeId);
+		if (stored != null)
 		{
- 	   	int typeId = Tools.getIntValue(context.getRequest().getParameter("typeId"), -1);
- 	   	if(typeId != -1)
- 	   		this.eventType = EventTypeDB.getTypeById(typeId);
+			eventType.setName(stored.getName());
+			eventType.setSchvalovatelId(stored.getSchvalovatelId());
 		}
    }
 	public int getUserId()
@@ -172,12 +178,16 @@ public class CalendarActionBean implements ActionBean
    @HandlesEvent("saveRemoveUserId")
    public Resolution saveRemoveUserId()
    {
+		Identity user = getCurrentUser();
+		if (user == null || !user.isValid() || userId < 1 || user.getUserId() != userId)
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		boolean saveOk = false;
-		Identity user = UsersDB.getCurrentUser(context);
-		if (user != null && user.isValid() && user.getUserId() == userId)
+		boolean accept = "save".equals(akcia);
+		if (accept || "remove".equals(akcia))
 		{
 			CalendarInvitationDetails inv = CalendarDB.getInvitationByUser(calendarId, userId);
-			if(akcia.equals("save"))
+			if (accept)
 			{
 				if(inv == null)
 				{
@@ -185,7 +195,7 @@ public class CalendarActionBean implements ActionBean
 					if(saveOk)
 					{
 						inv = CalendarDB.getInvitationByUser(calendarId, userId);
-						saveOk = CalendarDB.setCalendarInvitationStatus(inv.getCalendarInvitationId(), "A");
+						saveOk = inv != null && CalendarDB.setCalendarInvitationStatus(inv.getCalendarInvitationId(), "A");
 					}
 				}
 				else
@@ -193,7 +203,7 @@ public class CalendarActionBean implements ActionBean
 					saveOk = CalendarDB.setCalendarInvitationStatus(inv.getCalendarInvitationId(), "A");
 				}
 			}
-			else if(akcia.equals("remove"))
+			else
 			{
 				if(inv == null)
 				{
@@ -201,7 +211,7 @@ public class CalendarActionBean implements ActionBean
 					if(saveOk)
 					{
 						inv = CalendarDB.getInvitationByUser(calendarId, userId);
-						saveOk = CalendarDB.setCalendarInvitationStatus(inv.getCalendarInvitationId(), "D");
+						saveOk = inv != null && CalendarDB.setCalendarInvitationStatus(inv.getCalendarInvitationId(), "D");
 					}
 				}
 				else
@@ -220,7 +230,16 @@ public class CalendarActionBean implements ActionBean
    @HandlesEvent("pridajAkciu")
    public Resolution pridajAkciu()
    {
+		if (!isAdminLoggedWithPerms(CALENDAR_PERM))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		EventTypeDetails eventTypeDetails = EventTypeDB.getTypeById(event.getTypeId());
+		if (eventTypeDetails == null)
+			return new ErrorResolution(HttpServletResponse.SC_BAD_REQUEST);
+
+		// Automatic approval must apply only to the new event and its authenticated creator.
+		event.setCalendarId(0);
+		event.setCreatorId(getCurrentUser().getUserId());
 		String lng = PageLng.getUserLng(context.getRequest());
 		Prop prop = Prop.getInstance(lng);
 		if(eventTypeDetails.getSchvalovatelId() == -1)
@@ -243,6 +262,9 @@ public class CalendarActionBean implements ActionBean
    @HandlesEvent("editujTyp")
    public Resolution editujTyp()
    {
+		if (!isAdminLoggedWithPerms(CALENDAR_PERM))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		int ret = EventTypeDB.updateType(eventType);
 		String lng = PageLng.getUserLng(context.getRequest());
 		Prop prop = Prop.getInstance(lng);
@@ -266,6 +288,16 @@ public class CalendarActionBean implements ActionBean
    @HandlesEvent("schvalujem")
    public Resolution schvalujem()
    {
+		if (!isAdminLoggedWithPerms(APPROVAL_PERMS))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+		if (approveStatus != 0 && approveStatus != 1)
+			return new ErrorResolution(HttpServletResponse.SC_BAD_REQUEST);
+
+		CalendarDetails pending = CalendarDB.getEvent(approveEventId);
+		if (pending == null || pending.getApprove() != -1 ||
+			!EventTypeDB.getTypeBySchvalovatelId(getCurrentUser().getUserId()).containsKey(pending.getTypeId()))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		boolean saveOk = CalendarDB.saveApproveStatus(approveEventId, approveStatus, true);
 		String lng = PageLng.getUserLng(context.getRequest());
 		Prop prop = Prop.getInstance(lng);
@@ -285,6 +317,9 @@ public class CalendarActionBean implements ActionBean
    @HandlesEvent("odporucujem")
    public Resolution odporucujem()
    {
+		if (!isAdminLoggedWithPerms(APPROVAL_PERMS))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		boolean saveOk = false;
 		String lng = PageLng.getUserLng(context.getRequest());
 		Prop prop = Prop.getInstance(lng);

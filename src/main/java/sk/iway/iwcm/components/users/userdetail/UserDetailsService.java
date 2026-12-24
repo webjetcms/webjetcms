@@ -25,6 +25,7 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.admin.jstree.JsTreeItem;
 import sk.iway.iwcm.admin.layout.MenuService;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -668,6 +669,8 @@ public class UserDetailsService {
             }
 		}
 
+        if (user != null && isUsersSplitByDomain()
+                && (user.getDomainId() == null || user.getDomainId() != CloudToolsForCore.getUserDomainId())) return null;
         return user;
     }
 
