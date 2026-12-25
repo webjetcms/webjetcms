@@ -12,6 +12,7 @@ on:
     branches: [ "main", "hotfix/2026.0-main" ]
   pull_request:
     branches: [ "main", "hotfix/2026.0-main" ]
+    types: [ "opened", "synchronize", "reopened", "ready_for_review" ]
 
 jobs:
   build:
