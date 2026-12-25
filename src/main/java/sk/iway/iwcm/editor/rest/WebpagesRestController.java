@@ -313,6 +313,14 @@ public class WebpagesRestController extends WebpagesDatatable {
     public void validateEditorForCustomFields(HttpServletRequest request, DatatableRequest<Long, DocDetails> target,
             Identity user, Errors errors, Long id, DocDetails entity) {
 
+        // Validate against the same revision that editItem uses to restore a hidden or disabled template.
+        // With updateByColumn the row key is not a page ID.
+        if (entity != null && target.isUpdate() && id != null && id > 0 && id <= Integer.MAX_VALUE
+                && Tools.isEmpty(target.getUpdateByColumn()) && getNonEditableProperties(entity).contains("tempId")) {
+            DocDetails revision = editorFacade.getExistingDocForEditor(id.intValue(), entity.getHistoryId());
+            if (revision != null) entity.setTempId(revision.getTempId());
+        }
+
         //set textKeyPrefix to properly resolve custom fields
         RequestBean.clearTextKeyPrefixes();
         if (entity != null) DocEditorFields.setRequestBeanTextPrefixes(entity.getTempId());

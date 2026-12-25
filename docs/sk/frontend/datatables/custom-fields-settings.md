@@ -55,7 +55,7 @@ V poli **Typ poľa** sú dostupné typy:
 | `docsIn` | Výber existujúcej stránky z adresára | Jednohodnotové |
 | `uuid` | Automaticky generovaný unikátny identifikátor | Jednohodnotové |
 | `color` | Výber farby vrátane priesvitnosti | Jednohodnotové |
-| `none` | Pole sa nezobrazí | — |
+| `none` | Editor pole skryje a pri úprave záznamu zachová jeho hodnotu | — |
 
 !>**Upozornenie:** Typ `enumeration` už nie je samostatne dostupný typ poľa v tabuľke. Prepojenie na číselník sa nastavuje ako **zdroj možností** pri typoch `select`, `multiselect`, `radio` a `checkbox` (viď [Zdroj možností](#zdroj-možností)).
 
@@ -144,7 +144,9 @@ Po výbere skupiny sa **ID závislej entity** zablokuje a naopak. Ak chcete prej
 
 Pre zdieľané entity, napríklad [položky číselníka](../../redactor/apps/enumeration/README.md#karta-typy-reťazcových-polí), uložte pravidlo s názvom inštalácie v spoločnej doméne.
 
-Editor stránky načíta voliteľné polia pri otvorení. Ak počas úpravy zmeníte šablónu, pri ukladaní už platia povinné polia novej šablóny. Pri prechode medzi šablónami preto ponechajte takéto polia viditeľné aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
+Editor stránky načíta voliteľné polia pri otvorení. Ak je výber šablóny v [Nastaveniach polí](fields-settings.md) skrytý alebo má zakázané úpravy, WebJET pri kontrole polí použije šablónu upravovanej verzie stránky.
+
+Ak počas úpravy zmeníte šablónu, pri ukladaní už platia povinné polia novej šablóny. Pri prechode medzi šablónami preto ponechajte takéto polia viditeľné aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
 
 ## Priorita nastavení
 

@@ -18,6 +18,7 @@ import org.mockito.MockedStatic;
 import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.validation.ConstraintViolationException;
@@ -29,8 +30,11 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
+import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity;
+import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepository;
 import sk.iway.iwcm.system.datatable.settings.fields.jpa.FieldsSettingsEntity;
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.doc.DocDB;
@@ -114,6 +118,48 @@ class WebpagesDatatableTest {
         verify(facade).save(submitted);
         verify(settings).getFieldsSettings(DocDetails.class.getName(), 9);
         verifyNoInteractions(repository);
+    }
+
+    /** Only the template of the selected revision requires field A. */
+    @ParameterizedTest
+    @CsvSource({"hidden, 0, 7", "disabled, 8, 7", "editable, 8, 8"})
+    void validatesCustomFieldsUsingTheTemplateThatWillBeSaved(String setting, int submittedId, int expectedId) {
+        if ("hidden".equals(setting)) fieldSetting("tempId").setHiddenEditor(true);
+        if ("disabled".equals(setting)) fieldSetting("tempId").setDisabled(true);
+        var revision = page("");
+        revision.setTempId(7);
+        when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
+        var submitted = page("");
+        submitted.setTempId(submittedId);
+        submitted.setHistoryId(456);
+        var target = new DatatableRequest<Long, DocDetails>();
+        target.setAction("edit");
+        target.setErrorField(submitted);
+        var errors = new BeanPropertyBindingResult(target, "request");
+
+        var required = new CustomFieldsEntity();
+        required.setAlphabet("A");
+        required.setType("text");
+        required.setValue("text");
+        required.setRequired(true);
+        required.setBonusClassName(TemplateDetails.class.getName());
+        required.setBonusEntityId(7L);
+        var customFields = mock(CustomFieldsRepository.class);
+        when(customFields.findAllCandidates(DocDetails.class.getName(), 123L, 9)).thenReturn(List.of(required));
+        tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(customFields);
+        var templates = mock(TemplatesDB.class);
+        when(templates.getTemplate(anyInt())).thenReturn(new TemplateDetails());
+        var prop = mock(Prop.class);
+        doReturn(prop).when(controller).getProp();
+        try (var db = mockStatic(TemplatesDB.class); var props = mockStatic(Prop.class)) {
+            db.when(TemplatesDB::getInstance).thenReturn(templates);
+            props.when(() -> Prop.getInstance(Constants.getString("defaultLanguage"))).thenReturn(prop);
+            controller.validateEditorForCustomFields(request, target, null, errors, 123L, submitted);
+        }
+
+        assertEquals(expectedId, submitted.getTempId());
+        assertEquals(expectedId == 7, errors.hasFieldErrors("errorField.fieldA"));
+        if ("editable".equals(setting)) verifyNoInteractions(facade);
     }
 
     @Test
