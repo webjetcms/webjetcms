@@ -144,9 +144,11 @@ Po výbere skupiny sa **ID závislej entity** zablokuje a naopak. Ak chcete prej
 
 Pre zdieľané entity, napríklad [položky číselníka](../../redactor/apps/enumeration/README.md#karta-typy-reťazcových-polí), uložte pravidlo s názvom inštalácie v spoločnej doméne.
 
-Editor stránky načíta voliteľné polia pri otvorení. Ak je výber šablóny v [Nastaveniach polí](fields-settings.md) skrytý alebo má zakázané úpravy, WebJET pri kontrole polí použije šablónu upravovanej verzie stránky.
+Po zmene [šablóny stránky](../../redactor/webpages/editor/README.md#karta-šablóna) (`tempId`) **stránku uložte a znova otvorte**. Editor načíta voliteľné polia podľa novej šablóny až pri opätovnom otvorení.
 
-Ak počas úpravy zmeníte šablónu, pri ukladaní už platia povinné polia novej šablóny. Pri prechode medzi šablónami preto ponechajte takéto polia viditeľné aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
+WebJET kontroluje povinné polia novej šablóny už pri ukladaní. Ak pôvodná šablóna takéto pole skrýva a pole je prázdne, redaktor stránku nemôže uložiť. Preto umožnite redaktorom vyplniť tieto polia aj v pôvodnej šablóne. Pre nové stránky nastavte vhodnú predvolenú šablónu v priečinku.
+
+Ak je výber šablóny v [Nastaveniach polí](fields-settings.md) skrytý alebo má zakázané úpravy, WebJET pri kontrole polí použije šablónu upravovanej verzie stránky.
 
 ## Priorita nastavení
 
