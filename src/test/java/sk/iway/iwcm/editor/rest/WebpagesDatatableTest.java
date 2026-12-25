@@ -30,6 +30,9 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.basket.rest.ProductListRestController;
+import sk.iway.iwcm.components.blog.rest.BlogRestController;
+import sk.iway.iwcm.components.news.NewsRestController;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
@@ -44,6 +47,8 @@ import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
+import sk.iway.iwcm.doc.TemplatesGroupBean;
+import sk.iway.iwcm.doc.TemplatesGroupDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.service.WebpagesService;
@@ -120,7 +125,7 @@ class WebpagesDatatableTest {
         verifyNoInteractions(repository);
     }
 
-    /** Only the template of the selected revision requires field A. */
+    /** Template 7 requires A. Its group requires B and hides the globally required C. */
     @ParameterizedTest
     @CsvSource({"hidden, 0, 7", "disabled, 8, 7", "editable, 8, 8"})
     void validatesCustomFieldsUsingTheTemplateThatWillBeSaved(String setting, int submittedId, int expectedId) {
@@ -129,37 +134,94 @@ class WebpagesDatatableTest {
         var revision = page("");
         revision.setTempId(7);
         when(facade.getExistingDocForEditor(123, 456)).thenReturn(revision);
-        var submitted = page("");
-        submitted.setTempId(submittedId);
-        submitted.setHistoryId(456);
+
+        var templateField = requiredTextField("A");
+        templateField.setBonusClassName(TemplateDetails.class.getName());
+        templateField.setBonusEntityId(7L);
+        var groupField = requiredTextField("B");
+        groupField.setBonusClassName(TemplateDetails.class.getName());
+        groupField.setTemplatesGroupId(3L);
+        var hidden = new CustomFieldsEntity();
+        hidden.setAlphabet("C");
+        hidden.setType("none");
+        hidden.setValue("none");
+        hidden.setBonusClassName(TemplateDetails.class.getName());
+        hidden.setTemplatesGroupId(3L);
+        mockCustomFields(templateField, groupField, requiredTextField("C"), hidden);
+
+        var template = new TemplateDetails();
+        template.setTempId(7);
+        template.setTemplatesGroupId(3L);
+        var templates = mock(TemplatesDB.class);
+        when(templates.getTemplate(7)).thenReturn(template);
+        when(templates.getTemplate(8)).thenReturn(new TemplateDetails());
+        var groups = mock(TemplatesGroupDB.class);
+        when(groups.getByIdCached(3L)).thenReturn(new TemplatesGroupBean());
+        try (var db = mockStatic(TemplatesDB.class); var groupDb = mockStatic(TemplatesGroupDB.class)) {
+            db.when(TemplatesDB::getInstance).thenReturn(templates);
+            groupDb.when(TemplatesGroupDB::getInstance).thenReturn(groups);
+            var attributes = mock(DocAtrDefRepository.class);
+            for (WebpagesDatatable editor : List.of(controller, new NewsRestController(repository, facade, attributes),
+                    new BlogRestController(repository, facade, attributes))) {
+                var submitted = page("");
+                submitted.setTempId(submittedId);
+                submitted.setHistoryId(456);
+
+                var errors = validateCustomFields(editor, submitted, 123L, new DatatableRequest<>());
+
+                String name = editor.getClass().getSimpleName();
+                assertEquals(expectedId, submitted.getTempId(), name);
+                assertEquals(expectedId == 7, errors.hasFieldErrors("errorField.fieldA"), name);
+                assertEquals(expectedId == 7, errors.hasFieldErrors("errorField.fieldB"), name);
+                assertEquals(expectedId != 7, errors.hasFieldErrors("errorField.fieldC"), name);
+            }
+        }
+        if ("editable".equals(setting)) verifyNoInteractions(facade);
+    }
+
+    /** A product import matched by column uses a spreadsheet row key until the product is resolved. */
+    @Test
+    void doesNotLoadPageForProductImportRowKey() {
+        fieldSetting("tempId").setHiddenEditor(true);
+        mockCustomFields();
+        var products = new ProductListRestController(repository, facade, mock(DocAtrDefRepository.class));
         var target = new DatatableRequest<Long, DocDetails>();
+        target.setDztotalchunkcount(1);
+        target.setUpdateByColumn("title");
+
+        validateCustomFields(products, page(""), 2L, target);
+
+        verifyNoInteractions(facade);
+    }
+
+    private static CustomFieldsEntity requiredTextField(String alphabet) {
+        var field = new CustomFieldsEntity();
+        field.setAlphabet(alphabet);
+        field.setType("text");
+        field.setValue("text");
+        field.setRequired(true);
+        return field;
+    }
+
+    private void mockCustomFields(CustomFieldsEntity... fields) {
+        var customFields = mock(CustomFieldsRepository.class);
+        when(customFields.findAllCandidates(DocDetails.class.getName(), 123L, 9)).thenReturn(List.of(fields));
+        tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(customFields);
+    }
+
+    private BeanPropertyBindingResult validateCustomFields(WebpagesDatatable editor, DocDetails submitted,
+            long rowKey, DatatableRequest<Long, DocDetails> target) {
+        editor.setRequest(request);
         target.setAction("edit");
         target.setErrorField(submitted);
         var errors = new BeanPropertyBindingResult(target, "request");
-
-        var required = new CustomFieldsEntity();
-        required.setAlphabet("A");
-        required.setType("text");
-        required.setValue("text");
-        required.setRequired(true);
-        required.setBonusClassName(TemplateDetails.class.getName());
-        required.setBonusEntityId(7L);
-        var customFields = mock(CustomFieldsRepository.class);
-        when(customFields.findAllCandidates(DocDetails.class.getName(), 123L, 9)).thenReturn(List.of(required));
-        tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(customFields);
-        var templates = mock(TemplatesDB.class);
-        when(templates.getTemplate(anyInt())).thenReturn(new TemplateDetails());
         var prop = mock(Prop.class);
-        doReturn(prop).when(controller).getProp();
-        try (var db = mockStatic(TemplatesDB.class); var props = mockStatic(Prop.class)) {
-            db.when(TemplatesDB::getInstance).thenReturn(templates);
+        try (var props = mockStatic(Prop.class)) {
             props.when(() -> Prop.getInstance(Constants.getString("defaultLanguage"))).thenReturn(prop);
-            controller.validateEditorForCustomFields(request, target, null, errors, 123L, submitted);
+            props.when(() -> Prop.getInstance(request)).thenReturn(prop);
+            editor.validateEditorForCustomFields(request, target, null, errors, rowKey, submitted);
         }
-
-        assertEquals(expectedId, submitted.getTempId());
-        assertEquals(expectedId == 7, errors.hasFieldErrors("errorField.fieldA"));
-        if ("editable".equals(setting)) verifyNoInteractions(facade);
+        return errors;
     }
 
     @Test

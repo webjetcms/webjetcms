@@ -26,6 +26,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.Html2Text;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
@@ -55,6 +57,7 @@ import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.WebpageReadScope;
 import sk.iway.iwcm.editor.service.WebpagesService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
@@ -113,6 +116,25 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
 
     List<String> getNonEditablePageFields() {
         return getNonEditableFields(DocDetails.class, "editorFields.", DocEditorFields.class);
+    }
+
+    @Override
+    public void validateEditorForCustomFields(HttpServletRequest request, DatatableRequest<Long, DocDetails> target,
+            Identity user, Errors errors, Long id, DocDetails entity) {
+
+        // Validate against the same revision that editItem uses to restore a hidden or disabled template.
+        // With updateByColumn the row key is not a page ID.
+        if (entity != null && target.isUpdate() && id != null && id > 0 && id <= Integer.MAX_VALUE
+                && Tools.isEmpty(target.getUpdateByColumn()) && getNonEditableProperties(entity).contains("tempId")) {
+            DocDetails revision = editorFacade.getExistingDocForEditor(id.intValue(), entity.getHistoryId());
+            if (revision != null) entity.setTempId(revision.getTempId());
+        }
+
+        // Resolve custom field translations for the template used by this row.
+        RequestBean.clearTextKeyPrefixes();
+        if (entity != null) DocEditorFields.setRequestBeanTextPrefixes(entity.getTempId());
+
+        super.validateEditorForCustomFields(request, target, user, errors, id, entity);
     }
 
     @Override
