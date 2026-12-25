@@ -1,5 +1,13 @@
 package sk.iway.iwcm.system.datatable.settings.customfields.jpa;
 
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+import org.apache.commons.lang3.StringUtils;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,10 +19,12 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.database.ActiveRecordRepository;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
@@ -31,7 +41,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
     @DataTableTab(id = "basic", title = "datatable.tab.basic", selected = true),
     @DataTableTab(id = "bonus", title = "settings.custom-fields.tabs.bonus")
 })
-public class CustomFieldsEntity {
+public class CustomFieldsEntity extends ActiveRecordRepository {
 
     @Id
     @Column(name = "id")
@@ -56,7 +66,7 @@ public class CustomFieldsEntity {
 
     @Column(name="alphabet")
     @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.alphabet", tab = "basic", className = "ai-off")
-    @NotNull
+    @NotBlank
     private String alphabet;
 
     @Column(name = "entity_id")
@@ -97,6 +107,17 @@ public class CustomFieldsEntity {
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.bonus_entity_id", tab = "bonus", className = "ai-off")
     private Long bonusEntityId;
 
+    @Column(name = "templates_group_id")
+    @DataTableColumn(inputType = DataTableColumnType.SELECT, title = "settings.custom-fields.templatesGroupId", tab = "bonus", className = "ai-off",
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "data-dt-import-skip-empty", value = "true")))
+    private Long templatesGroupId;
+
+    @Column(name = "install_name", length = 128)
+    @Size(max = 128)
+    @DataTableColumn(inputType = DataTableColumnType.TEXT, title = "settings.custom-fields.installName", tab = "bonus", className = "ai-off",
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "maxlength", value = "128")))
+    private String installName;
+
     @Column(name="domain_id")
 	private Integer domainId;
 
@@ -111,6 +132,11 @@ public class CustomFieldsEntity {
     @Transient
     @DataTableColumn(inputType = DataTableColumnType.NUMBER, title = "settings.custom-fields.textWarningLength", tab = "basic", hidden = true, className = "ai-off specific-field")
     private Integer textWarningLength;
+
+    // Jackson calls the setter for a cleared number but skips it for an omitted property.
+    @JsonIgnore
+    @Getter(AccessLevel.NONE)
+    private final transient Set<String> submittedNumbers = new HashSet<>();
 
     // I need to store it somewhere, now, only text supports it but in future maybe other fields will also use custom warning text
     @Column(name="warning_text")
@@ -128,7 +154,7 @@ public class CustomFieldsEntity {
             )
         }
     )
-    private String optionsSource = "static";
+    private String optionsSource;
 
     @Transient
     @DataTableColumn(inputType = DataTableColumnType.OPTIONS, title = "settings.custom-fields.selectOptions", tab = "basic", hidden = true, className = "specific-field")
@@ -147,9 +173,31 @@ public class CustomFieldsEntity {
     private String enumeration;
 
     public void setAlphabet(String alphabet) {
-        if(Tools.isNotEmpty(alphabet))
-            this.alphabet = alphabet.toUpperCase();
-        else this.alphabet = null; //NOSONAR
+        this.alphabet = Tools.isEmpty(alphabet) ? "" : alphabet.toUpperCase(Locale.ROOT);
+    }
+
+    public void setEntityId(Long entityId) {
+        this.entityId = entityId;
+        submittedNumbers.add("entityId");
+    }
+
+    public void setBonusEntityId(Long bonusEntityId) {
+        this.bonusEntityId = bonusEntityId;
+        submittedNumbers.add("bonusEntityId");
+    }
+
+    public void setTextMaxLength(Integer textMaxLength) {
+        this.textMaxLength = textMaxLength;
+        submittedNumbers.add("textMaxLength");
+    }
+
+    public void setTextWarningLength(Integer textWarningLength) {
+        this.textWarningLength = textWarningLength;
+        submittedNumbers.add("textWarningLength");
+    }
+
+    public boolean wasNumberSubmitted(String name) {
+        return submittedNumbers.contains(name);
     }
 
     public Character getCharacterAlphabet() {
@@ -157,17 +205,37 @@ public class CustomFieldsEntity {
         return alphabet.charAt(0);
     }
 
+    private static long restrictionId(Long id) {
+        return id == null || id < 1 ? 0L : id;
+    }
+
+    public void setBonusClassName(String bonusClassName) {
+        this.bonusClassName = StringUtils.trimToEmpty(bonusClassName);
+    }
+
+    public void setInstallName(String installName) {
+        this.installName = normalizeInstallName(installName);
+    }
+
+    /** Uses one key for matching rules and for the database unique constraint. */
+    public static String normalizeInstallName(String installName) {
+        return StringUtils.trimToEmpty(installName).toLowerCase(Locale.ROOT);
+    }
+
+    /** Displays unrestricted numeric inputs as blank in the editor. */
+    public void clearEmptyIdsForEditor() {
+        if (entityId != null && entityId < 1) entityId = null;
+        if (bonusEntityId != null && bonusEntityId < 1) bonusEntityId = null;
+    }
+
+    /** Applies restriction defaults to a complete row before validation and persistence. */
     @PrePersist
     @PreUpdate
-    private void normalizeBonusFields() {
-        if(Tools.isEmpty(bonusClassName)) {
-            bonusClassName = "";
-        }
-        if(bonusEntityId == null || bonusEntityId < 1) {
-            bonusEntityId = 0L;
-        }
-        if(entityId == null || entityId < 1) {
-            entityId = 0L;
-        }
+    public void normalizeRestrictions() {
+        entityId = restrictionId(entityId);
+        bonusEntityId = restrictionId(bonusEntityId);
+        templatesGroupId = restrictionId(templatesGroupId);
+        setBonusClassName(bonusClassName);
+        setInstallName(installName);
     }
 }

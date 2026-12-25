@@ -33,7 +33,7 @@
             innerTable.EDITOR.on("open", function(e, mode, action) {
                 const editor = innerTable.EDITOR;
                 const openedAlphabet = action === "edit" ? String(editor.field("alphabet").val() || "") : "";
-                ["className", "entityId", "label", "bonusClassName", "bonusEntityId"].forEach(function(fieldName) {
+                ["className", "entityId", "label", "bonusClassName", "bonusEntityId", "templatesGroupId", "installName"].forEach(function(fieldName) {
                     if(editor.fields().includes(fieldName)) editor.field(fieldName).hide();
                 });
 

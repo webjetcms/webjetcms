@@ -76,7 +76,12 @@ Scenario('Tab settings screenshots', ({ I, DT, DTE, Document, i18n }) => {
 Scenario('Custom fields screenshots', ({ I, DT, DTE, Document, i18n }) => {
     I.amOnPage('/admin/v9/settings/custom-fields/');
     DT.waitForLoader('customFieldsDataTable');
-    Document.screenshot(screenshots + 'custom-fields-settings-datatable.png', 1600, 650);
+    I.dontSeeElement('#customFieldsDataTable_wrapper [data-dtbtn="celledit"]');
+    // Hide the long class names in this view so all dependency columns fit.
+    I.executeScript(() => {
+        customFieldsDataTable.column('className:name').visible(false);
+    });
+    Document.screenshot(screenshots + 'custom-fields-settings-datatable.png', 1800, 650);
 
     I.clickCss('#customFieldsDataTable_wrapper button.buttons-create');
     DTE.waitForEditor('customFieldsDataTable');
@@ -89,11 +94,21 @@ Scenario('Custom fields screenshots', ({ I, DT, DTE, Document, i18n }) => {
     I.fillField('input.options-value-1', 'macOS');
     I.fillField('input.options-value-2', 'macos');
     I.clickCss('button.options-add-btn');
+    I.fillField('.DTE_Field_Name_selectOptions .options-input-row:nth-child(2) input.options-value-1', 'Linux');
+    I.fillField('.DTE_Field_Name_selectOptions .options-input-row:nth-child(2) input.options-value-2', 'linux');
+    I.clickCss('#customFieldsDataTable_modal .DTE_Header');
     Document.screenshotElement('#customFieldsDataTable_modal .DTE_Action_Create', screenshots + 'custom-fields-settings-editor.png', 1280, 900);
 
     I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
+    I.dontSeeElement('.DTE_Field_Name_templatesGroupId');
     DTE.fillField('bonusClassName', 'sk.iway.iwcm.doc.TemplateDetails');
-    DTE.fillField('bonusEntityId', '6');
+    I.fillField('#DTE_Field_bonusEntityId', '6');
+    I.seeElementInDOM('#DTE_Field_templatesGroupId:disabled');
+    I.fillField('#DTE_Field_bonusEntityId', '');
+    I.seeElementInDOM('#DTE_Field_templatesGroupId:enabled');
+    DTE.selectOption('templatesGroupId', 'default');
+    I.seeElementInDOM('#DTE_Field_bonusEntityId:disabled');
+    DTE.fillField('installName', 'demo');
     I.clickCss('#customFieldsDataTable_modal .DTE_Header');
     Document.screenshotElement('#customFieldsDataTable_modal .DTE_Action_Create', screenshots + 'custom-fields-settings-editor-bonus.png', 1280, 600);
     DTE.cancel('customFieldsDataTable');

@@ -53,6 +53,10 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 - In the [News] application (redactor/apps/news/README.md#filter), you can use the `IN` operator to select multiple pages by ID or specify a list of values for another integer field (#58914).
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 
+### Optional fields
+
+- In the [Dependents on](frontend/datatables/custom-fields-settings.md#depends-on-tab) tab, you can restrict the validity of rules by template group and installation name. [Check existing rules](frontend/datatables/custom-fields-settings.md#check-before-upgrade) before updating (#58898, #451).
+
 ### File Explorer
 
 - [Explorer](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) has a modified toolbar and help. You can search for folders by name and find out their size including subfolders. The **Copy path** button copies the URL address of the open folder. When editing a web page, its editor opens in a new tab (#420).
@@ -1000,6 +1004,8 @@ Redesigned application properties settings in the editor from the old code in `J
 - Codebooks - after adding, editing, importing, or deleting an item or codebook type in the administration, the item cache is cleared (#447).
 - Database - methods `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` and `GdprRegExpDB.getAllRegexpString` read data without opening their own transaction, this avoids error `Transaction is currently active` (#447).
 - Configuration - fixed automatic execution of scheduled changes by fixing task settings `ConfPreparedPublisher` (#446).
+- Security - tightened permission checks when saving images to the gallery, managing calendar events, and synchronizing websites. When dividing users by domain, only accounts from the current domain are available. If a group requires administrator approval, the account can no longer be activated using a link from an email alone.
+- User registration – If the User groups field (`groupIds`) in the registration form is empty, WebJET will no longer automatically add the user to the group with ID 1. If only this group required registration approval or email address verification, WebJET can skip this step. You can maintain the automatic assignment by selecting the group with ID 1 in the form settings (`groupIds=1`).
 
 ## 2026.0.40
 

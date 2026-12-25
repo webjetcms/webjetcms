@@ -12,23 +12,79 @@ block content
             var tabs = [(${layout.getDataTableTabs('sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsEntity')})];
             var url = "/admin/rest/custom-fields/";
 
+            columns.forEach(column => column.className = (column.className || "") + " cell-not-editable");
             customFieldsDataTable = WJ.DataTable({
                 url: url,
                 columns: columns,
                 tabs: tabs,
                 serverSide: true,
                 id: "customFieldsDataTable",
+                hideButtons: "celledit",
                 fetchOnCreate: true,
                 fetchOnEdit: true
             });
 
-            customFieldsDataTable.EDITOR.on("open", function () {
+            const editor = customFieldsDataTable.EDITOR;
+            const fieldIfPresent = name => editor.fields().includes(name) ? editor.field(name) : null;
+            const isTemplateClass = className => className?.trim() === "sk.iway.iwcm.doc.TemplateDetails";
+
+            editor.on("preSubmit", function (event, data, action) {
+                if (action === "remove") return;
+                const templateGroup = fieldIfPresent("templatesGroupId");
+                const canChangeGroup = templateGroup && !templateGroup.s.opts.attr?.disabled;
+                Object.values(data.data).forEach(row => {
+                    if (row.entityId === "") row.entityId = 0;
+                    if (row.bonusEntityId === "") row.bonusEntityId = 0;
+                    // Resolve bulk edits per row so restoring mixed classes preserves their original groups.
+                    if (canChangeGroup && row.bonusClassName != null && !isTemplateClass(row.bonusClassName) && Number(row.templatesGroupId) > 0) {
+                        row.templatesGroupId = 0;
+                    }
+                });
+            });
+
+            editor.on("open", function (event, mode, action) {
+                if (action === "remove") return;
+                const templateGroup = fieldIfPresent("templatesGroupId");
+                if (!templateGroup) return;
+                const dependencyClass = fieldIfPresent("bonusClassName");
+                if (!dependencyClass) {
+                    templateGroup.hide(false);
+                    return;
+                }
+                const dependencyId = fieldIfPresent("bonusEntityId");
+                const groupReadOnly = templateGroup.s.opts.attr?.disabled;
+                const bulkEdit = editor.ids().length > 1;
+
+                const updateDependencies = (className = dependencyClass.val()) => {
+                    const isTemplate = isTemplateClass(className);
+                    templateGroup.show(false, isTemplate);
+                    if (!isTemplate && !bulkEdit && !groupReadOnly && Number(templateGroup.val()) > 0) {
+                        templateGroup.val("0");
+                    }
+
+                    const hasDependencyId = Number(dependencyId?.val()) > 0;
+                    const hasTemplateGroup = isTemplate && Number(templateGroup.val()) > 0;
+                    // A mixed selection or conflicting imported row must still allow clearing either value.
+                    dependencyId?.enable(!dependencyId.s.opts.attr?.disabled && (!hasTemplateGroup || hasDependencyId || dependencyId.isMultiValue()));
+                    templateGroup.enable(!groupReadOnly && (!hasDependencyId || hasTemplateGroup || templateGroup.isMultiValue()));
+                    const select = $(templateGroup.input());
+                    if (select.data("selectpicker")) select.selectpicker("refresh");
+                };
+
+                [dependencyClass, dependencyId, templateGroup].filter(Boolean).forEach(field => {
+                    // Editor emits change on the field wrapper when restoring mixed values.
+                    $(field.node()).off(".customFieldDependencies")
+                        .on("input.customFieldDependencies change.customFieldDependencies autocompletechange.customFieldDependencies", () => updateDependencies());
+                });
+                $(dependencyClass.node()).on("autocompleteselect.customFieldDependencies", (event, ui) => updateDependencies(ui.item.value));
+                updateDependencies();
+            });
+
+            editor.on("open", function () {
                 const specificFieldsVisibility = customFieldsDataTable.DATA.jsonOptions.specificFieldsVisibility;
                 const typeSelect = document.getElementById("DTE_Field_type");
 
                 if(!typeSelect || !specificFieldsVisibility) { return; }
-
-                const editor = customFieldsDataTable.EDITOR;
 
                 // Update field visibility based on selected type
                 const updateFieldVisibility = (selectedType) => {

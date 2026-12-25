@@ -132,7 +132,11 @@ Ak by naplánovaná zmena alebo zmena čakajúca na schválenie neskôr obnovila
 
 ## Karta Šablóna
 
-Každá web stránka musí mať nastavenú dizajnovú šablónu. O správne nastavenie šablóny sa stará administrátor, ktorý ich definuje pre jednotlivé priečinky web sídla. Pri vytvorení novej stránky v priečinku sa nastaví šablóna podľa nastavenia priečinka. Štandardne by ste pri svojej práci nemali potrebovať meniť šablónu web stránky.
+Každá webová stránka musí mať dizajnovú šablónu. Nová stránka preberá predvolenú šablónu, ktorú administrátor nastavil pre daný priečinok.
+
+**Po zmene šablóny stránku uložte a znova otvorte v editore.** Až pri opätovnom otvorení editor načíta CSS súbory a [voliteľné polia](#karta-voliteľné-polia) podľa novej šablóny. Zmeniť sa môže aj [typ editora](#karta-obsah). Ak ste zmenu uložili ako [pracovnú verziu](#uložiť-pracovnú-verziu), otvorte ju na karte **História**.
+
+Ak pri ukladaní WebJET vyžaduje vyplnenie poľa, ktoré na karte **Voliteľné polia** nevidíte, požiadajte administrátora, aby ho sprístupnil aj pre pôvodnú šablónu.
 
 V poliach môžete v prípade potreby zmeniť hlavičku/pätičku/menu a voľné objekty vo vybranej šablóne (ak napr. potrebujete mať na stránke inú pätičku, alebo špecifické menu).
 

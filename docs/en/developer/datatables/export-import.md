@@ -96,6 +96,7 @@ The following options can be used in the ```@DatatableColumn``` annotation:
 
 - ```@DataTableColumnEditorAttr(key = "data-dt-import-updateByColumn", value = "PROPERTY")``` - ​​in the import dialog, sets the search for this column according to the column ```PROPERTY```. Necessary if, for example, in ```editorFields``` you are overwriting some property (e.g. ```login```) but when importing you need to search/match in the database according to the original attribute ```login```.
 - ```@DataTableColumnEditorAttr(key = "data-dt-import-hidden", value = "true")``` - ​​an attribute annotated in this way will not be displayed in the import dialog.
+- ```@DataTableColumnEditorAttr(key = "data-dt-import-skip-empty", value = "true")``` - When importing a selection field, an empty cell or a cell containing only spaces is skipped before converting the name to an ID. This preserves the original value when updated. The explicit value `0` is imported.
 - ```@DataTableColumn(className = "not-export")``` - ​​column with CSS class ```not-export``` will not be exported.
 
 ### Special import type

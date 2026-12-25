@@ -53,6 +53,10 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 - V aplikaci [Novinky](redactor/apps/news/README.md#filter) můžete operátorům `IN` vybrat více stránek podle ID nebo zadat seznam hodnot pro jiné celočíselné pole (#58914).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
 
+### Volitelná pole
+
+- Na kartě [Závislé na](frontend/datatables/custom-fields-settings.md#karta-závislé-od) můžete omezit platnost pravidel podle skupiny šablon a názvu instalace. Před aktualizací [zkontrolujte stávající pravidla](frontend/datatables/custom-fields-settings.md#kontrola-před-aktualizací) (#58898, #451).
+
 ### Průzkumník souborů
 
 - [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenou lištu a nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě (#420).
@@ -1000,6 +1004,8 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Číselníky - po přidání, úpravě, importu nebo smazání položky či typu číselníku v administraci se vymaže cache položek (#447).
 - Databáze - metody `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čtou údaje bez otevření vlastní transakce, předejde se tím chybě `Transaction is currently active` (#447).
 - Konfigurace - opraveno automatické provedení naplánovaných změn opravením nastavení úlohy `ConfPreparedPublisher` (#446).
+- Bezpečnost - zpřísněná kontrola oprávnění při ukládání obrázků do galerie, správě událostí v kalendáři a synchronizaci webových stránek. Při rozdělení uživatelů podle domén jsou dostupné pouze účty aktuální domény. Pokud skupina vyžaduje schválení správcem, účet již nelze aktivovat samotným odkazem z e-mailu.
+- Registrace uživatelů – Při prázdném poli Uživatelské skupiny (`groupIds`) v registračním formuláři již WebJET uživatele automaticky nepřidá do skupiny s ID 1. Pokud schválení registrace nebo ověření e-mailové adresy vyžadovala pouze tato skupina, WebJET může tento krok vynechat. Automatické přiřazení zachováte výběrem skupiny s ID 1 v nastaveních formuláře (`groupIds=1`).
 
 ## 2026.0.40
 
