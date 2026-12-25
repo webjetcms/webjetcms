@@ -9,9 +9,9 @@ import sk.iway.iwcm.users.PasswordsHistoryDB;
 import javax.servlet.http.HttpSession;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.util.Calendar;
 import java.util.List;
-import java.util.Random;
 
 
 /**
@@ -26,8 +26,7 @@ import java.util.Random;
  */
 public class Password
 {
-   //kluc sifry
-   private static final Random rand = new Random();
+   private static final SecureRandom rand = new SecureRandom();
 
    /**
     *  Constructor for the Password object
