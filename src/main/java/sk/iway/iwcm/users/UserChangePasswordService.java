@@ -305,6 +305,21 @@ public class UserChangePasswordService {
     }
 
     /**
+     * Save the validated password for the verified login before consuming the reset request.
+     * The selected account may differ from the first account listed in the reset email.
+     */
+    public static boolean completePasswordReset(UserDetails requestOwner, UserDetails selectedUser, String newPassword, String auth) {
+        if (Constants.getBoolean("passwordUseHash") && Tools.isEmpty(requestOwner.getSalt())) {
+            selectedUser.setSalt(PasswordSecurity.generateSalt());
+        }
+        selectedUser.setPassword(newPassword);
+        if (UsersDB.saveUser(selectedUser) == false) return false;
+
+        deleteChangePasswordAdminlogBean(requestOwner, auth);
+        return true;
+    }
+
+    /**
      * Delete adminlog record for change password action.
      * @param loginsStr
      * @param auth

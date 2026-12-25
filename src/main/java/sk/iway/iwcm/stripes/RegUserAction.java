@@ -1,6 +1,5 @@
 package sk.iway.iwcm.stripes;
 
-import java.awt.Dimension;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.sql.Connection;
@@ -34,6 +33,7 @@ import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
@@ -41,6 +41,7 @@ import sk.iway.iwcm.PageParams;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.GalleryDBTools;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -49,6 +50,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.stripes.WebJETActionBean;
@@ -85,6 +87,7 @@ public class RegUserAction extends WebJETActionBean
 	public static final String REQUIRE_AUTHORIZATION_AFTER_VERIFICATION = "requireAuthorizationAfterVerification";
 	private static final String APPROVAL_EMAIL_PREFIX = REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-";
 	private static final String ALLOW_SAVE_OTHER_USER = "RegUserAction.ALLOW_SAVE_OTHER_USER";
+	private static final String PROFILE_PHOTO_PREFIX = "profile-";
 	enum Verification {
 		NONE(null),
 		EMAIL_ONLY("components.user.requireEmailVerification.body"),
@@ -234,10 +237,15 @@ public class RegUserAction extends WebJETActionBean
 
 			if (isNewUser) usr.setAuthorized(!requireApprove && !requireEmailVerification);
 
+			String previousPhoto = usr.getPhoto();
+			if (!uploadFileProcedure())
+			{
+				getRequest().setAttribute("errorText", prop.getText("multiple_files_upload.upload_error"));
+				return new ForwardResolution("/components/maybeError.jsp");
+			}
+
 			if (usr.getUserId()<1) Adminlog.add(Adminlog.TYPE_USER_INSERT, "New user :"+ "id= " + usr.getUserId() + "login= " + usr.getLogin()+	"name= " + usr.getFirstName() +" "+usr.getLastName(), usr.getUserId(), -1);
 			else  Adminlog.add(Adminlog.TYPE_USER_SAVE, "Update user :"+ "id= " + usr.getUserId() + "login= " + usr.getLogin()+	"name= " + usr.getFirstName() +" "+usr.getLastName(), usr.getUserId(), -1);
-
-			uploadFileProcedure();
 
 			if (isNewUser && requireAuthorizationAfterVerification)
 			{
@@ -246,6 +254,7 @@ public class RegUserAction extends WebJETActionBean
 			else if (storedApprovalEmailField != null) usr.setFieldE(storedApprovalEmailField);
 			else if (usr.getFieldE() != null && usr.getFieldE().startsWith(APPROVAL_EMAIL_PREFIX)) usr.setFieldE("");
 			boolean saveOK = UsersDB.saveUser(usr);
+			deleteUnusedUserPhoto(previousPhoto, saveOK);
 
 			String originalPassword = "";
 			if (isNewUser) {
@@ -830,95 +839,92 @@ public class RegUserAction extends WebJETActionBean
 		Logger.debug(RegUserAction.class, "validation koniec, errors="+errors);
 	}
 
+	private static String getUserPhotoDirectory()
+	{
+		return Constants.getString("imagesRootDir") + "/" + Constants.getString("galleryDirName") + "/user";
+	}
+
+	private void deleteUnusedUserPhoto(String previousPhoto, boolean saveOK)
+	{
+		String currentPhoto = usr.getPhoto();
+		if (Tools.isEmpty(currentPhoto) || currentPhoto.equals(previousPhoto)) return;
+
+		String candidate = saveOK ? previousPhoto : currentPhoto;
+		String directory = getUserPhotoDirectory();
+		if (Tools.isEmpty(candidate) || !candidate.startsWith(directory + "/")) return;
+		String normal = GalleryDB.getImagePathPrefix(null, candidate);
+		String fileName = normal.substring(directory.length() + 1);
+		// The same gallery also contains legacy photos and images selected manually.
+		if (!fileName.matches(PROFILE_PHOTO_PREFIX + "[a-zA-Z0-9]{32}\\.jpg")) return;
+		if (saveOK && !new IwcmFile(Tools.getRealPath(currentPhoto)).exists()) return;
+
+		String original = GalleryDB.getImagePathPrefix("o_", candidate);
+		String small = GalleryDB.getImagePathPrefix("s_", candidate);
+		String defaultPhoto = Constants.getString("ntlmDefaultUserPhoto");
+		if (normal.equalsIgnoreCase(defaultPhoto) || original.equalsIgnoreCase(defaultPhoto) || small.equalsIgnoreCase(defaultPhoto)) return;
+
+		try
+		{
+			// Check all domains and the edited account. The profile may have been saved before a password change failed.
+			int references = new SimpleQuery().forInt("SELECT COUNT(*) FROM users WHERE photo IN (?, ?, ?)", normal, original, small);
+			if (references > 0) return;
+		}
+		catch (IllegalStateException ex)
+		{
+			Logger.error(ex);
+			return;
+		}
+
+		GalleryDB.removeImage(-1, directory, fileName, Constants.getServletContext(), getRequest());
+		if (!saveOK) usr.setPhoto(previousPhoto);
+	}
+
 	/**
-	 * Uload fotografie pouzivatela
-	 * @return
+	 * Only replace the photo when a file was submitted and the gallery processed it successfully.
 	 */
 	private boolean uploadFileProcedure()
 	{
-		boolean ret = false;
+		if (userImage == null || Tools.isEmpty(userImage.getFileName())) return true;
+		if (!Set.of("jpg", "jpeg", "gif", "png").contains(FileTools.getFileExtension(userImage.getFileName()))) return false;
+
+		// Keep the storage path independent of the login and uploaded filename.
+		String directory = getUserPhotoDirectory();
+		String fileName = PROFILE_PHOTO_PREFIX + Password.generateStringHash(32) + ".jpg";
+		String photo = directory + "/" + fileName;
+		String realPath = Tools.getRealPath(photo);
+		if (realPath == null) return false;
+
+		File file = new File(realPath);
+		IwcmFile normal = new IwcmFile(file);
+		// Failure cleanup must never delete files that predate this upload.
+		if (normal.exists() || new IwcmFile(file.getParent(), "o_" + fileName).exists()
+				|| new IwcmFile(file.getParent(), "s_" + fileName).exists()) return false;
+
+		boolean uploaded = false;
 		try
 		{
-			if (usr != null && userImage != null)
+			IwcmFsDB.writeFiletoDest(userImage.getInputStream(), file, (int) userImage.getSize());
+			if ("N".equals(GalleryDB.getResizeMode(directory, true)))
 			{
-				Logger.debug(RegUserAction.class, "uploadFileProcedure, file="+userImage.getFileName());
-				//Logger.println(this,"Image uploading...");
-				//retrieve the file name
-				String fileName = userImage.getFileName().toLowerCase();
-
-				if (fileName != null && (fileName.endsWith(".jpg") || fileName.endsWith(".jpeg") || fileName.endsWith(".gif") || fileName.endsWith(".png")))
-				{
-					//premenujem subor
-					fileName = usr.getLogin()+ ".jpg";
-
-					String realPath = null;
-
-					boolean dirExists = false;
-					String actualDir = Constants.getString("imagesRootDir") + "/" + sk.iway.iwcm.Constants.getString("galleryDirName") + "/user";
-					String dirRealPath = Tools.getRealPath(actualDir);
-					if (dirRealPath != null)
-					{
-						File fileDir = new File(dirRealPath);
-						if (fileDir.exists() && fileDir.isDirectory())
-						{
-
-						}
-						else
-						{
-							dirExists = fileDir.mkdirs();
-						}
-
-						if (dirExists)
-						{
-							Logger.println(RegUserAction.class,"Dir created");
-						}
-					}
-
-					Prop prop = Prop.getInstance(Constants.getServletContext(), getRequest());
-					Dimension[] dims = GalleryDB.getDimension(actualDir);
-
-					//ak sa jedna o obrazok
-					if (fileName.length() > 4)
-					{
-						realPath = Tools.getRealPath(actualDir+"/"+fileName); //NOSONAR
-						if (realPath != null)
-						{
-							File f = new File(realPath);
-							if (f.exists())
-							{
-
-							}
-							Logger.debug(RegUserAction.class, "Saving photo to:"+f.getAbsolutePath());
-
-							IwcmFsDB.writeFiletoDest(userImage.getInputStream(),f,(int)userImage.getSize());
-
-							//ak existuje zmaz subor o_nazov, lebo by sa to znova updatlo zo stareho
-							File origFile = new File(Tools.getRealPath(actualDir+"/o_"+fileName));
-							if (origFile.exists())
-							{
-								Logger.debug(RegUserAction.class, "Deleting orig file: "+origFile.getAbsolutePath());
-								if(origFile.delete() == false) return false;
-							}
-
-							//pridaj ho do galerie
-							Logger.debug(RegUserAction.class, "Resizing photo:"+realPath);
-							GalleryDB.resizePictureImpl(dims, realPath, null, prop);
-
-							usr.setPhoto(actualDir+ "/" +fileName);
-						}
-					}
-				}
-
-				ret = true;
+				// Without resizing the gallery registers the image without reading its header.
+				int[] size = GalleryDBTools.getImageSize(normal);
+				if (size[0] < 1 || size[1] < 1) return false;
 			}
 
+			if (GalleryDB.resizePicture(realPath, directory) != 0) return false;
+			usr.setPhoto(photo);
+			uploaded = true;
+			return true;
 		}
 		catch (Exception ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
+			Logger.error(ex);
+			return false;
 		}
-
-		return (ret);
+		finally
+		{
+			if (!uploaded) GalleryDB.removeImage(-1, directory, fileName, Constants.getServletContext(), getRequest());
+		}
 	}
 
 	private static void copyUserDisabledItems(int originalUserId, int newUserId)

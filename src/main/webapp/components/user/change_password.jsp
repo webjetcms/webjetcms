@@ -7,7 +7,6 @@
 <%@page import="sk.iway.iwcm.users.UsersDB"%>
 <%@page import="sk.iway.Password"%>
 <%@page import="sk.iway.iwcm.users.UserDetails"%>
-<%@page import="sk.iway.iwcm.users.PasswordSecurity"%>
 <%@page import="java.util.List"%>
 <%@page import="java.util.Iterator"%>
 <%@page import="java.lang.String"%>
@@ -117,16 +116,9 @@ if (includedIntoPage==false)
 						}
 						else
 						{
-							if (Constants.getBoolean("passwordUseHash") && Tools.isEmpty(user.getSalt()))
-							{
-								userToUpdate.setSalt(PasswordSecurity.generateSalt());
-							}
-							userToUpdate.setPassword(newPassword);
-							UsersDB.saveUser(userToUpdate);
-							request.setAttribute("success", true);
-
-							//Here is not userToUpdate BUT user what is user on [0] position -> this one must be returned to remove AdminlogBean
-							UserChangePasswordService.deleteChangePasswordAdminlogBean(user, auth);
+							boolean saved = UserChangePasswordService.completePasswordReset(user, userToUpdate, newPassword, auth);
+							request.setAttribute("success", saved);
+							if (saved == false) error(out, prop.getText("components.user.newuser.errorSavingUser"));
 						}
 					}
 				%>

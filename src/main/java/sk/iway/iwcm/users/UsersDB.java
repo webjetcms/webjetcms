@@ -1343,7 +1343,7 @@ public class UsersDB
 					throw ex2;
 				}
 				sk.iway.iwcm.Logger.error(ex2);
-				if (splitUsers) return false;
+				return false;
 			}
 			ps.close();
 			ps = null;
@@ -1358,12 +1358,11 @@ public class UsersDB
 			//reset hodnoty
 			user.setSettingsDontSave(false);
 
-			saveOK = true;
-
 			//save password if it's changed
 			if (Tools.isNotEmpty(user.getPassword()) && UserTools.PASS_UNCHANGED.equals(user.getPassword())==false) {
-				UserDetailsService.savePassword(user.getPassword(), user.getUserId());
+				saveOK = UserDetailsService.savePassword(user.getPassword(), user.getUserId());
 			}
+			else saveOK = true;
 		}
 		catch (Exception ex)
 		{
@@ -1385,7 +1384,7 @@ public class UsersDB
 		}
 
 		//trigger po zmene udajov pouzivatela - podobne ako u usrLogon
-		if ( Tools.isNotEmpty(Constants.getString("userAfterSaveMethod") ))
+		if (saveOK && Tools.isNotEmpty(Constants.getString("userAfterSaveMethod")))
 		{
 			try
 			{
