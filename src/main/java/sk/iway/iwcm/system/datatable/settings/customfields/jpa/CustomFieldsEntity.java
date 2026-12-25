@@ -24,6 +24,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.database.ActiveRecordRepository;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.system.datatable.DataTableColumnType;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
@@ -40,7 +41,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
     @DataTableTab(id = "basic", title = "datatable.tab.basic", selected = true),
     @DataTableTab(id = "bonus", title = "settings.custom-fields.tabs.bonus")
 })
-public class CustomFieldsEntity {
+public class CustomFieldsEntity extends ActiveRecordRepository {
 
     @Id
     @Column(name = "id")

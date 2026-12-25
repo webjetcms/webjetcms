@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +43,8 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsRepos
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
 import sk.iway.iwcm.system.multidomain.DomainIdScopeResolver;
 import sk.iway.iwcm.system.spring.DatatableExceptionHandlerV2;
+import sk.iway.iwcm.system.spring.events.WebjetEventPublisher;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Exercises partial requests before validation, import lookup and merging with stored rules. */
@@ -124,33 +129,42 @@ class CustomFieldsRestControllerTest {
         }
     }
 
+    /** SheetJS skips the blank second row, so the first submitted record belongs to Excel row 3. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void reportsConflictingDependenciesAfterMergingImportedRow(boolean skipWrongData) {
+    void reportsConflictingDependenciesAfterMergingImportedRow(boolean skipWrongData) throws Exception {
+        var batch = mapper.readValue("""
+            {"action":"edit","importMode":"update","updateByColumn":"id","dztotalchunkcount":1,
+             "importedColumns":["id","bonusEntityId"],"data":{"0":{"__rowNum__":2,"id":1,"bonusEntityId":25}}}
+            """, new TypeReference<DatatableRequest<Long, CustomFieldsEntity>>() {});
+        batch.setSkipWrongData(skipWrongData);
+        var request = new MockHttpServletRequest("POST", "/admin/rest/custom-fields/editor");
+        controller.setRequest(request);
         var stored = rule(1L, "");
         stored.setTemplatesGroupId(8L);
+        doReturn(List.of(stored)).when(controller).findItemBy("id", batch.getData().get(0L));
+        doReturn(stored).when(controller).getOneItem(1L);
         var prop = mock(Prop.class);
         doReturn(prop).when(controller).getProp();
         when(prop.getText("settings.custom-fields.templatesGroupId.exclusive")).thenReturn("Conflicting template");
+        when(prop.getText(eq("datatable.error.importRow"), anyString(), anyString()))
+            .thenAnswer(call -> "Row " + call.getArgument(1) + ": " + call.getArgument(2));
         ReflectionTestUtils.invokeMethod(controller, "setImporting", true);
-        ReflectionTestUtils.invokeMethod(controller, "setLastImportedRow", 26);
-        ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("bonusEntityId"));
-        doReturn(skipWrongData).when(controller).isSkipWrongData();
-        var submitted = new CustomFieldsEntity();
-        submitted.setBonusEntityId(25L);
+        doReturn(Set.of()).when(controller).getInvalidImportedRows();
         try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
+                var cloud = mockStatic(CloudToolsForCore.class);
+                var events = mockStatic(WebjetEventPublisher.class);
                 var props = mockStatic(Prop.class)) {
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(1);
+            props.when(Prop::getInstance).thenReturn(prop);
             tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
             if (skipWrongData) {
-                // The importer adds the row number when it collects skipped rows.
-                var error = assertThrowsExactly(RuntimeException.class, () -> controller.copyEntityIntoOriginal(submitted, stored));
-                assertEquals("Conflicting template", error.getMessage());
+                var response = controller.handleEditor(request, batch).getBody();
+                assertEquals("Row 3: Conflicting template<br> <br>", response.getNotify().get(0).getText());
             } else {
-                props.when(Prop::getInstance).thenReturn(prop);
-                when(prop.getText("datatable.error.importRow", "27", "Conflicting template")).thenReturn("Row 27: Conflicting template");
-                var error = assertThrows(ConstraintViolationException.class, () -> controller.copyEntityIntoOriginal(submitted, stored));
+                var error = assertThrows(ConstraintViolationException.class, () -> controller.handleEditor(request, batch));
                 var response = new DatatableExceptionHandlerV2().handleException(error).getBody();
-                assertEquals("Row 27: Conflicting template", response.getError());
+                assertEquals("Row 3: Conflicting template", response.getError());
             }
         }
     }
