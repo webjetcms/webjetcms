@@ -63,6 +63,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Pri prihlásení cez LDAP si používateľ zachová fotografiu nahranú cez profilový formulár vo WebJETe. Ak nahraný súbor chýba, WebJET opäť použije dostupnú fotografiu z LDAP. Opravili sme prvý import fotografie z LDAP aj zlyhanie prihlásenia pri výpadku úložiska fotografií. WebJET odmietne nečitateľnú fotografiu aj pri vypnutom generovaní zmenšenín.
 - Viackrokové formuláre pri odoslaní overujú každú vybranú hodnotu podľa [povolených možností poľa](redactor/apps/multistep-form/README.md), vrátane možností z číselníka a hodnoty v zaškrtávacom poli. Pri neplatnej hodnote môže návštevník opraviť výber priamo v príslušnom kroku (#460).
 - V konvertore [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a vo všetkých poliach [editora Quill](developer/datatables-editor/standard-fields.md#quill) sme povolili atribút `target="_blank"` na otváranie odkazov v novej karte (#462).
 - Po prihlásení do inštalátora sa otvorí formulár aj pri vstupe cez `/admin/`. Ak prvé pripojenie k databáze zlyhá, môžete opraviť údaje a skúsiť to znova bez úpravy súboru `poolman.xml` (#459).

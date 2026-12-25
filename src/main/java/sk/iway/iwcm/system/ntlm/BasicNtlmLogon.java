@@ -1,13 +1,17 @@
 package sk.iway.iwcm.system.ntlm;
 
-import java.awt.Dimension;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Hashtable;
 import java.util.List;
 
+import javax.imageio.ImageIO;
 import javax.naming.Context;
 import javax.naming.NamingEnumeration;
+import javax.naming.NamingException;
 import javax.naming.directory.Attribute;
 import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
@@ -22,8 +26,8 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.gallery.GalleryDB;
-import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmOutputStream;
 import sk.iway.iwcm.users.PermissionGroupBean;
@@ -46,6 +50,8 @@ import sk.iway.iwcm.users.UsersDB;
  */
 public class BasicNtlmLogon
 {
+	private static final String LDAP_PHOTO_DIR = "/images/gallery/user/";
+
 	protected BasicNtlmLogon() {
 		//utility class
 	}
@@ -236,46 +242,7 @@ public class BasicNtlmLogon
 
 				if (isAtrAvailable(retAttrs, "thumbnailPhoto"))
 				{
-					Attribute photo = attrs.get("thumbnailPhoto");
-					Logger.debug(BasicNtlmLogon.class, "thumbnailPhoto="+photo);
-					if (photo != null)
-					{
-						byte[] photoBytes = (byte[])photo.get();
-						Logger.debug(BasicNtlmLogon.class, "photoBytes.length="+photoBytes.length);
-						if (photoBytes.length > 100)
-						{
-							String BASE_DIR = "/images/gallery/user/";
-							String photoURL = BASE_DIR+ DocTools.removeChars(user.getLogin(), true)+".jpg";
-
-							Logger.debug(BasicNtlmLogon.class, "Saving user photo: "+photoURL);
-
-							IwcmFile photoFile = new IwcmFile(Tools.getRealPath(photoURL));
-							if(!photoFile.exists())
-							{
-								//zapis do suboru
-								IwcmOutputStream ios = new IwcmOutputStream(photoFile);
-								ios.write(photoBytes);
-								ios.close();
-
-								//zmaz o_ a s_ fotku
-								IwcmFile oPhotoFile = new IwcmFile(Tools.getRealPath(GalleryDB.getImagePathOriginal(photoURL)));
-								if (oPhotoFile.exists()) oPhotoFile.delete();
-
-								IwcmFile sPhotoFile = new IwcmFile(Tools.getRealPath(GalleryDB.getImagePathSmall(photoURL)));
-								if (sPhotoFile.exists()) sPhotoFile.delete();
-
-								//resizni
-								Prop prop = Prop.getInstance();
-								Dimension[] dims = GalleryDB.getDimension(BASE_DIR);
-								GalleryDB.resizePictureImpl(dims, photoFile.getAbsolutePath(), null, prop);
-							}
-							else
-							{
-								Logger.debug(BasicNtlmLogon.class, "User photo: "+photoURL + " already exists, using existing file");
-							}
-							user.setPhoto(photoURL);
-						}
-					}
+					synchronizeLdapPhoto(user, attrs.get("thumbnailPhoto"));
 				}
 				if (Tools.isNotEmpty(Constants.getString("ntlmDefaultUserPhoto")) && Tools.isEmpty(user.getPhoto()))
 				{
@@ -376,6 +343,83 @@ public class BasicNtlmLogon
 				catch (Exception e2)
 				{
 				}
+			}
+		}
+	}
+
+	private static void synchronizeLdapPhoto(UserDetails user, Attribute photo) throws NamingException
+	{
+		try
+		{
+			if (photo == null || UserTools.hasUploadedProfilePhoto(user.getPhoto())) return;
+			if (!(photo.get() instanceof byte[] photoBytes) || photoBytes.length <= 100) return;
+
+			String fileName = DocTools.removeChars(user.getLogin(), true) + ".jpg";
+			String photoURL = LDAP_PHOTO_DIR + fileName;
+			if (fileName.startsWith("o_") || fileName.startsWith("s_"))
+			{
+				// Keep assigned legacy files. New sources must not look like gallery variants.
+				if (photoURL.equals(user.getPhoto()) && IwcmFile.fromVirtualPath(photoURL).isFile()) return;
+				// Normalized login names cannot contain the double hyphen.
+				photoURL = LDAP_PHOTO_DIR + "ldap--" + fileName;
+			}
+			if (prepareLdapPhoto(photoURL, photoBytes))
+			{
+				user.setPhoto(photoURL);
+			}
+			else
+			{
+				Logger.warn(BasicNtlmLogon.class, "Could not import LDAP photo: " + photoURL);
+			}
+		}
+		catch (IOException | UncheckedIOException ex)
+		{
+			// Decoding or storage failures must not replace the user's photo or prevent login.
+			Logger.error(BasicNtlmLogon.class, ex);
+		}
+	}
+
+	/** Reuse the cached LDAP photo or generate it with both gallery resize modes. */
+	private static boolean prepareLdapPhoto(String photoURL, byte[] photoBytes) throws IOException
+	{
+		IwcmFile photoFile = IwcmFile.fromVirtualPath(photoURL);
+		if (photoFile.isFile()) return true;
+
+		// Mode N skips decoding in the gallery. Reject unreadable images before caching them.
+		if ("N".equals(GalleryDB.getResizeMode(LDAP_PHOTO_DIR, true)))
+		{
+			if (ImageIO.read(new ByteArrayInputStream(photoBytes)) == null) return false;
+		}
+
+		IwcmFile directory = photoFile.getParentFile();
+		if (!directory.isS3() && !directory.exists()) directory.mkdirs();
+
+		// The display helpers fall back to the source file when a variant is missing.
+		IwcmFile original = IwcmFile.fromVirtualPath(GalleryDB.getImagePathPrefix("o_", photoURL));
+		IwcmFile small = IwcmFile.fromVirtualPath(GalleryDB.getImagePathPrefix("s_", photoURL));
+		boolean resizing = false;
+		boolean saved = false;
+		try
+		{
+			try (IwcmOutputStream output = new IwcmOutputStream(photoFile))
+			{
+				output.write(photoBytes);
+			}
+			// Keep existing variants until the new source has been written successfully.
+			if (original.isFile() && !original.delete()) return false;
+			if (small.isFile() && !small.delete()) return false;
+			resizing = true;
+			saved = GalleryDB.resizePicture(photoFile.getAbsolutePath(), LDAP_PHOTO_DIR) == 0 && photoFile.isFile();
+			return saved;
+		}
+		finally
+		{
+			// A partial import must not be reused as a cached photo on the next login.
+			if (!saved)
+			{
+				if (photoFile.isFile()) photoFile.delete();
+				if (resizing && original.isFile()) original.delete();
+				if (resizing && small.isFile()) small.delete();
 			}
 		}
 	}

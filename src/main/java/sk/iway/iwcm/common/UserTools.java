@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.StringTokenizer;
+import java.util.regex.Pattern;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -24,6 +25,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.users.PermissionGroupBean;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -34,10 +36,38 @@ public class UserTools {
     public static final String PASS_UNCHANGED = "Unch4ng3d.Pwd";
     private static final String DEPARTMENT_CONF_NAME = "usersFaxList";
     public static final String USE_EMAIL_AS_LOGIN = "useEmailAsLogin";
+    public static final String PROFILE_PHOTO_PREFIX = "profile-";
+    private static final Pattern PROFILE_PHOTO_NAME = Pattern.compile(PROFILE_PHOTO_PREFIX + "[a-zA-Z0-9]{32}\\.jpg");
 
 	private UserTools() {
 
 	}
+
+    public static String getUserPhotoDirectory() {
+        return Constants.getString("imagesRootDir") + "/" + Constants.getString("galleryDirName") + "/user";
+    }
+
+    /**
+     * Returns the normal file name for a profile upload or its gallery variants.
+     * Legacy images, unrelated paths and the configured default photo return null.
+     * Cleanup must recognize the file name even when one variant is already missing.
+     */
+    public static String getUploadedProfilePhotoName(String photo) {
+        String directory = getUserPhotoDirectory() + "/";
+        if (Tools.isEmpty(photo) || !photo.startsWith(directory)) return null;
+        String fileName = GalleryToolsForCore.getImagePathPrefix(null, photo).substring(directory.length());
+        if (!PROFILE_PHOTO_NAME.matcher(fileName).matches()) return null;
+
+        String defaultPhoto = Constants.getString("ntlmDefaultUserPhoto");
+        if ((directory + fileName).equalsIgnoreCase(defaultPhoto) || (directory + "o_" + fileName).equalsIgnoreCase(defaultPhoto)
+                || (directory + "s_" + fileName).equalsIgnoreCase(defaultPhoto)) return null;
+        return fileName;
+    }
+
+    /** Checks the actual photo referenced by the profile, including a stored gallery variant. */
+    public static boolean hasUploadedProfilePhoto(String photo) {
+        return getUploadedProfilePhotoName(photo) != null && IwcmFile.fromVirtualPath(photo).isFile();
+    }
 
     public static String getDepartment(String department, String parentDepartment, int row) {
         EnumerationDataBean departmentEnumeration = null;

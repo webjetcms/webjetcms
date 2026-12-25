@@ -87,7 +87,6 @@ public class RegUserAction extends WebJETActionBean
 	public static final String REQUIRE_AUTHORIZATION_AFTER_VERIFICATION = "requireAuthorizationAfterVerification";
 	private static final String APPROVAL_EMAIL_PREFIX = REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-";
 	private static final String ALLOW_SAVE_OTHER_USER = "RegUserAction.ALLOW_SAVE_OTHER_USER";
-	private static final String PROFILE_PHOTO_PREFIX = "profile-";
 	enum Verification {
 		NONE(null),
 		EMAIL_ONLY("components.user.requireEmailVerification.body"),
@@ -839,29 +838,20 @@ public class RegUserAction extends WebJETActionBean
 		Logger.debug(RegUserAction.class, "validation koniec, errors="+errors);
 	}
 
-	private static String getUserPhotoDirectory()
-	{
-		return Constants.getString("imagesRootDir") + "/" + Constants.getString("galleryDirName") + "/user";
-	}
-
 	private void deleteUnusedUserPhoto(String previousPhoto, boolean saveOK)
 	{
 		String currentPhoto = usr.getPhoto();
 		if (Tools.isEmpty(currentPhoto) || currentPhoto.equals(previousPhoto)) return;
 
 		String candidate = saveOK ? previousPhoto : currentPhoto;
-		String directory = getUserPhotoDirectory();
-		if (Tools.isEmpty(candidate) || !candidate.startsWith(directory + "/")) return;
-		String normal = GalleryDB.getImagePathPrefix(null, candidate);
-		String fileName = normal.substring(directory.length() + 1);
-		// The same gallery also contains legacy photos and images selected manually.
-		if (!fileName.matches(PROFILE_PHOTO_PREFIX + "[a-zA-Z0-9]{32}\\.jpg")) return;
+		String fileName = UserTools.getUploadedProfilePhotoName(candidate);
+		if (fileName == null) return;
 		if (saveOK && !new IwcmFile(Tools.getRealPath(currentPhoto)).exists()) return;
 
+		String directory = UserTools.getUserPhotoDirectory();
+		String normal = directory + "/" + fileName;
 		String original = GalleryDB.getImagePathPrefix("o_", candidate);
 		String small = GalleryDB.getImagePathPrefix("s_", candidate);
-		String defaultPhoto = Constants.getString("ntlmDefaultUserPhoto");
-		if (normal.equalsIgnoreCase(defaultPhoto) || original.equalsIgnoreCase(defaultPhoto) || small.equalsIgnoreCase(defaultPhoto)) return;
 
 		try
 		{
@@ -888,8 +878,8 @@ public class RegUserAction extends WebJETActionBean
 		if (!Set.of("jpg", "jpeg", "gif", "png").contains(FileTools.getFileExtension(userImage.getFileName()))) return false;
 
 		// Keep the storage path independent of the login and uploaded filename.
-		String directory = getUserPhotoDirectory();
-		String fileName = PROFILE_PHOTO_PREFIX + Password.generateStringHash(32) + ".jpg";
+		String directory = UserTools.getUserPhotoDirectory();
+		String fileName = UserTools.PROFILE_PHOTO_PREFIX + Password.generateStringHash(32) + ".jpg";
 		String photo = directory + "/" + fileName;
 		String realPath = Tools.getRealPath(photo);
 		if (realPath == null) return false;
