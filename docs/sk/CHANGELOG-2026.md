@@ -45,6 +45,7 @@
 - Konfigurácia - opravené automatické vykonanie naplánovaných zmien opravením nastavenia úlohy `ConfPreparedPublisher` (#446).
 - Bezpečnosť - sprísnená kontrola oprávnení pri ukladaní obrázkov do galérie, správe udalostí v kalendári a synchronizácii webových stránok. Pri rozdelení používateľov podľa domén sú dostupné iba účty aktuálnej domény. Ak skupina vyžaduje schválenie správcom, účet už nemožno aktivovať samotným odkazom z e-mailu.
 - Registrácia používateľov – Pri prázdnom poli Používateľské skupiny (`groupIds`) v registračnom formulári už WebJET používateľa automaticky nepridá do skupiny s ID 1. Ak schválenie registrácie alebo overenie e-mailovej adresy vyžadovala iba táto skupina, WebJET môže tento krok vynechať. Automatické priradenie zachováte výberom skupiny s ID 1 v nastaveniach formulára (`groupIds=1`).
+- Používatelia - ak zlyhá uloženie hesla, metóda `UsersDB.saveUser()` teraz vráti `false` a nezavolá metódu nastavenú v konfiguračnej premennej `userAfterSaveMethod`. Pri vlastných integráciách počítajte s tým, že ostatné zmeny profilu už môžu byť uložené v databáze.
 
 ## 2026.0.40
 

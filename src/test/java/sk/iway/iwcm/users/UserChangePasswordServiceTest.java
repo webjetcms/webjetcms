@@ -81,6 +81,38 @@ class UserChangePasswordServiceTest {
     }
 
     @Test
+    void failedPasswordSaveKeepsResetRequestForRetry() {
+        UserDetails user = new UserDetails();
+        try (var users = mockStatic(UsersDB.class); var queries = mockConstruction(SimpleQuery.class)) {
+            users.when(() -> UsersDB.saveUser(user)).thenReturn(false);
+
+            assertFalse(UserChangePasswordService.completePasswordReset(user, user, "new-password", AUTH));
+
+            users.verify(() -> UsersDB.saveUser(user));
+            assertTrue(queries.constructed().isEmpty(), "A failed save must leave the reset records intact");
+        }
+    }
+
+    @Test
+    void successfulPasswordSaveForSelectedLoginConsumesResetRequest() {
+        UserDetails owner = new UserDetails();
+        owner.setUserId(1);
+        UserDetails selected = new UserDetails();
+        selected.setUserId(2);
+        try (var users = mockStatic(UsersDB.class)) {
+            users.when(() -> UsersDB.saveUser(selected)).thenAnswer(invocation -> {
+                assertEquals("new-password", selected.getPassword());
+                return true;
+            });
+
+            assertAllResetRecordsConsumed(() ->
+                    assertTrue(UserChangePasswordService.completePasswordReset(owner, selected, "new-password", AUTH)));
+            users.verify(() -> UsersDB.saveUser(selected));
+            users.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
     void verifyLoginValueShouldRejectSingleLoginWhenResetRecordDoesNotExist() {
         try (MockedStatic<Constants> constants = mockPasswordResetValidity();
                 MockedStatic<UsersDB> users = mockUser(RESET_LOGIN);

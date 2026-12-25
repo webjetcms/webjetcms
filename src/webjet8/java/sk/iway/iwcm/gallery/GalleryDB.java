@@ -2030,29 +2030,15 @@ public class GalleryDB
 		Logger.debug(GalleryDB.class, "copyFile " + oldFilePath + "->" + newFilePath);
 		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)))
 		{
-			IwcmFsDB.copyTo(new IwcmFile(oldFilePath), new IwcmFile(newFilePath));
-			return true;
+			IwcmFile destination = new IwcmFile(newFilePath);
+			IwcmFsDB.copyTo(new IwcmFile(oldFilePath), destination);
+			return destination.isFile();
 		}
-		try
+		try (FileInputStream inStream = new FileInputStream(oldFilePath);
+				FileOutputStream out = new FileOutputStream(newFilePath))
 		{
-			File newFile = new File(newFilePath);
-			File oldFile = new File(oldFilePath);
-			if (newFile.exists()==false)
-			{
-				if(newFile.createNewFile() == false) return false;
-				//if(newFile.delete() == false) return false;
-			}
-			FileInputStream inStream = new FileInputStream(oldFile);
-			FileOutputStream out = new FileOutputStream(newFile);
-			int c;
-			byte[] buff = new byte[150000];
-			while ((c = inStream.read(buff)) != -1)
-			{
-				out.write(buff, 0, c);
-			}
-			out.close();
-			inStream.close();
-			return (true);
+			inStream.transferTo(out);
+			return true;
 		}
 		catch (Exception ex)
 		{
@@ -2311,7 +2297,7 @@ public class GalleryDB
 			if ((original.exists() == false || original.length()<1) && miniatures)
 			{
 				// skopiruj ho
-				copyFile(realPath, realPathOrig);
+				if (!copyFile(realPath, realPathOrig)) return false;
 			}
 			if (out != null && prop != null && miniatures)
 			{
@@ -2319,15 +2305,7 @@ public class GalleryDB
 			}
 			// resizni
 			int status = resizePicture(realPathOrig, realPath, dimNormal.getWidth(), dimNormal.getHeight(), resizeMode);
-			if (status > 0)
-			{
-				ret = false;
-				if (out != null && prop != null)
-				{
-					println(out, normal.getName() + ": <span class='error'>" + prop.getText("gallery.resizing.error_" + status)
-								+ "</span>");
-				}
-			}
+			ret = checkResizeStatus(status, normal.getName(), out, prop);
 		}
 		else
 		{
@@ -2336,13 +2314,13 @@ public class GalleryDB
 			if (original.exists() == true && original.length()>0)
 			{
 				// skopiruj original na normal
-				copyFile(realPathOrig, realPath);
+				if (!copyFile(realPathOrig, realPath)) return false;
 				resizeFrom = realPath;
 			}
 			else
 			{
 				// vytvorim ho ako kopia normal do original
-				copyFile(realPath, realPathOrig);
+				if (!copyFile(realPath, realPathOrig)) return false;
 			}
 			if (out != null && prop != null && miniatures)
 			{
@@ -2354,15 +2332,7 @@ public class GalleryDB
 			println(out, prop.getText("gallery.resizing.preview") + ": s_" + normal.getName());
 		}
 		int status = resizePicture(resizeFrom, realPathSmall, dim.getWidth(), dim.getHeight(), resizeMode);
-		if (status > 0)
-		{
-			ret = false;
-			if (out != null && prop != null)
-			{
-				println(out, normal.getName() + ": <span class='error'>" + prop.getText("gallery.resizing.error_" + status)
-							+ "</span>");
-			}
-		}
+		if (!checkResizeStatus(status, normal.getName(), out, prop)) ret = false;
 
 		if(resizeMode!=null && resizeMode.equals("N"))
 		{
@@ -2375,6 +2345,17 @@ public class GalleryDB
 		}
 
 		return (ret);
+	}
+
+	private static boolean checkResizeStatus(int status, String imageName, PrintWriter out, Prop prop)
+	{
+		// A smaller image is copied without resizing (1). Unreadable dimensions return -4.
+		if (status == 0 || status == 1) return true;
+		if (out != null && prop != null)
+		{
+			println(out, imageName + ": <span class='error'>" + prop.getText("gallery.resizing.error_" + Math.abs(status)) + "</span>");
+		}
+		return false;
 	}
 
 	/**
@@ -2750,7 +2731,7 @@ public class GalleryDB
 					else
 					{
 
-						copyFile(realPath, realPathSmall);
+						if (!copyFile(realPath, realPathSmall)) return 2;
 						//convertCmykToRgb(realPathSmall);
 						stripExif(realPathSmall);
 
@@ -2779,7 +2760,7 @@ public class GalleryDB
 
 						// skopiruj original na novy (ak bola nejaka operacia v
 						// ImageTools)
-						copyFile(realPath, realPathSmall);
+						if (!copyFile(realPath, realPathSmall)) return 2;
 						// skonvertuj do RGB ak treba a je nastavene
 						//convertCmykToRgb(realPathSmall);
 
@@ -3106,7 +3087,6 @@ public class GalleryDB
 						ImageWriteParam iwparam = null;
 						// ImageIO.write(bufSmall, format,iwparam, fSmallImg);
 						// Jimi.putImage("image/" + type, image, realPathSmall);
-						ImageWriter writer = null;
 
 						String format = "jpg";
                         if (realPathLC.endsWith(".png"))
@@ -3121,24 +3101,21 @@ public class GalleryDB
                         }
 
 						Iterator<ImageWriter> iter = ImageIO.getImageWritersByFormatName(format);
-						if (iter.hasNext())
+						if (!iter.hasNext()) return 2;
+						ImageWriter writer = iter.next();
+						try (IwcmOutputStream out = new IwcmOutputStream(fSmallImg.getPath());
+								ImageOutputStream ios = ImageIO.createImageOutputStream(out))
 						{
-							writer = iter.next();
-						}
-						if (writer != null) {
-							// Prepare output file
-							IwcmOutputStream out = new IwcmOutputStream(fSmallImg.getPath());
-							ImageOutputStream ios = ImageIO.createImageOutputStream(out);
 							writer.setOutput(ios);
 							timer.diff("write start");
 							// Write the image
 							writer.write(null, new IIOImage(bufSmall, null, null), iwparam);
 							timer.diff("writed to file");
-							// Cleanup
 							ios.flush();
+						}
+						finally
+						{
 							writer.dispose();
-							ios.close();
-							out.close();
 						}
 						return (0);
 					}

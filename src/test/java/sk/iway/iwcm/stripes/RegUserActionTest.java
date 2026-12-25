@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -18,6 +20,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.awt.Dimension;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -26,8 +34,12 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import javax.imageio.ImageIO;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,6 +49,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.action.FileBean;
 import net.sourceforge.stripes.action.StrictBinding;
 import net.sourceforge.stripes.controller.StripesFilter;
 import net.sourceforge.stripes.controller.StripesRequestWrapper;
@@ -48,11 +61,14 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.gallery.GalleryService;
 import sk.iway.iwcm.components.appuser.UserApp;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.gallery.GalleryDB;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.captcha.Captcha;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 import sk.iway.iwcm.system.stripes.CSRF;
@@ -66,12 +82,27 @@ import sk.iway.iwcm.users.UsersDB;
 class RegUserActionTest extends BaseWebjetTest {
 
     private static final String ALLOW_SAVE_OTHER_USER = "RegUserAction.ALLOW_SAVE_OTHER_USER";
+    private static final String PHOTO_DIR = "/images/gallery/user";
+    private static final String PHOTO_NAME_PATTERN = "profile-[a-zA-Z0-9]{32}\\.jpg";
+    private static final String PREVIOUS_NAME = "profile-0123456789abcdef0123456789abcdef.jpg";
+    private static final String PREVIOUS_PHOTO = PHOTO_DIR + "/" + PREVIOUS_NAME;
+    private static final String PREVIOUS_ORIGINAL = PHOTO_DIR + "/o_" + PREVIOUS_NAME;
+    private static final String PREVIOUS_THUMBNAIL = PHOTO_DIR + "/s_" + PREVIOUS_NAME;
+    private static final String PHOTO_REFERENCES = "SELECT COUNT(*) FROM users WHERE photo IN (?, ?, ?)";
     private final MockHttpServletRequest request = new MockHttpServletRequest(Constants.getServletContext());
     private final ActionBeanContext context = new ActionBeanContext();
     private final UserGroupsDB groups = mock(UserGroupsDB.class);
 
     static Stream<RegUserAction> actions() {
         return Stream.of(new RegUserAction(), new RegUserAjaxAction());
+    }
+
+    static Stream<Arguments> photoCases() {
+        return Stream.of(
+                Arguments.of(new RegUserAction(), false),
+                Arguments.of(new RegUserAjaxAction(), false),
+                Arguments.of(new RegUserAction(), true),
+                Arguments.of(new RegUserAjaxAction(), true));
     }
 
     @Test
@@ -127,6 +158,318 @@ class RegUserActionTest extends BaseWebjetTest {
         assertEquals("SW1A 1AA", user.getDeliveryPsc());
         assertEquals("GB", user.getDeliveryCountry());
         assertEquals("+44123456789", user.getDeliveryPhone());
+    }
+
+    @ParameterizedTest
+    @MethodSource("photoCases")
+    void registrationPhotoStaysInGalleryRegardlessOfLogin(RegUserAction action, boolean externalStorage,
+            @TempDir File storage) throws Exception {
+        String login = "../team\\member?tag";
+        request.setAttribute("includePageParams", "groupIds=,loginNewUser=false");
+        request.addParameter("usr.login", login);
+        bind(action);
+        FileBean image = mock(FileBean.class);
+        when(image.getFileName()).thenReturn("portrait.png");
+        when(image.getInputStream()).thenReturn(InputStream.nullInputStream());
+        StripesFilter.getConfiguration().getActionBeanPropertyBinder().bind(action, "userImage", image);
+
+        try (var root = useWebRoot(storage.toPath()); var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var files = mockStatic(IwcmFsDB.class); var gallery = mockStatic(GalleryDB.class);
+             var welcome = mockStatic(AuthorizeAction.class)) {
+            constants.when(() -> Constants.getString("cloudStaticFilesDir")).thenReturn(
+                    externalStorage ? storage + File.separator : "");
+            gallery.when(() -> GalleryDB.resizePictureImpl(any(), anyString(), any(), any(), any())).thenReturn(true);
+            submit(action);
+
+            var destination = ArgumentCaptor.forClass(File.class);
+            files.verify(() -> IwcmFsDB.writeFiletoDest(any(InputStream.class), destination.capture(), anyInt()));
+            File photo = destination.getValue();
+            assertEquals(new File(Tools.getRealPath(PHOTO_DIR)), photo.getParentFile());
+            assertTrue(photo.getName().matches(PHOTO_NAME_PATTERN), photo::getName);
+            assertEquals(PHOTO_DIR + "/" + photo.getName(), action.getUsr().getPhoto());
+            assertEquals(login, action.getUsr().getLogin());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"S, 128, 64", "S, 48, 48", "S, 12, 12", "C, 12, 12", "N, 128, 128"})
+    void acceptsProcessedPhoto(String mode, int width, int expectedWidth, @TempDir Path webRoot) throws Exception {
+        RegUserAction action = new RegUserAction();
+        try (var root = useWebRoot(webRoot); var gallery = photoGallery(mode, null);
+             var service = mockStatic(GalleryService.class); var queries = mockConstruction(SimpleQuery.class)) {
+            Path folder = preparePhotoUpload(action, webRoot, width);
+            submit(action);
+
+            assertNull(request.getAttribute("errorText"));
+            String name = Path.of(action.getUsr().getPhoto()).getFileName().toString();
+            assertTrue(name.matches(PHOTO_NAME_PATTERN), name);
+            assertEquals(expectedWidth, ImageIO.read(folder.resolve(name).toFile()).getWidth());
+            for (String prefix : new String[]{"", "o_", "s_"}) {
+                assertFalse(Files.exists(folder.resolve(prefix + PREVIOUS_NAME)));
+            }
+            if ("N".equals(mode)) {
+                assertFalse(Files.exists(folder.resolve("o_" + name)));
+                assertFalse(Files.exists(folder.resolve("s_" + name)));
+            } else {
+                assertEquals(width, ImageIO.read(folder.resolve("o_" + name).toFile()).getWidth());
+                assertEquals(Math.min(32, width), ImageIO.read(folder.resolve("s_" + name).toFile()).getWidth());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"S, unreadable", "N, unreadable", "S, original", "S, normal", "S, thumbnail", "C, thumbnail"})
+    void failedPhotoUploadKeepsPreviousPhotoAndRemovesNewFiles(String mode, String failure,
+            @TempDir Path webRoot) throws Exception {
+        RegUserAction action = new RegUserAjaxAction();
+        try (var root = useWebRoot(webRoot); var gallery = photoGallery(mode, failure); var service = mockStatic(GalleryService.class);
+             var props = mockMessages(); var users = mockStatic(UsersDB.class);
+             var groupDb = mockStatic(UserGroupsDB.class); var audit = mockStatic(Adminlog.class);
+             var queries = mockConstruction(SimpleQuery.class)) {
+            Path folder = preparePhotoUpload(action, webRoot, "unreadable".equals(failure) ? 0 : 12);
+            groupDb.when(() -> UserGroupsDB.getInstance(true)).thenReturn(groups);
+
+            action.bSubmit();
+
+            users.verify(() -> UsersDB.saveUser(any()), times(0));
+            assertTrue(queries.constructed().isEmpty());
+            assertEquals("multiple_files_upload.upload_error", request.getAttribute("errorText"));
+            assertTrue(context.getValidationErrors().containsKey(ValidationErrors.GLOBAL_ERROR));
+            assertNull(request.getAttribute("RegUserActionsaveOK"));
+            assertEquals(PREVIOUS_PHOTO, action.getUsr().getPhoto());
+            try (var files = Files.list(folder)) {
+                assertEquals(3, files.count());
+            }
+            for (String prefix : new String[]{"", "o_", "s_"}) {
+                assertEquals("old", Files.readString(folder.resolve(prefix + PREVIOUS_NAME)));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("photoCases")
+    void profileWithoutUploadKeepsPhoto(RegUserAction action, boolean saved) throws Exception {
+        request.setAttribute("includePageParams", "groupIds=,loginNewUser=false");
+        bind(action);
+        action.getUsr().setUserId(42);
+        action.getUsr().setPhoto(PREVIOUS_PHOTO);
+        try (var gallery = mockStatic(GalleryDB.class)) {
+            submit(action, saved);
+            assertEquals(PREVIOUS_PHOTO, action.getUsr().getPhoto());
+            gallery.verifyNoInteractions();
+        }
+    }
+
+    private static AutoCloseable useWebRoot(Path webRoot) {
+        String oldBasePath = System.setProperty("webjetTestBasepath", webRoot.toString());
+        return () -> {
+            if (oldBasePath == null) System.clearProperty("webjetTestBasepath");
+            else System.setProperty("webjetTestBasepath", oldBasePath);
+        };
+    }
+
+    private Path preparePhotoUpload(RegUserAction action, Path webRoot, int width) throws Exception {
+        request.setAttribute("includePageParams", "groupIds=,loginNewUser=false");
+        bind(action);
+        action.getUsr().setUserId(42);
+        action.getUsr().setPhoto(PREVIOUS_PHOTO);
+        Path folder = Files.createDirectories(Path.of(Tools.getRealPath(PHOTO_DIR)));
+        for (String prefix : new String[]{"", "o_", "s_"}) Files.writeString(folder.resolve(prefix + PREVIOUS_NAME), "old");
+        Path upload = webRoot.resolve("portrait.jpg");
+        if (width == 0) Files.writeString(upload, "unreadable");
+        else ImageIO.write(new BufferedImage(width, width, BufferedImage.TYPE_INT_RGB), "jpg", upload.toFile());
+        action.setUserImage(new FileBean(upload.toFile(), "image/jpeg", "portrait.jpg"));
+        return folder;
+    }
+
+    private static MockedStatic<GalleryDB> photoGallery(String mode, String failedCopy) {
+        // Keep the actual file operations and both resizing passes independent of the database and ImageMagick.
+        return mockStatic(GalleryDB.class, call -> switch (call.getMethod().getName()) {
+            case "getDimension" -> new Dimension[]{new Dimension(32, 32), new Dimension(64, 64)};
+            case "getResizeMode" -> mode;
+            case "getImageMagicDir" -> "";
+            case "setImage", "getImageId" -> 0;
+            case "copyFile" -> {
+                // Simulate a failure after writing the destination so cleanup must remove it.
+                String name = Path.of((String) call.getArgument(1)).getFileName().toString();
+                String variant = "normal";
+                if (name.startsWith("o_")) variant = "original";
+                if (name.startsWith("s_")) variant = "thumbnail";
+                yield (boolean) call.callRealMethod() && !variant.equals(failedCopy);
+            }
+            default -> call.callRealMethod();
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("actions")
+    void replacesPreviousPhotoAfterUserSave(RegUserAction action, @TempDir Path webRoot) throws Exception {
+        try (var queries = mockConstruction(SimpleQuery.class)) {
+            checkPhotoReplacement(action, webRoot, PREVIOUS_PHOTO, true, true);
+            assertEquals(1, queries.constructed().size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            PHOTO_DIR + "/admin.jpg", PHOTO_DIR + "/s_arnoldschwarzenegger.jpg",
+            PHOTO_DIR + "/0123456789abcdef0123456789abcdef.jpg", PHOTO_DIR + "/profile-custom.jpg",
+            PHOTO_DIR + "/profile-0123456789abcdef0123456789abcdef.png",
+            PHOTO_DIR + "/nested/" + PREVIOUS_NAME, "/images/gallery/other/" + PREVIOUS_NAME
+    })
+    void keepsUnmanagedPhotoAndItsVariantsAfterReplacement(String previousPhoto, @TempDir Path webRoot) throws Exception {
+        try (var queries = mockConstruction(SimpleQuery.class)) {
+            checkPhotoReplacement(new RegUserAction(), webRoot, previousPhoto, true, false);
+            assertTrue(queries.constructed().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("photoCases")
+    void failedUserSaveRemovesOnlyUnreferencedUpload(RegUserAction action, boolean registration,
+            @TempDir Path webRoot) throws Exception {
+        try (var root = useWebRoot(webRoot); var gallery = photoGallery("S", null);
+             var service = mockStatic(GalleryService.class); var queries = mockConstruction(SimpleQuery.class);
+             var pool = mockStatic(DBPool.class)) {
+            Path folder = preparePhotoUpload(action, webRoot, 128);
+            if (registration) {
+                action.getUsr().setUserId(-1);
+                action.getUsr().setPhoto("");
+            }
+            String previous = action.getUsr().getPhoto();
+            gallery.when(() -> GalleryDB.getImageId(eq(PHOTO_DIR), anyString())).thenReturn(456);
+            Connection db = mock(Connection.class);
+            PreparedStatement delete = mock(PreparedStatement.class);
+            pool.when(DBPool::getConnection).thenReturn(db);
+            when(db.prepareStatement(contains("DELETE FROM gallery WHERE image_id=?"))).thenReturn(delete);
+
+            submit(action, false);
+
+            assertEquals("components.user.newuser.errorSavingUser", request.getAttribute("errorText"));
+            assertEquals(previous, action.getUsr().getPhoto());
+            var name = ArgumentCaptor.forClass(String.class);
+            gallery.verify(() -> GalleryDB.getImageId(eq(PHOTO_DIR), name.capture()));
+            String uploaded = name.getValue();
+            assertTrue(uploaded.matches(PHOTO_NAME_PATTERN), uploaded);
+            gallery.verify(() -> GalleryDB.setImage(PHOTO_DIR, uploaded), atLeastOnce());
+            assertEquals(1, queries.constructed().size());
+            verify(queries.constructed().get(0)).forInt(PHOTO_REFERENCES, PHOTO_DIR + "/" + uploaded,
+                    PHOTO_DIR + "/o_" + uploaded, PHOTO_DIR + "/s_" + uploaded);
+            verify(delete).setInt(1, 456);
+            verify(delete).execute();
+            for (String prefix : new String[]{"", "o_", "s_"}) {
+                assertFalse(Files.exists(folder.resolve(prefix + uploaded)));
+                assertEquals("old", Files.readString(folder.resolve(prefix + PREVIOUS_NAME)));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("actions")
+    void failedUserSaveKeepsPhotoAlreadyReferencedByProfile(RegUserAction action, @TempDir Path webRoot) throws Exception {
+        // A password change can fail after the profile update has already persisted the new photo.
+        try (var queries = mockConstruction(SimpleQuery.class, (query, context) ->
+                when(query.forInt(eq(PHOTO_REFERENCES), anyString(), anyString(), anyString())).thenReturn(1))) {
+            checkPhotoReplacement(action, webRoot, PREVIOUS_PHOTO, false, false);
+            String uploaded = action.getUsr().getPhoto();
+            assertEquals(1, queries.constructed().size());
+            verify(queries.constructed().get(0)).forInt(PHOTO_REFERENCES, uploaded,
+                    GalleryDB.getImagePathPrefix("o_", uploaded), GalleryDB.getImagePathPrefix("s_", uploaded));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PREVIOUS_THUMBNAIL, PREVIOUS_ORIGINAL})
+    void removesUnusedPhotoWhenProfileStoredAVariant(String previousPhoto, @TempDir Path webRoot) throws Exception {
+        try (var queries = mockConstruction(SimpleQuery.class)) {
+            checkPhotoReplacement(new RegUserAction(), webRoot, previousPhoto, true, true);
+            verify(queries.constructed().get(0)).forInt(PHOTO_REFERENCES, PREVIOUS_PHOTO, PREVIOUS_ORIGINAL, PREVIOUS_THUMBNAIL);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PREVIOUS_PHOTO, PREVIOUS_THUMBNAIL, PREVIOUS_ORIGINAL})
+    void keepsAllPhotoVariantsWhileAnyAccountReferencesOne(String previousPhoto, @TempDir Path webRoot) throws Exception {
+        try (var queries = mockConstruction(SimpleQuery.class, (query, context) ->
+                when(query.forInt(PHOTO_REFERENCES, PREVIOUS_PHOTO, PREVIOUS_ORIGINAL, PREVIOUS_THUMBNAIL)).thenReturn(1))) {
+            checkPhotoReplacement(new RegUserAction(), webRoot, previousPhoto, true, false);
+            assertEquals(1, queries.constructed().size());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PREVIOUS_PHOTO, PREVIOUS_THUMBNAIL, PREVIOUS_ORIGINAL})
+    void keepsAllVariantsOfDefaultPhoto(String defaultPhoto, @TempDir Path webRoot) throws Exception {
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var queries = mockConstruction(SimpleQuery.class)) {
+            constants.when(() -> Constants.getString("ntlmDefaultUserPhoto")).thenReturn(defaultPhoto);
+            checkPhotoReplacement(new RegUserAction(), webRoot, PREVIOUS_PHOTO, true, false);
+            assertTrue(queries.constructed().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsBothPhotosWhenReferenceCheckFails(boolean saved, @TempDir Path webRoot) throws Exception {
+        try (var queries = mockConstruction(SimpleQuery.class, (query, context) ->
+                when(query.forInt(eq(PHOTO_REFERENCES), anyString(), anyString(), anyString()))
+                        .thenThrow(new IllegalStateException("Photo lookup failed")))) {
+            checkPhotoReplacement(new RegUserAjaxAction(), webRoot, PREVIOUS_PHOTO, saved, false);
+            assertEquals(1, queries.constructed().size());
+        }
+    }
+
+    private void checkPhotoReplacement(RegUserAction action, Path webRoot, String previousPhoto, boolean saved,
+            boolean expectDeleted) throws Exception {
+        request.setAttribute("includePageParams", "groupIds=,loginNewUser=false");
+        bind(action);
+        UserDetails user = new UserDetails();
+        user.setUserId(42);
+        user.setLogin("alice");
+        user.setPhoto(previousPhoto);
+        action.setUser(user);
+        FileBean image = mock(FileBean.class);
+        when(image.getFileName()).thenReturn("portrait.jpg");
+        when(image.getInputStream()).thenReturn(InputStream.nullInputStream());
+        StripesFilter.getConfiguration().getActionBeanPropertyBinder().bind(action, "userImage", image);
+
+        try (var root = useWebRoot(webRoot); var files = mockStatic(IwcmFsDB.class);
+             var gallery = mockStatic(GalleryDB.class); var pool = mockStatic(DBPool.class)) {
+            gallery.when(() -> GalleryDB.resizePictureImpl(any(), anyString(), any(), any(), any())).thenReturn(true);
+            gallery.when(() -> GalleryDB.getImagePathPrefix(any(), anyString())).thenCallRealMethod();
+            gallery.when(() -> GalleryDB.getImageId(PHOTO_DIR, PREVIOUS_NAME)).thenReturn(123);
+            gallery.when(() -> GalleryDB.removeImage(anyInt(), anyString(), anyString(), any(), any())).thenCallRealMethod();
+            Connection db = mock(Connection.class);
+            PreparedStatement delete = mock(PreparedStatement.class);
+            pool.when(DBPool::getConnection).thenReturn(db);
+            when(db.prepareStatement(contains("DELETE FROM gallery WHERE image_id=?"))).thenReturn(delete);
+
+            Files.createDirectories(Path.of(Tools.getRealPath(PHOTO_DIR)));
+            Path previous = Path.of(Tools.getRealPath(GalleryDB.getImagePathPrefix(null, previousPhoto)));
+            Files.createDirectories(previous.getParent());
+            for (String prefix : new String[]{"", "s_", "o_"}) {
+                Files.writeString(previous.resolveSibling(prefix + previous.getFileName()), "old");
+            }
+            files.when(() -> IwcmFsDB.writeFiletoDest(any(InputStream.class), any(File.class), anyInt()))
+                    .thenAnswer(invocation -> {
+                        Files.write(((File) invocation.getArgument(1)).toPath(), new byte[]{1});
+                        return null;
+                    });
+
+            submit(action, saved);
+
+            assertEquals(saved, "true".equals(request.getAttribute("RegUserActionsaveOK")));
+            gallery.verify(() -> GalleryDB.removeImage(anyInt(), anyString(), anyString(), any(), any()), times(expectDeleted ? 1 : 0));
+            verify(delete, times(expectDeleted ? 1 : 0)).setInt(1, 123);
+            verify(delete, times(expectDeleted ? 1 : 0)).execute();
+            for (String prefix : new String[]{"", "s_", "o_"}) {
+                Path variant = previous.resolveSibling(prefix + previous.getFileName());
+                if (expectDeleted) assertTrue(Files.notExists(variant), variant::toString);
+                else assertEquals("old", Files.readString(variant), variant::toString);
+            }
+            assertTrue(action.getUsr().getPhoto().matches(PHOTO_DIR + "/" + PHOTO_NAME_PATTERN));
+            assertTrue(Files.exists(Path.of(Tools.getRealPath(action.getUsr().getPhoto()))));
+        }
     }
 
     @ParameterizedTest
@@ -693,10 +1036,14 @@ class RegUserActionTest extends BaseWebjetTest {
     }
 
     private void submit(RegUserAction action) {
+        submit(action, true);
+    }
+
+    private void submit(RegUserAction action, boolean saved) {
         try (var props = mockMessages(); var users = mockStatic(UsersDB.class);
              var groupDb = mockStatic(UserGroupsDB.class); var audit = mockStatic(Adminlog.class)) {
             groupDb.when(() -> UserGroupsDB.getInstance(true)).thenReturn(groups);
-            users.when(() -> UsersDB.saveUser(action.getUsr())).thenReturn(true);
+            users.when(() -> UsersDB.saveUser(action.getUsr())).thenReturn(saved);
             action.bSubmit();
             users.verify(() -> UsersDB.saveUser(action.getUsr()));
         }

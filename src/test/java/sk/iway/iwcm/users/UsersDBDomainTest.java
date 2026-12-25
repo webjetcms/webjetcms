@@ -231,6 +231,63 @@ class UsersDBDomainTest extends BaseWebjetTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void failedUpdateDoesNotSavePasswordOrSettings(boolean splitUsers) throws Exception {
+        UserDetails user = new UserDetails();
+        user.setUserId(42);
+        user.setLogin("student");
+        user.setPassword("new-password");
+        user.setSettings(Map.of("language", new SettingsBean()));
+
+        try (var pool = mockStatic(DBPool.class); var users = mockStatic(UsersDB.class);
+             var service = mockStatic(UserDetailsService.class)) {
+            users.when(() -> UsersDB.saveUser(user)).thenCallRealMethod();
+            service.when(UserDetailsService::isUsersSplitByDomain).thenReturn(splitUsers);
+            Connection writer = mock(Connection.class);
+            PreparedStatement update = mock(PreparedStatement.class);
+            pool.when(DBPool::getConnection).thenReturn(writer);
+            when(writer.prepareStatement(contains("UPDATE"))).thenReturn(update);
+            when(update.executeUpdate()).thenThrow(new SQLException("Profile update failed"));
+
+            assertFalse(UsersDB.saveUser(user));
+            verify(update).executeUpdate();
+            users.verify(() -> UsersDB.setSettings(anyInt(), anyMap()), never());
+            service.verify(() -> UserDetailsService.savePassword(anyString(), anyInt()), never());
+            verify(update).close();
+            verify(writer).close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void failedPasswordSaveIsReportedEvenWhenProfileUpdateSucceeded(boolean throwsException) throws Exception {
+        UserDetails user = new UserDetails();
+        user.setUserId(42);
+        user.setLogin("student");
+        user.setPassword("new-password");
+        user.setSettingsDontSave(true);
+
+        try (var pool = mockStatic(DBPool.class); var users = mockStatic(UsersDB.class);
+             var service = mockStatic(UserDetailsService.class)) {
+            users.when(() -> UsersDB.saveUser(user)).thenCallRealMethod();
+            Connection writer = mock(Connection.class);
+            PreparedStatement update = mock(PreparedStatement.class);
+            pool.when(DBPool::getConnection).thenReturn(writer);
+            when(writer.prepareStatement(contains("UPDATE"))).thenReturn(update);
+            when(update.executeUpdate()).thenReturn(1);
+            var passwordSave = service.<Boolean>when(() -> UserDetailsService.savePassword("new-password", 42));
+            if (throwsException) passwordSave.thenThrow(new IllegalStateException("Password update failed"));
+            else passwordSave.thenReturn(false);
+
+            assertFalse(UsersDB.saveUser(user));
+            verify(update).executeUpdate();
+            service.verify(() -> UserDetailsService.savePassword("new-password", 42));
+            constants.verify(() -> Constants.getString("userAfterSaveMethod"), never());
+            users.verify(() -> UsersDB.removeUserFromCache(42));
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"0, false", "0, true", "1, true"})
     void onlyUpdateSettingsAndPasswordWhenTheAccountMatchesTheDomain(int affectedRows, boolean inDomain) throws Exception {
         try (var pool = mockStatic(DBPool.class); var service = mockStatic(UserDetailsService.class)) {
