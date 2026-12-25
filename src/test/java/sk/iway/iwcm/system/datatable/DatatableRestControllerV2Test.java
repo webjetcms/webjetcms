@@ -492,8 +492,8 @@ class DatatableRestControllerV2Test extends BaseWebjetTest {
             DatatableResponse<AssignedIdTestEntity> response = importer.handleEditor(request, batch).getBody();
             assertEquals(13L, response.getData().get(0).getRecordId());
             var prop = sk.iway.iwcm.i18n.Prop.getInstance();
-            assertEquals(prop.getText("datatable.error.importRow", "1", "Invalid row") + "<br> <br>"
-                    + prop.getText("datatable.error.importRow", "2", "Lookup failed") + "<br> <br>",
+            assertEquals(prop.getText("datatable.error.importRow", "2", "Invalid row") + "<br> <br>"
+                    + prop.getText("datatable.error.importRow", "3", "Lookup failed") + "<br> <br>",
                     response.getNotify().get(0).getText());
             assertEquals(3, DatatableRestControllerV2.getLastImportedRow());
         } finally {

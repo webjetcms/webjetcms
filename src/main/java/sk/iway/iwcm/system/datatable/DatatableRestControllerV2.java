@@ -2392,7 +2392,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
 
 		errExplanation.append(" - ").append(firstViolation.getInvalidValue() == null ? "EMPTY" : firstViolation.getInvalidValue().toString()).append(" - ").append(errCause);
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow) , errExplanation.toString());
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + 1), errExplanation.toString());
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();
@@ -2404,7 +2404,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		String errExplanation = ex.getMessage();
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
 
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow) , errExplanation);
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + 1), errExplanation);
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();
@@ -2431,7 +2431,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		errExplanation.append(" - ").append( err.getDefaultMessage() );
 
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + rowNumber + 1) , errExplanation.toString());
+		// The row index within the batch is zero-based and the first spreadsheet row contains the header.
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + rowNumber + 2), errExplanation.toString());
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();
