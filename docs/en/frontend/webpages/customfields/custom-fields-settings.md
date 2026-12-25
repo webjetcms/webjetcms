@@ -1,10 +1,10 @@
 # Optional fields
 
-The guide has moved to [Data tables → Custom fields](../../datatables/custom-fields-settings.md).
+Documentation has been moved to the [Data Tables → Custom Fields] section (../../datatables/custom-fields-settings.md).
 
 ## Source of options
 
-See [Source of options](../../datatables/custom-fields-settings.md#source-of-options).
+See [current description of the options source](../../datatables/custom-fields-settings.md#options-source).
 
 ## Difference between select/multiselect and radio/checkbox
 

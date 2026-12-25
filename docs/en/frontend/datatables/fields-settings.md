@@ -54,7 +54,7 @@ To rename the page name field and adjust its location:
 4. Leave the other switches at **No change**.
 5. Save the settings, reload the website list, and open the editor.
 
-On the [Custom fields](custom-fields-settings.md) tab, set the type, tooltip, options and required status of `fieldA` through `fieldZ`. To move them to another tab, use **Field settings**.
+You can set the type, mandatory fields, help, and options for optional fields `fieldA` to `fieldZ` on the [Optional fields](custom-fields-settings.md) tab. To move them to another tab, use **Field settings**.
 
 ## Validation and cancellation of settings
 

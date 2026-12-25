@@ -67,7 +67,7 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-Při otevření stránky nastaví metoda [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) předpony překladových klíčů podle šablony a její skupiny. Následujícím voláním připraví pro editor definice polí `fieldA` až `fieldT` v `editorFields.fieldsDefinition`.
+Při otevření stránky metoda [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) nastaví prefixy překladových klíčů podle šablony a její skupiny. Následujícím voláním připraví pro editor definice polí `fieldA` až `fieldT` v `editorFields.fieldsDefinition`.
 
 ```java
 setFieldsDefinition(getFields(doc, "editor", 'T'));
@@ -81,7 +81,7 @@ Metoda `CustomFieldsService.getCustomFields` vybere pro každé písmeno pole (`
 
 Pokud vyhovuje více pravidel, služba porovná jejich omezení v pořadí `bonusEntityId` → `bonusClassName` → `templatesGroupId` → `entityId` → `installName`. Při prvním rozdílu má přednost pravidlo s vyplněnou hodnotou. Pravidlo pro konkrétní šablonu tak má přednost před pravidlem pro celou skupinu, i když se pravidlo pro skupinu vztahuje pouze na jednu instalaci.
 
-Pro `DocDetails` služba načte šablonu podle `tempId` a z ní zjistí `templatesGroupId`. Při volání `getCustomFields(main, bonus)` se zadanou šablonou použije její ID i skupinu. Pokud šablonu nenajde, pravidla závislá na šabloně přeskočí. Skupinu lze zadat pouze při závislosti na `sk.iway.iwcm.doc.TemplateDetails` a prázdném nebo nulovém `bonusEntityId`. Název instalace porovnává s `Constants.getInstallName()` bez rozlišení velikosti písmen. Příklady najdete v popisu karty [Závislé na](../../frontend/datatables/custom-fields-settings.md#karta-závislé-na).
+Pro `DocDetails` služba načte šablonu podle `tempId` az ní zjistí `templatesGroupId`. Při volání `getCustomFields(main, bonus)` se zadanou šablonou použije její ID i skupinu. Pokud šablonu nenajde, pravidla závislá na šabloně přeskočí. Skupinu lze zadat pouze v závislosti na `sk.iway.iwcm.doc.TemplateDetails` a prázdném nebo nulovém `bonusEntityId`. Název instalace porovnává s `Constants.getInstallName()` bez rozlišování velikosti písmen. Příklady naleznete v popisu karty [Závislé na](../../frontend/datatables/custom-fields-settings.md#karta-závislé-od).
 
 Stejná pravidla platí při kontrole povinných polí i při validaci JSON na serveru. Pro `EnumerationDataBean` označuje `entityId` typ číselníku. Server kontroluje pouze řetězcová pole, která mají v daném typu název.
 
@@ -100,7 +100,7 @@ Používané formáty:
 - `enumeration_2_string1_string2` nebo `enumeration_2_string1_string2_null`
 - `json_group` /`json_doc` s volitelným suffixem `_null`
 
-Převod mezi poli editoru a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/CustomFieldsService.java).
+Transformaci mezi editor poli a interní hodnotou zajišťují metody `toEntity` a `fromEntity` třídy [CustomFieldsService](../../../../src/main/java/sk/iway/iwcm/system/datatable/settings/customfields/rest/@@FieldsService.
 
 ## JSON Editor
 

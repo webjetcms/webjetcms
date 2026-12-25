@@ -31,7 +31,7 @@ We recommend that you select only one tab as the default. If you select more tha
 ## Custom card with optional fields
 
 1. In **Card Settings**, create an entry for `sk.iway.iwcm.doc.DocDetails` with an identifier of `details` and a name of `Doplňujúce údaje`. Set the **Show behind card** field to `basic`.
-2. On the [Custom fields](custom-fields-settings.md) tab, set the type, description and required status of fields **A** and **B** for the same entity.
+2. On the [Optional Fields] tab (custom-fields-settings.md), set the fields **A** and **B** for the same entity: their type, description, and mandatory fields.
 3. In [Field Settings](fields-settings.md), create a separate entry for each of the fields `fieldA` and `fieldB`. In both, set **Insert in card** to `details`. For the field `fieldB`, you can set **Show after field** to `fieldA`.
 4. Reload the website list and open the editor. The fields will appear in the **Additional data** tab. They will retain the type, options, and mandatory fields from the optional fields settings.
 

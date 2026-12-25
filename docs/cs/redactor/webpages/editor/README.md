@@ -132,7 +132,11 @@ Pokud by naplánovaná změna nebo změna čekající na schválení později ob
 
 ## Karta Šablona
 
-Každá web stránka musí mít nastavenou designovou šablonu. O správné nastavení šablony se stará administrátor, který je definuje pro jednotlivé složky web sídla. Při vytvoření nové stránky ve složce se nastaví šablona podle nastavení složky. Standardně byste při své práci neměli potřebovat měnit šablonu webové stránky.
+Každá webová stránka musí mít designovou šablonu. Nová stránka přebírá výchozí šablonu, kterou administrátor nastavil pro danou složku.
+
+**Po změně šablony stránku uložte a znovu otevřete v editoru.** Teprve při opětovném otevření editor načte CSS soubory a [volitelná pole](#karta-volitelné-pole) podle nové šablony. Změnit se může také [typ editoru](#karta-obsah). Pokud jste změnu uložili jako [pracovní verzi](#uložit-pracovní-verzi), otevřete ji na kartě **Historie**.
+
+Pokud při ukládání WebJET vyžaduje vyplnění pole, které na kartě **Volitelná pole** nevidíte, požádejte administrátora, aby jej zpřístupnil i pro původní šablonu.
 
 V polích můžete v případě potřeby změnit hlavičku/patičku/menu a volné objekty ve vybrané šabloně (pokud např. potřebujete mít na stránce jinou patičku, nebo specifické menu).
 

@@ -4,7 +4,7 @@ Optional fields allow you to set optional attributes (values, texts) for the web
 
 ## Backend
 
-Custom field definitions can vary by page, template, template group, domain and installation name. Use [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java) to prepare the definitions for each page separately.
+Optional field definitions may vary by page, template, template group, domain, and installation name. Therefore, prepare them separately for each page you edit using the [BaseEditorFields.getFields](../../../../src/main/java/sk/iway/iwcm/system/datatable/BaseEditorFields.java) method.
 
 ```java
 @JsonIgnore
@@ -67,7 +67,7 @@ public class QuestionsAnswersRestController extends DatatableRestControllerV2<Qu
 }
 ```
 
-When you open a page, [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) sets the translation key prefixes for the template and its group. The following call populates `editorFields.fieldsDefinition` with the definitions for `fieldA` through `fieldT`.
+When opening the page, the method [DocEditorFields.fromDocDetails](../../../../src/main/java/sk/iway/iwcm/doc/DocEditorFields.java) sets the prefixes of the translation keys according to the template and its group. The following call prepares the definitions of the fields `fieldA` to `fieldT` in `editorFields.fieldsDefinition` for the editor.
 
 ```java
 setFieldsDefinition(getFields(doc, "editor", 'T'));
@@ -77,13 +77,13 @@ For functionality, it is necessary that the given bean contains attributes named
 
 ## Configuration resource priority
 
-`CustomFieldsService.getCustomFields` selects at most one `dt_customfields` record per field letter (`alphabet`). It considers only rules for the given class and domain that match every specified condition. If no rule matches, `BaseEditorFields.getFields` uses translation keys such as `editor.field_a` and `editor.field_a.type`.
+The `CustomFieldsService.getCustomFields` method selects at most one record from `dt_customfields` for each letter of the field (`alphabet`). It only considers rules for the given class and domain that meet all the specified conditions. If none match, `BaseEditorFields.getFields` uses translation keys, such as `editor.field_a` and `editor.field_a.type`.
 
-When multiple rules match, the priority order is `bonusEntityId` → `bonusClassName` → `templatesGroupId` → `entityId` → `installName`. The first restriction set on only one of the rules determines which rule wins. For example, a rule for a specific template takes precedence over a rule for its group, even if the group rule also specifies an installation.
+If multiple rules match, the service compares their constraints in the order `bonusEntityId` → `bonusClassName` → `templatesGroupId` → `entityId` → `installName`. In the case of the first difference, the rule with the filled value takes precedence. Thus, a rule for a specific template takes precedence over a rule for the entire group, even if the rule for the group applies to only one installation.
 
-For `DocDetails`, the service looks up the template by `tempId` and reads its `templatesGroupId`. If you pass a template to `getCustomFields(main, bonus)`, the service uses that template for both the ID and the group. If the template is unavailable, the service skips rules that depend on it. A template group requires `sk.iway.iwcm.doc.TemplateDetails` as the dependency class and a blank or zero `bonusEntityId`. The service compares the installation name with `Constants.getInstallName()` ignoring case. See the [Dependent on tab](../../frontend/datatables/custom-fields-settings.md#dependent-on-tab) for examples.
+For `DocDetails`, the service loads the template according to `tempId` and finds `templatesGroupId` from it. When calling `getCustomFields(main, bonus)` with the specified template, it uses its ID and group. If the template is not found, it skips the rules dependent on the template. The group can only be specified when depending on `sk.iway.iwcm.doc.TemplateDetails` and an empty or null `bonusEntityId`. The installation name is compared to `Constants.getInstallName()` in a case-insensitive manner. For examples, see the description of the [Dependent on](../../frontend/datatables/custom-fields-settings.md#dependent-on-tab).
 
-The server applies the same rules when checking required fields and validating JSON. For `EnumerationDataBean`, `entityId` identifies the enumeration type. The server checks only string fields that have a name in that type.
+The same rules apply when checking required fields as when validating JSON on the server. For `EnumerationDataBean`, `entityId` indicates the codebook type. The server only checks string fields that have a name in that type.
 
 ## Serialization of settings in `dt_customfields.value`
 

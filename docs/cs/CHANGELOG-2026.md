@@ -55,7 +55,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ### Volitelná pole
 
-- Na kartě [Závislé na](frontend/datatables/custom-fields-settings.md#karta-závislé-na) můžete omezit platnost pravidel podle skupiny šablon a názvu instalace. Před aktualizací [zkontrolujte stávající pravidla](frontend/datatables/custom-fields-settings.md#kontrola-před-aktualizací) (#58898, #451).
+- Na kartě [Závislé na](frontend/datatables/custom-fields-settings.md#karta-závislé-od) můžete omezit platnost pravidel podle skupiny šablon a názvu instalace. Před aktualizací [zkontrolujte stávající pravidla](frontend/datatables/custom-fields-settings.md#kontrola-před-aktualizací) (#58898, #451).
 
 ### Průzkumník souborů
 
@@ -1004,6 +1004,8 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Číselníky - po přidání, úpravě, importu nebo smazání položky či typu číselníku v administraci se vymaže cache položek (#447).
 - Databáze - metody `DomainRedirectDB.getRedirectBySourceDomain`, `getRedirectByDestDomain` a `GdprRegExpDB.getAllRegexpString` čtou údaje bez otevření vlastní transakce, předejde se tím chybě `Transaction is currently active` (#447).
 - Konfigurace - opraveno automatické provedení naplánovaných změn opravením nastavení úlohy `ConfPreparedPublisher` (#446).
+- Bezpečnost - zpřísněná kontrola oprávnění při ukládání obrázků do galerie, správě událostí v kalendáři a synchronizaci webových stránek. Při rozdělení uživatelů podle domén jsou dostupné pouze účty aktuální domény. Pokud skupina vyžaduje schválení správcem, účet již nelze aktivovat samotným odkazem z e-mailu.
+- Registrace uživatelů – Při prázdném poli Uživatelské skupiny (`groupIds`) v registračním formuláři již WebJET uživatele automaticky nepřidá do skupiny s ID 1. Pokud schválení registrace nebo ověření e-mailové adresy vyžadovala pouze tato skupina, WebJET může tento krok vynechat. Automatické přiřazení zachováte výběrem skupiny s ID 1 v nastaveních formuláře (`groupIds=1`).
 
 ## 2026.0.40
 

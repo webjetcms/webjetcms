@@ -132,7 +132,11 @@ If a scheduled or pending change later restores the original domain, the editor 
 
 ## Template tab
 
-Every website must have a design template set. The administrator takes care of the correct template settings, who defines them for individual website folders. When creating a new page in a folder, the template is set according to the folder settings. Normally, you should not need to change the website template during your work.
+Every website must have a design template. A new page takes the default template that the administrator has set for that folder.
+
+**After changing the template, save the page and reopen it in the editor.** Only when reopened will the editor load the CSS files and [optional fields](#optional-fields-tab) according to the new template. The [editor type](#content-tab) may also change. If you saved the change as a [draft version](#save-draft-version), open it in the **History** tab.
+
+If WebJET requires a field to be filled in when saving that you don't see on the **Optional Fields** tab, ask your administrator to make it available for the original template as well.
 
 In the fields, you can change the header/footer/menu and free objects in the selected template if necessary (if, for example, you need to have a different footer or a specific menu on the page).
 
