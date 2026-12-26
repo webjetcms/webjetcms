@@ -203,7 +203,7 @@ Pokud se při aktualizaci změní umístění historie, **WebJET CMS starší ve
 
 1. Zálohujte původní složku `WEB-INF/libfilehistory/` a tabulku `file_history`.
 2. Pro každou uloženou verzi určete doménu podle `file_history.domain_id`. U starších záznamů s výchozí hodnotou `1` ověřte, které doméně soubor patří.
-3. Zkopírujte soubor do externího adresáře příslušné domény. Zachovejte cestu z `history_path` a název souboru z `file_history_id`. Pokud už používáte rozdělení dat podle domén, záznamy v databázi ponechte beze změny. Pokud současně zapínáte `enableStaticFilesExternalDir=true`, ověřte také správnost hodnoty `domain_id` v tabulce `file_history`.
+3. Zkopírujte soubor do externího adresáře příslušné domény. Zachovejte cestu z `history_path` a název souboru z `file_history_id`. Pokud již používáte dělení údajů podle domén, záznamy v databázi ponechte beze změny. Pokud současně zapínáte `enableStaticFilesExternalDir=true`, ověřte také správnost hodnoty `domain_id` v tabulce `file_history`.
 4. Po nasazení ověřte v průzkumníku, že na každé doméně otevřete starší verzi a při změně souboru přibude nová verze.
 
 Například u `cloudStaticFilesDir=/mnt/cluster/static-files/` přesuňte verzi `123` s cestou `/WEB-INF/libfilehistory/images/` pro doménu `www.example.sk` do příslušné složky podle typu instalace.

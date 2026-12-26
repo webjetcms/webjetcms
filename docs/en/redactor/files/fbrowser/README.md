@@ -203,7 +203,7 @@ If the history location changes during an update, **WebJET CMS will not automati
 
 1. Back up the original folder `WEB-INF/libfilehistory/` and table `file_history`.
 2. For each saved version, determine the domain by `file_history.domain_id`. For older records with the default value `1`, verify which domain the file belongs to.
-3. Copy the file to an external directory of the appropriate domain. Keep the path from `history_path` and the file name from `file_history_id`. If you already separate data by domain, leave the database entries unchanged. If you are enabling `enableStaticFilesExternalDir=true` as part of the migration, also verify that each `domain_id` in the `file_history` table matches the correct domain.
+3. Copy the file to an external directory of the relevant domain. Keep the path from `history_path` and the file name from `file_history_id`. If you are already using data partitioning by domain, leave the records in the database unchanged. If you are also enabling `enableStaticFilesExternalDir=true`, also verify that the value of `domain_id` in the `file_history` table is correct.
 4. After deployment, verify in Explorer that you open an older version on each domain and a new version is added when the file changes.
 
 For example, for `cloudStaticFilesDir=/mnt/cluster/static-files/`, move version `123` with path `/WEB-INF/libfilehistory/images/` for domain `www.example.sk` to the appropriate folder according to the installation type.
