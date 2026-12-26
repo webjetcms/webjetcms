@@ -91,6 +91,9 @@ Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vl
 
 ```text
 /mnt/cluster/static-files/
+├── WEB-INF/
+│   └── tmp/
+│       └── sync-export/
 ├── example.org/
 │   ├── files/
 │   └── images/
@@ -103,6 +106,8 @@ Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vl
 ```
 
 Na oboch doménach teda môže byť pod URL `/images/logo.png` iné logo. URL `/shared/cennik.pdf` na oboch doménach sprístupňuje ten istý súbor. Prvé `shared` v ceste na disku označuje spoločný priestor domén, druhé zodpovedá priečinku `/shared` v URL.
+
+Pri predvolenom `syncExportStorageDir=auto` používajú všetky uzly aj domény spoločný adresár `WEB-INF/tmp/sync-export/` priamo pod globálnym `cloudStaticFilesDir`. Toto [úložisko importov, exportov a histórie obnovy](../redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) nesprístupňujte cez HTTP.
 
 Inštalácia s názvom `cloud` člení cestu aj podľa prvých troch znakov domény (napríklad `e/x/a/example.org/`). Pri vypnutej správe viacerých domén sa používa priečinok `defaulthost`. Súvisiace nastavenia vrátane `enableStaticFilesExternalDir` opisuje [Správa viacerých domén](../frontend/setup/README.md#správa-viacerých-domén).
 

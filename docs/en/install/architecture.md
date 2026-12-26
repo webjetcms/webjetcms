@@ -91,6 +91,9 @@ When managing multiple domains (`multiDomainEnabled=true`), each domain has its 
 
 ```text
 /mnt/cluster/static-files/
+├── WEB-INF/
+│   └── tmp/
+│       └── sync-export/
 ├── example.org/
 │   ├── files/
 │   └── images/
@@ -103,6 +106,8 @@ When managing multiple domains (`multiDomainEnabled=true`), each domain has its 
 ```
 
 So, on both domains there can be a different logo under URL `/images/logo.png`. URL `/shared/cennik.pdf` on both domains accesses the same file. The first `shared` in the disk path indicates the shared domain space, the second corresponds to the folder `/shared` in the URL.
+
+By default `syncExportStorageDir=auto`, all nodes and domains use a common directory `WEB-INF/tmp/sync-export/` directly under the global `cloudStaticFilesDir`. Do not expose this [import, export, and restore history repository](../redactor/webpages/import-export.md#export-and-restore-repository) over HTTP.
 
 An installation named `cloud` also breaks the path down by the first three characters of the domain (for example `e/x/a/example.org/`). When multi-domain management is disabled, the `defaulthost` folder is used. Related settings, including `enableStaticFilesExternalDir`, are described in [Multi-domain Management](../frontend/setup/README.md#multi-domain-management).
 

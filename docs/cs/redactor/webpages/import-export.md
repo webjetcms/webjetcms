@@ -95,9 +95,26 @@ Pokud se stahování přeruší, můžete jej zopakovat přes tentýž odkaz. Na
 
 Konfigurační proměnná `syncExportStorageDir` určuje společný fyzický adresář pro všechny domény. WebJET uloží každý export do vlastního adresáře `<UUID>/` a historii obnovy do `rollback/`. Při importu rozbalí ZIP do adresáře `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Při porovnání a potvrzení importu server najde tento adresář podle parametru `importId` v požadavku.
 
-Jako hodnotu `syncExportStorageDir` zadejte absolutní cestu nebo použijte makro `{ROOT_PATH}`, jako ve výchozí hodnotě `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Pokud mají zálohy přežít opětovné nasazení aplikace, nastavte trvalý adresář mimo nasazenou aplikaci, například `/var/lib/webjet/sync-export`. WebJET do něj potřebuje zapisovat. Umístěte jej mimo adresáře zpřístupněné přes HTTP. V clusteru použijte stejné sdílené úložiště na všech uzlech.
+Výchozí hodnota **`syncExportStorageDir=auto`** používá globální nastavení `cloudStaticFilesDir`. Pokud již máte nastaveno externí úložiště, další cestu zadávat nemusíte. WebJET vynechá název domény i její případný alias, aby plánovaná úloha čistila stejný adresář, do kterého zapisuje administrace.
 
-Při aktualizaci přesuňte stávající exporty webových stránek z `/files/protected/backup/` iz adresářů jednotlivých domén. Přesun provádí správce při nasazení. Před přesunem identifikujte doménu a složku, ke kterým export patří.
+| `syncExportStorageDir` | Globální `cloudStaticFilesDir` | Výsledný adresář |
+| --- | --- | --- |
+| `auto` | prázdné | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
+| `auto` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
+| `auto` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
+| `/var/lib/webjet/exports/` | libovolné | `/var/lib/webjet/exports/` |
+
+**Vlastní cesta má přednost.** V `syncExportStorageDir` můžete zadat absolutní cestu nebo použít makro `{ROOT_PATH}` pro kořenový adresář aplikace. Pokud jste původní cestu `{ROOT_PATH}WEB-INF/tmp/sync-export/` uložili do konfigurace a chcete přejít na automatický výběr, změňte ji na `auto`.
+
+Při použití externího úložiště musí základní adresář `cloudStaticFilesDir` existovat. WebJET v něm při prvním zápisu vytvoří podadresáře. Pokud úložiště není dostupné nebo do něj nelze zapisovat, zápis skončí chybou bez přesměrování do webové aplikace. V clusteru použijte stejné úložiště na všech uzlech.
+
+Úložiště nezpřístupňujte přes HTTP. Při `{FILE_ROOT}static-files/` zůstanou soubory v adresáři aplikace. Pro [webovou aplikaci pouze pro čtení](../../sysadmin/pentests/README.md#webová-aplikace-pouze pro čtení) zvolte cestu mimo ni.
+
+#### Přesun při aktualizaci
+
+Pokud se při přechodu na `auto` změní výsledná cesta, dokončete rozpracované importy a exporty. Během odstávky přeneste obsah původního adresáře `sync-export/` včetně **`rollback/`** do nového úložiště. Zachovejte názvy a strukturu podadresářů. WebJET soubory automaticky nepřesouvá. Po nasazení ověřte dostupnost historie obnovy a stažení nového exportu.
+
+Při aktualizaci ze starších verzí přesuňte stávající exporty webových stránek z `/files/protected/backup/` iz adresářů jednotlivých domén. Přesun provádí správce při nasazení. Před přesunem identifikujte doménu a složku, ke kterým export patří.
 
 - ZIP soubory určené k dlouhodobému uchování přesuňte do samostatného neveřejného archivu. Pokud má být starší ZIP dočasně dostupný přes aplikaci, vytvořte pro něj v úložišti adresář s vlastním UUID (malými písmeny). Před původní název ZIP souboru přidejte předponu s ID domény a složky, například `<UUID>/d1-g42-web.zip`. Použijte název ZIP souboru složený z písmen bez diakritiky, číslic, teček, pomlček a podtržítek. Odkaz má tvar `/export.sync?exportId=<UUID>`. Administrátor obdrží soubor pod původním názvem `web.zip`. Čištění zohledňuje čas posledního zápisu i při přesunutých souborech.
 - Přesuňte soubory obnovy do `rollback/`. Například snímek `42_01-01-2024_12-00-00.json` pro doménu 1 přejmenujte na `d1-g42_01-01-2024_12-00-00.json`. Použijte ID příslušející doméně složky. Na jednodoménové instalaci bez dělení dat použijte `1`. V dialogu vrácení synchronizace ověřte, že WebJET nabízí původní verze.

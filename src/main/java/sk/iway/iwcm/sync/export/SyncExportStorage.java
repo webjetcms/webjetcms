@@ -5,6 +5,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.doc.GroupsDB;
 
 /**
@@ -72,18 +74,38 @@ public final class SyncExportStorage {
     /**
      * Resolves the shared export directory for both HTTP requests and the scheduled cleanup.
      * @return absolute path configured by the installation
-     * @throws IOException if the path is relative or uses a macro other than the application root
+     * @throws IOException if the configuration is invalid or the external storage is unavailable
      */
     static Path storageRoot() throws IOException {
         String setting = Constants.getString("syncExportStorageDir");
-        if (Tools.isNotEmpty(setting) && CONFIG_MACRO.matcher(setting.replace("{ROOT_PATH}", "")).find()) {
-            throw new IOException("syncExportStorageDir supports only the {ROOT_PATH} macro");
+        if ("auto".equalsIgnoreCase(setting)) {
+            // The scheduled job has no request domain. All nodes must use the same installation root.
+            String external = Constants.getStringNoDomainAlias("cloudStaticFilesDir");
+            String base = Tools.isEmpty(external) ? Tools.getRealPath("/") : FilePathTools.expandStaticFilesDir(external);
+            Path root = absoluteDirectory(base, "cloudStaticFilesDir");
+            // Do not recreate a missing external mount on the local filesystem.
+            if (Tools.isNotEmpty(external) && !Files.isDirectory(root)) {
+                throw new IOException("cloudStaticFilesDir is not an accessible directory: " + root);
+            }
+            return root.resolve("WEB-INF/tmp/sync-export");
         }
-        String configured = Constants.getStringExecuteMacro("syncExportStorageDir");
-        if (Tools.isEmpty(configured) || !Path.of(configured).isAbsolute()) {
-            throw new IOException("syncExportStorageDir must resolve to an absolute directory");
+        if (setting.contains("{ROOT_PATH}")) {
+            setting = setting.replace("{ROOT_PATH}", Tools.getRealPath("/"));
         }
-        return Path.of(configured);
+        return absoluteDirectory(setting, "syncExportStorageDir");
+    }
+
+    private static Path absoluteDirectory(String value, String key) throws IOException {
+        if (Tools.isEmpty(value) || CONFIG_MACRO.matcher(value).find()) {
+            throw new IOException(key + " must specify a directory without unresolved macros");
+        }
+        try {
+            Path directory = Path.of(value);
+            if (!directory.isAbsolute()) throw new IOException(key + " must resolve to an absolute directory");
+            return directory;
+        } catch (InvalidPathException e) {
+            throw new IOException("Invalid directory in " + key, e);
+        }
     }
 
     /** Identifies the current File Archive domain for both export and import workspaces. */

@@ -6,6 +6,7 @@
 
 ### Groundbreaking changes
 
+- **Import and Export** - The default value `syncExportStorageDir=auto` stores imports, exports, and restore history in `WEB-INF/tmp/sync-export/` under the global `cloudStaticFilesDir`. If the location changes, [move restore history as well](redactor/webpages/import-export.md#move-on-update) when updating. The custom path in `syncExportStorageDir` still takes precedence.
 - **Multi-step forms** - if you used HTML entities in the names or values of manually entered options, check the **Allowed options** field on the **Advanced** tab after the upgrade. Instead of `&#44;` or `&euro;`, enter a comma `,` or a character `€` directly. Also check the following display conditions and field obligations. The older notations `&#58;` and `&#124;` remain supported (#466).
 
 ### Website creation directly in AI Chat
@@ -63,6 +64,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Bug fixes
 
+- When logging in via LDAP, the user will retain the photo uploaded via the profile form in WebJET. If the uploaded file is missing, WebJET will use the available photo from LDAP again. We have fixed the first import of a photo from LDAP and the login failure when the photo storage is down. WebJET will reject an unreadable photo even when thumbnail generation is disabled.
 - Multistep forms validate each selected value against [enabled field options](redactor/apps/multistep-form/README.md) upon submission, including options from the code list and the value in the checkbox. If the value is invalid, the visitor can correct the selection directly in the corresponding step (#460).
 - In the [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#dangerous-html-code) converter and in all [Quill editor](developer/datatables-editor/standard-fields.md#quill) fields, we enabled the `target="_blank"` attribute to open links in a new tab (#462).
 - After logging in to the installer, the form will also open when entering via `/admin/`. If the first database connection fails, you can correct the data and try again without editing the `poolman.xml` file (#459).
@@ -89,6 +91,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Safety
 
+- Installing `cloud` with `cloudStaticFilesDir` set now stores [temporary files](sysadmin/pentests/README.md#temporary-files-and-form-attachments) from `/WEB-INF/tmp/` in an external directory for each domain. Please complete any uploads in progress and verify write permissions to the external storage before upgrading.
 - When [activating the installer](install/setup/README.md#activating-setup-mode) WebJET checks the length of the token `WEBJET_SETUP_TOKEN`. If the token exceeds 72 bytes in UTF-8 encoding, an error message will indicate the name of the setting and the allowed limit (#459).
 - **Proxy** – check [directory mappings](redactor/apps/proxy/README.md#check-mappings-before-updating) of type `ProxyByHttpClient4` and `ProxyByHttpClient` before updating. Include the trailing slash in both paths or omit it in both. WebJET will not automatically modify existing entries. When mapping `/local/` → `/remote`, the request to `/local/item` will end with an HTTP 400 (#459).
 - You can manually check the WebJET CMS core with the CodeQL action on GitHub or with the `./ant/codeql.sh` script on macOS. The script saves the results to `build/codeql/` and opens a local HTML report in the browser. [Running the analysis and accessing the results](developer/backend/security.md#static-security-analysis-source-code-sast)
@@ -1006,6 +1009,7 @@ Redesigned application properties settings in the editor from the old code in `J
 - Configuration - fixed automatic execution of scheduled changes by fixing task settings `ConfPreparedPublisher` (#446).
 - Security - tightened permission checks when saving images to the gallery, managing calendar events, and synchronizing websites. When dividing users by domain, only accounts from the current domain are available. If a group requires administrator approval, the account can no longer be activated using a link from an email alone.
 - User registration – If the User groups field (`groupIds`) in the registration form is empty, WebJET will no longer automatically add the user to the group with ID 1. If only this group required registration approval or email address verification, WebJET can skip this step. You can maintain the automatic assignment by selecting the group with ID 1 in the form settings (`groupIds=1`).
+- Users - if password saving fails, the `UsersDB.saveUser()` method now returns `false` and does not call the method set in the `userAfterSaveMethod` configuration variable. For custom integrations, please note that other profile changes may already be saved in the database (#468).
 
 ## 2026.0.40
 

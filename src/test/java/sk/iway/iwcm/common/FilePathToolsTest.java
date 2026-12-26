@@ -14,6 +14,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -39,6 +40,7 @@ class FilePathToolsTest extends BaseWebjetTest {
     private Path webroot;
     private final Map<String, String> previous = new HashMap<>();
     private String originalBase;
+    private String originalInstallName;
     private RequestBean originalRequest;
 
     @BeforeEach
@@ -47,6 +49,7 @@ class FilePathToolsTest extends BaseWebjetTest {
         webroot = Files.createDirectory(root.resolve("webapp"));
         originalBase = System.getProperty("webjetTestBasepath");
         System.setProperty("webjetTestBasepath", webroot.toString());
+        originalInstallName = Constants.getInstallName();
         originalRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
         for (String name : new String[] {"multiDomainEnabled", "enableStaticFilesExternalDir", "cloudStaticFilesDir",
                 "s3Enabled", "iwfs_useDB", "iwfs_useVersioning"}) {
@@ -63,6 +66,7 @@ class FilePathToolsTest extends BaseWebjetTest {
     @AfterEach
     void restore() {
         SetCharacterEncodingFilter.setCurrentRequestBean(originalRequest);
+        Constants.setInstallName(originalInstallName);
         if (originalBase == null) System.clearProperty("webjetTestBasepath");
         else System.setProperty("webjetTestBasepath", originalBase);
         previous.forEach(Constants::setString);
@@ -122,6 +126,28 @@ class FilePathToolsTest extends BaseWebjetTest {
             selectDomain("beta.example");
             assertEquals(webroot.resolve(asset.substring(1)), Path.of(Tools.getRealPath(asset)));
         }
+    }
+
+    /** Cloud uploads use the current domain's temporary directory only when external storage is configured. */
+    @Test
+    void isolatesCloudTemporaryUploadsByDomain() throws Exception {
+        Constants.setInstallName("cloud");
+        selectDomain("www.alpha.example");
+        Constants.setString("cloudStaticFilesDir", "");
+        assertEquals(webroot.resolve("WEB-INF/tmp"), Path.of(Tools.getRealPath("/WEB-INF/tmp/")));
+
+        Path storage = root.resolve("external-static-files");
+        Constants.setString("cloudStaticFilesDir", storage + File.separator);
+        Path alphaTmp = storage.resolve("a/l/p/alpha.example/WEB-INF/tmp");
+        assertEquals(alphaTmp, Path.of(Tools.getRealPath("/WEB-INF/tmp/")));
+        String path = "/WEB-INF/tmp/upload/chunk.part";
+        write(path, "alpha");
+        assertEquals("alpha", Files.readString(alphaTmp.resolve("upload/chunk.part")));
+        assertFalse(Files.exists(webroot.resolve("WEB-INF/tmp")));
+
+        selectDomain("beta.example");
+        assertFalse(IwcmFile.fromVirtualPath(path).exists());
+        assertEquals(storage.resolve("b/e/t/beta.example/WEB-INF/tmp/upload"), Path.of(Tools.getRealPath("WEB-INF/tmp/upload")));
     }
 
     private void selectDomain(String domain) {

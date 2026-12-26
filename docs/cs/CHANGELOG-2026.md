@@ -6,6 +6,7 @@
 
 ### Průlomové změny
 
+- **Import a export** – výchozí hodnota `syncExportStorageDir=auto` ukládá importy, exporty a historii obnovy do `WEB-INF/tmp/sync-export/` pod globálním `cloudStaticFilesDir`. Pokud se umístění změní, při aktualizaci [přesuňte i historii obnovy](redactor/webpages/import-export.md#přesun-při-aktualizaci). Vlastní cesta v `syncExportStorageDir` má nadále přednost.
 - **Vícekrokové formuláře** – pokud jste v názvech nebo hodnotách ručně zadaných možností používali HTML entity, po aktualizaci zkontrolujte pole **Povolené možnosti** na kartě **Pokročilé**. Namísto `&#44;` nebo `&euro;` zadejte přímo čárku `,` nebo znak `€`. Zkontrolujte také navazující podmínky zobrazení a povinnosti polí. Starší zápisy `&#58;` a `&#124;` zůstávají podporovány (#466).
 
 ### Tvorba webových stránek přímo v AI Čete
@@ -63,6 +64,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Při přihlášení přes LDAP si uživatel zachová fotografii nahranou přes profilový formulář ve WebJETu. Pokud nahraný soubor chybí, WebJET opět použije dostupnou fotografii z LDAP. Opravili jsme první import fotografie z LDAP i selhání přihlášení při výpadku úložiště fotografií. WebJET odmítne nečitelnou fotografii i při vypnutém generování zmenšenin.
 - Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
 - V konvertoru [`AllowSafeHtmlAttributeConverter`](developer/backend/security.md#nebezpečný-html-kód) a ve všech polích [editora Quill](developer/datatables-editor/standard-fields.md#quill) jsme povolili atribut `target="_blank"` k otevírání odkazů v nové kartě (#462).
 - Po přihlášení do instalátoru se otevře formulář i při vstupu přes `/admin/`. Pokud první připojení k databázi selže, můžete opravit data a zkusit to znovu bez úpravy souboru `poolman.xml` (#459).
@@ -89,6 +91,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Bezpečnost
 
+- Instalace `cloud` s nastaveným `cloudStaticFilesDir` nyní ukládá [dočasné soubory](sysadmin/pentests/README.md#dočasné-soubory-a-přílohy-formulářů) z `/WEB-INF/tmp/` do externího adresáře každé domény. Před aktualizací dokončete rozpracovaná nahrávání a ověřte práva zápisu do externího úložiště.
 - Při [aktivaci instalátoru](install/setup/README.md#aktivace-režimu-setup) WebJET zkontroluje délku tokenu `WEBJET_SETUP_TOKEN`. Pokud token přesáhne 72 bajtů v kódování UTF-8, chybová zpráva uvede název nastavení i povolený limit (#459).
 - **Proxy** – před aktualizací zkontrolujte [mapování adresářů](redactor/apps/proxy/README.md#kontrola-mapování-před-aktualizací) typu `ProxyByHttpClient4` i `ProxyByHttpClient`. Koncový lomítko uveďte na obou cestách nebo jej na obou vynechejte. WebJET stávající záznamy automaticky neupraví. Při mapování `/local/` → `/remote` skončí požadavek na `/local/item` chybou HTTP 400 (#459).
 - Jádro WebJET CMS můžete ručně zkontrolovat akcí CodeQL na GitHube nebo na macOS skriptem `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otevře lokální HTML report v prohlížeči. [Spuštění analýzy a přístup k výsledkům](developer/backend/security.md#statická-bezpečnostní-analýza-zdrojového-kódu-sast)
@@ -1006,6 +1009,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Konfigurace - opraveno automatické provedení naplánovaných změn opravením nastavení úlohy `ConfPreparedPublisher` (#446).
 - Bezpečnost - zpřísněná kontrola oprávnění při ukládání obrázků do galerie, správě událostí v kalendáři a synchronizaci webových stránek. Při rozdělení uživatelů podle domén jsou dostupné pouze účty aktuální domény. Pokud skupina vyžaduje schválení správcem, účet již nelze aktivovat samotným odkazem z e-mailu.
 - Registrace uživatelů – Při prázdném poli Uživatelské skupiny (`groupIds`) v registračním formuláři již WebJET uživatele automaticky nepřidá do skupiny s ID 1. Pokud schválení registrace nebo ověření e-mailové adresy vyžadovala pouze tato skupina, WebJET může tento krok vynechat. Automatické přiřazení zachováte výběrem skupiny s ID 1 v nastaveních formuláře (`groupIds=1`).
+- Uživatelé - pokud selže uložení hesla, metoda `UsersDB.saveUser()` nyní vrátí `false` a nezavolá metodu nastavenou v konfigurační proměnné `userAfterSaveMethod`. Při vlastních integracích počítejte s tím, že ostatní změny profilu již mohou být uloženy v databázi (#468).
 
 ## 2026.0.40
 

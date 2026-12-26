@@ -6,6 +6,7 @@
 
 ### Prelomové zmeny
 
+- **Import a export** – predvolená hodnota `syncExportStorageDir=auto` ukladá importy, exporty a históriu obnovy do `WEB-INF/tmp/sync-export/` pod globálnym `cloudStaticFilesDir`. Ak sa umiestnenie zmení, pri aktualizácii [presuňte aj históriu obnovy](redactor/webpages/import-export.md#presun-pri-aktualizácii). Vlastná cesta v `syncExportStorageDir` má naďalej prednosť.
 - **Viackrokové formuláre** – ak ste v názvoch alebo hodnotách ručne zadaných možností používali HTML entity, po aktualizácii skontrolujte pole **Povolené možnosti** na karte **Pokročilé**. Namiesto `&#44;` alebo `&euro;` zadajte priamo čiarku `,` alebo znak `€`. Skontrolujte aj nadväzujúce podmienky zobrazenia a povinnosti polí. Staršie zápisy `&#58;` a `&#124;` zostávajú podporované (#466).
 
 ### Tvorba webových stránok priamo v AI Čete
@@ -90,6 +91,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Bezpečnosť
 
+- Inštalácia `cloud` s nastaveným `cloudStaticFilesDir` teraz ukladá [dočasné súbory](sysadmin/pentests/README.md#dočasné-súbory-a-prílohy-formulárov) z `/WEB-INF/tmp/` do externého adresára každej domény. Pred aktualizáciou dokončite rozpracované nahrávania a overte práva zápisu do externého úložiska.
 - Pri [aktivácii inštalátora](install/setup/README.md#aktivácia-režimu-setup) WebJET skontroluje dĺžku tokenu `WEBJET_SETUP_TOKEN`. Ak token presiahne 72 bajtov v kódovaní UTF-8, chybové hlásenie uvedie názov nastavenia aj povolený limit (#459).
 - **Proxy** – pred aktualizáciou skontrolujte [mapovania adresárov](redactor/apps/proxy/README.md#kontrola-mapovaní-pred-aktualizáciou) typu `ProxyByHttpClient4` aj `ProxyByHttpClient`. Koncovú lomku uveďte na oboch cestách alebo ju na oboch vynechajte. WebJET existujúce záznamy automaticky neupraví. Pri mapovaní `/local/` → `/remote` skončí požiadavka na `/local/item` chybou HTTP 400 (#459).
 - Jadro WebJET CMS môžete ručne skontrolovať akciou CodeQL na GitHube alebo na macOS skriptom `./ant/codeql.sh`. Skript uloží výsledky do `build/codeql/` a otvorí lokálny HTML report v prehliadači. [Spustenie analýzy a prístup k výsledkom](developer/backend/security.md#statická-bezpečnostná-analýza-zdrojového-kódu-sast)

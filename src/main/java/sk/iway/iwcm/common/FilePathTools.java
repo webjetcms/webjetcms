@@ -41,9 +41,9 @@ public class FilePathTools
 	}
 
 	/**
-	 * Pre zadanu virtual path vrati true ak sa jedna o cestu k externym suborom (/images, /files, /css, /jscripts)
-	 * @param virtualPath
-	 * @return
+	 * Checks whether a virtual path uses the configured external storage, including temporary uploads.
+	 * @param virtualPath path relative to the web application
+	 * @return true if the path is mapped to external storage
 	 */
 	public static boolean isExternalDir(String virtualPath)
 	{
@@ -57,8 +57,7 @@ public class FilePathTools
 					virtualPathLC.startsWith("/shared") ||
 					virtualPath.startsWith(Constants.getString("thumbServletCacheDir")) ||
 					virtualPath.startsWith(FormMailAction.FORM_FILE_DIR) ||
-					//kvoli pentestom, tu mozu byt rozbalovane importy, mali by byt pre kazdy host separe (okrem cloudu, kde to nechceme)
-					("cloud".equals(Constants.getInstallName())==false && virtualPathLC.startsWith("/web-inf/tmp/"))
+					virtualPathLC.startsWith("/web-inf/tmp/")
 				) return true;
 		}
 		return false;
@@ -147,7 +146,16 @@ public class FilePathTools
 	 */
 	public static String getDomainBaseFolder(String domain)
 	{
-		String cloudStaticFilesDir = Constants.getString("cloudStaticFilesDir");
+		return expandStaticFilesDir(Constants.getString("cloudStaticFilesDir")) + getDomainFolderName(domain);
+	}
+
+	/**
+	 * Expands the leading {FILE_ROOT} macro without appending a domain name.
+	 * @param cloudStaticFilesDir global or domain-specific static files directory
+	 * @return the configured directory with the application root substituted
+	 */
+	public static String expandStaticFilesDir(String cloudStaticFilesDir)
+	{
 		final String FILE_ROOT_MACRO = "{FILE_ROOT}";
 		if (cloudStaticFilesDir.startsWith(FILE_ROOT_MACRO)) {
 			String root = Tools.getRealPath("/");
@@ -157,7 +165,7 @@ public class FilePathTools
 
 			if (cloudStaticFilesDir.endsWith(""+File.separatorChar)==false) cloudStaticFilesDir = cloudStaticFilesDir+File.separatorChar;
 		}
-		return cloudStaticFilesDir+getDomainFolderName(domain);
+		return cloudStaticFilesDir;
 	}
 
 	public static boolean writeFileOut(String path, HttpServletRequest req, HttpServletResponse res)
