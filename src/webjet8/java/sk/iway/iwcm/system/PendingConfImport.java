@@ -56,6 +56,12 @@ public final class PendingConfImport implements HttpSessionBindingListener, Seri
     }
 
     @Override
+    public void valueBound(HttpSessionBindingEvent event)
+    {
+        // Servlet 3.1 requires this callback. Only unbinding needs cleanup.
+    }
+
+    @Override
     public void valueUnbound(HttpSessionBindingEvent event)
     {
         try
