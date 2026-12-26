@@ -117,9 +117,9 @@ With versioning enabled (`iwfs_useVersioning=true`) and the default `fileHistory
 
 When managing multiple domains, the background task must also determine the domain before writing the file. If the domain is missing, WebJET CMS will not save the historical version to external storage and will log an error.
 
-By default `syncExportStorageDir=auto`, all nodes and domains use a common directory `WEB-INF/tmp/sync-export/` directly under the global `cloudStaticFilesDir`. Do not expose this [import, export, and restore history repository](../redactor/webpages/import-export.md#export-and-recovery-repository) over HTTP.
+By default `syncExportStorageDir=auto`, all nodes and domains use a common directory `WEB-INF/tmp/sync-export/` directly under the global `cloudStaticFilesDir`. Do not expose this [import, export, and restore history repository](../redactor/webpages/import-export.md#Export-and-restore-repository) over HTTP.
 
-With the default `luceneIndexDir=auto`, each node under the global `cloudStaticFilesDir` has its own [Lucene index](../redactor/apps/search/README.md#lucene-index-repository). For example, node `node1` uses `WEB-INF/lucene_index/node1/` and node `node2` uses `WEB-INF/lucene_index/node2/`. All domains of a node use the same index.
+With the default `luceneIndexDir=auto`, each node under the global `cloudStaticFilesDir` has its own [Lucene index](../redactor/apps/search/README.md#Lucene-index-repository). For example, node `node1` uses `WEB-INF/lucene_index/node1/` and node `node2` uses `WEB-INF/lucene_index/node2/`. All domains of a node use the same index.
 
 An installation named `cloud` also breaks the path down by the first three characters of the domain (for example `e/x/a/example.org/`). When multi-domain management is disabled, the `defaulthost` folder is used. Related settings, including `enableStaticFilesExternalDir`, are described in [Multi-domain Management](../frontend/setup/README.md#multi-domain-management).
 
