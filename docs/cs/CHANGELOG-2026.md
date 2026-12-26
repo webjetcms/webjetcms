@@ -55,6 +55,9 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 - V aplikaci [Novinky](redactor/apps/news/README.md#filter) můžete operátorům `IN` vybrat více stránek podle ID nebo zadat seznam hodnot pro jiné celočíselné pole (#58914).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
+- Nový panel [Kontrola přístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-přístupnosti-a-seo) v editoru stránek kontroluje neuložený náhled. U problematických prvků zobrazí ukázku HTML. Kliknutím na číslo řádku otevřete celý zdrojový kód náhledu se zvýrazněným prvkem. Panel obsahuje také doporučení a náhled výsledku vyhledávání s URL podle vybrané složky a nastavení adresy (#58890) (#429).
+- Editor stránek má jednotné ikony, panely nástrojů, nabídky a dialogová okna. Skupiny, které se nevejdou na lištu, otevřete tlačítkem **… Další nástroje** (#429).
+- V [dialogu pro vložení aplikace](redactor/webpages/working-in-editor/README.md#vložení-aplikace) můžete vybrat aplikaci podle náhledu nebo kategorie a přímo z karty otevřít její nastavení. Pomocí překladových klíčů můžete [nastavit kategorie, jejich obsah a až dvě aplikace s velkou kartou v každé kategorii](custom-apps/appstore/README.md#kategorie-aplikací) (#429).
 
 ### Volitelná pole
 

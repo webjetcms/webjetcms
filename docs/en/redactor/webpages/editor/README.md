@@ -8,11 +8,41 @@ If you are going to create a new website, you must first navigate to the correct
 
 In the "Content" tab, you can edit the content part of the web page itself. Page editing offers standard document content editing functions similar to those commonly used in MS Word and Excel applications. Most commands are accessible using the formatting buttons from the editor toolbar. Contextual functions are accessible by right-clicking on the relevant page object, e.g. an image, a table, a marked block of text, etc.
 
+![Content tab with the page editor toolbar](tab-content.png)
+
 Several editor types are available depending on the template group or template settings (Page Editor Type field). The following editor types are currently supported:
 
 - Standard - `WYSIWYG` type editor, i.e. a visual editor in which what you see on the screen is also saved. The work is similar to working in MS Word, where you can easily highlight text, set bold font, insert images, etc.
 - HTML editor - when opened, the HTML code of the page is displayed. It is intended for special pages whose code would be corrupted with an editor of the `WYSIWYG` type, e.g. pages for mass email, which contain the entire HTML code including the header and footer. In such cases, the code is typically supplied by an external agency and is simply inserted into the page without the need for any changes.
 - Page Builder - a mode for composing a web page from [prepared blocks](../pagebuilder.md), allows you to easily edit, add, move the order of blocks, etc. It is designed for creating complex web pages.
+
+## Accessibility and SEO review
+
+Click **Review** in the editor header to check the current unsaved preview, including its template and embedded apps. The check leaves the content unchanged and does not save or publish the page. You can save a draft even if the review finds problems.
+
+The panel opens on the right. You can keep editing the page beside the results. Closing the panel gives the editor its full width again.
+
+![Review results alongside the page being edited](review-panel.png)
+
+- **Accessibility** runs automated axe-core checks for WCAG 2.2 levels A and AA. It can flag missing image alternatives, unnamed links or buttons, unlabelled form fields, and insufficient contrast. Inconclusive results appear under **Needs review**. A page with no reported violations still needs manual checks for keyboard operation, meaningful descriptions, reading order, and media captions.
+- **SEO** checks the page title, meta description, headings, canonical URL, indexing directives in meta tags and HTTP headers, empty links, missing anchor targets, and JSON-LD syntax. It also shows a search result preview, word, image and link counts, and readability recommendations. Enter a **Focus keyphrase** to check whether it appears in the title, description, main heading and introduction. The phrase is kept only while the administration is open. The suggested lengths are guidelines and do not determine search rankings.
+
+When a finding identifies an element, the panel shows a short HTML excerpt. Under **Accessibility**, click **Show details** to see it.
+
+Click the line number to open the full HTML of the last preview checked. The viewer scrolls to the line and highlights it. A stronger highlight marks the opening tag so you can distinguish several links on the same line. You can copy the code. Close the viewer or press Escape to return to the finding.
+
+- **Content HTML** refers to the unsaved HTML in the editor. Click **Show in content** to jump to the element and highlight it briefly. Switch from HTML mode to the visual editor to use this action.
+- **Preview HTML** refers to the rendered page, including its template and apps. For example, if a menu link contains `href="#"`, use the link text and CSS class in the excerpt to find it in the template. The line number in the template file may differ.
+
+Click **Edit** (the pencil icon) to open the relevant editor tab and focus the field you can change. Missing elements, such as an absent H1 heading, have no excerpt or line number.
+
+Expand **Show details** to see the affected element’s preview HTML and an explanation in the administration language. For contrast issues, the details include the measured and required ratios, colours and font size. The HTML and attribute values remain as written.
+
+After you change the content or settings, the panel marks the results as out of date. Click **Check again** to refresh them. If the check fails, the panel reports the failure. Close it with the close button, click **Review** again, or press Escape while focus is in the panel.
+
+The browser checks the HTML that the server generates from the template, page content and embedded apps. The automated review disables the page’s JavaScript. Check content added by scripts and interactive states such as an open menu separately.
+
+The review covers only the current page. It does not test link destinations, inspect `robots.txt` or the sitemap, or measure performance. No page text is sent to an external SEO or WCAG service.
 
 ## Basic tab
 

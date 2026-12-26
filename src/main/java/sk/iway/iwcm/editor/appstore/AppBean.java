@@ -8,7 +8,7 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Tools;
 
 /**
- *  AppBean.java
+ * Describes an application and its availability in the editor's application picker.
  *
  *@Title        webjet7
  *@Company      Interway s.r.o. (www.interway.sk)
@@ -73,7 +73,7 @@ public class AppBean
 
 		List<String> images = new ArrayList<>();
 
-		int lastSlash = galleryImagesPath.lastIndexOf('/');
+		int lastSlash = galleryImagesPath == null ? -1 : galleryImagesPath.lastIndexOf('/');
 		if (lastSlash > 0)
 		{
 			String basePath = galleryImagesPath.substring(0, lastSlash);
@@ -165,9 +165,30 @@ public class AppBean
 		this.domainName = domainName;
 	}
 
+	/**
+	 * Checks whole domain names so a subdomain entry cannot also enable its parent domain.
+	 *
+	 * @param domain current site domain
+	 * @return true for an unrestricted app or a case-insensitive match in the allowed list
+	 */
+	public boolean isAllowedForDomain(String domain) {
+		if (Tools.isEmpty(domainName)) return true;
+		if (Tools.isEmpty(domain)) return false;
+		for (String allowed : Tools.getTokens(domainName, ",")) {
+			if (allowed.equalsIgnoreCase(domain)) return true;
+		}
+		return false;
+	}
+
 	public String getItemKey()
 	{
 		return itemKey;
+	}
+
+	/** Returns the item key used by category settings, qualified for individual app variants. */
+	public String getCategoryItemKey() {
+		if (itemKey == null || itemKey.isBlank()) return "";
+		return variant == null || variant.isBlank() ? itemKey : itemKey + ":" + variant.trim();
 	}
 
 	public void setItemKey(String itemKey)

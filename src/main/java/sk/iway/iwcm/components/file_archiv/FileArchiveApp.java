@@ -44,6 +44,7 @@ import sk.iway.iwcm.system.spring.NullAwareBeanUtils;
 @WebjetAppStore(
     nameKey = "components.file_archiv.name",
     descKey="components.file_archiv.desc",
+    itemKey = "app-file-archive",
     customHtml = "/apps/file-archive/mvc/editor-component.html",
     imagePath = "ti ti-archive", galleryImages = "/apps/file-archive/mvc/", commonSettings = true)
 @Getter

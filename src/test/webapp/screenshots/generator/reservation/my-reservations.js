@@ -8,7 +8,7 @@ Before(({ login }) => {
     login('admin');
 });
 
-Scenario('reservation screens - admin section', ({ I, DT, DTE, Document }) => {
+Scenario('reservation screens - admin section', ({ I, DT, DTE, Document, Apps }) => {
     const texts = getAppStoreTexts(I.getConfLng());
 
     I.amOnPage("/admin/v9/webpages/web-pages-list/");
@@ -17,16 +17,8 @@ Scenario('reservation screens - admin section', ({ I, DT, DTE, Document }) => {
     DTE.waitForCkeditor();
 
     I.clickCss("#pills-dt-datatableInit-content-tab");
-    I.clickCss("a.cke_button__components");
-
-    I.switchTo(".cke_dialog_ui_iframe");
-    I.waitForElement("#editorComponent", 10);
-    I.switchTo("#editorComponent");
-    I.waitForElement("input#search", 10);
-    I.fillField("input#search", texts.searchText);
-
-    I.waitForElement(APP_ID, 10);
-    I.clickCss(APP_ID);
+    Apps.openAppPicker();
+    Apps.openAppDetail(APP_ID, texts.searchText);
     I.waitForElement(locate("div.description").withText(texts.descriptionText), 10);
 
     I.switchTo();

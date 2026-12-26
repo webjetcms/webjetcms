@@ -1,7 +1,8 @@
 const { I } = inject();
 const DTE = require("./DTE");
 const DT = require("./DT");
-const i18n = require("./i18n");
+const dialog = '.cke_dialog_container:visible';
+const insertLink = '.store .app:visible .app-buy a.buy';
 /**
  * Functions for interacting with the application
  */
@@ -113,6 +114,7 @@ module.exports = {
         this.openCurrentAppEditor(modalId, editIcon);
     },
 
+    /** Opens the first app preview. Pass null for a legacy JSP editor without a DataTable modal. */
     openCurrentAppEditor(modalId = "component-datatable_modal", editIcon = false) {
         DTE.waitForCkeditor();
         // Preview controls appear before bodyLoadedImpl binds their owning iframe.
@@ -123,29 +125,24 @@ module.exports = {
             return preview != null && preview.contentWindow.parentNode === preview;
         }, [], 30);
         I.switchTo(".cke_wysiwyg_frame.cke_reset");
-        I.waitForElement("iframe.wj_component", 10);
-        I.wait(0.3);
-
         I.switchTo(locate("iframe.wj_component").first());
-        I.waitForElement(".inlineComponentEdit", 30);
+        I.waitForVisible(".inlineComponentEdit", 30);
         if (editIcon)
-            I.click(locate('.inlineComponentEdit .inlineComponentButton.cke_button').first());
+            I.clickCss('.inlineComponentEdit .inlineComponentButton:not(.inlineComponentButtonDelete)');
         else
             I.click(locate('.inlineComponentEdit').first());
         I.switchTo();
-        // A previous, hidden CKEditor dialog can still contain both editor iframes.
-        I.waitForVisible('.cke_dialog_ui_iframe', 30);
-        I.switchTo('.cke_dialog_ui_iframe');
-        I.wait(0.5);
-        I.switchTo('#editorComponent');
-        DTE.waitForModal(modalId);
+        this.switchToAppDialog();
+        if (modalId) DTE.waitForModal(modalId);
+        else I.waitForVisible('body > :visible', 20);
     },
 
     /**
      * Inserts an application into the page.
-     * @param {string} applicationName - The name of the application to insert.
+     * @param {string|null} applicationName - Localized search text, or null to select from the full catalog.
      * @param {string} applicationSelector - The selector for the application in the app menu.
      * @param {string|null} docId - Optional document ID for the page to insert the app into.
+     * @param {boolean} shouldClickOkButton - Confirm the insertion, or leave settings open with the test in the top frame.
      */
     insertApp(applicationName, applicationSelector, docId = null, shouldClickOkButton = true){
         I.say('Inserting an app');
@@ -173,29 +170,48 @@ module.exports = {
 
         this.openAppForInsert(applicationName, applicationSelector);
 
-        I.switchTo();
-        I.switchTo();
-        if (shouldClickOkButton)
-            I.clickCss('.cke_dialog_ui_button_ok');
+        if (shouldClickOkButton) this.confirm();
+        else I.switchTo();
     },
 
+    /** Opens the chosen app's settings in the current page editor and stays inside its settings frame. */
     openAppForInsert(applicationName, applicationSelector) {
         I.clickCss('#pills-dt-datatableInit-content-tab');
-        I.clickCss('.cke_button.cke_button__components.cke_button_off');
-        I.switchTo('.cke_dialog_ui_iframe');
-        I.waitForElement('#editorComponent', 10);
-        I.switchTo('#editorComponent');
-        I.waitForElement('#search', 10);
-        I.wait(0.3);
-        I.fillField('#search', applicationName);
-        I.waitForInvisible('div.promoApp', 20);
-        I.waitForElement(applicationSelector, 10);
-        I.wait(0.3);
-        I.clickCss(applicationSelector); //I.clickCss('div.menu-app[data-app-action^="sk.iway"]')
-        I.waitForInvisible("div.appStore > div.block-header", 30);
-        I.wait(0.3);
-        I.click(i18n.get("Add to page")); //I.clickCss('a.buy');
+        this.openAppPicker();
+        this.openAppDetail(applicationSelector, applicationName);
+        this.addAppToPage();
         DTE.waitForEditor("component-datatable");
+    },
+
+    /** Enters the visible app dialog from the document containing CKEditor. */
+    switchToAppDialog() {
+        const frame = dialog + ' iframe.cke_dialog_ui_iframe:visible';
+        I.waitForVisible(frame, 30);
+        I.switchTo(frame);
+        I.waitForVisible('#editorComponent', 10);
+        I.switchTo('#editorComponent');
+    },
+
+    openAppPicker() {
+        const button = 'a.cke_button__components.cke_button_off:visible';
+        I.waitForVisible(button, 10);
+        I.clickCss(button);
+        this.switchToAppDialog();
+        // The catalog sets aria-current on All after its search and navigation handlers are bound.
+        I.waitForElement('.nav-choice[data-view="all"][aria-current]', 10);
+    },
+
+    /** Opens the matching card from search results, or from Show all for language-independent selection. */
+    openAppDetail(applicationSelector, searchText) {
+        if (searchText) I.fillField('#search', searchText);
+        else I.clickCss('.catalog .see-all');
+        I.waitForVisible(applicationSelector, 10);
+        I.clickCss(applicationSelector);
+        I.waitForVisible(insertLink, 10);
+    },
+
+    addAppToPage() {
+        I.clickCss(insertLink);
     },
 
     /**
@@ -203,9 +219,8 @@ module.exports = {
      */
     confirm() {
         I.switchTo();
-        I.clickCss("td.cke_dialog_footer .cke_dialog_ui_button_ok");
-        //wait for component preview to load
-        I.wait(3);
+        I.clickCss(dialog + " .cke_dialog_ui_button_ok");
+        I.waitForInvisible(dialog, 10);
     },
 
     /**
@@ -213,9 +228,8 @@ module.exports = {
      */
     cancel() {
         I.switchTo();
-        I.clickCss("td.cke_dialog_footer .cke_dialog_ui_button_cancel");
-        //wait for component preview to load
-        I.wait(3);
+        I.clickCss(dialog + " .cke_dialog_ui_button_cancel");
+        I.waitForInvisible(dialog, 10);
     },
 
     /**

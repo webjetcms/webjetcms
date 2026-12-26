@@ -1,6 +1,6 @@
 # FontAwesome
 
-WebJET v editore podporuje vkladanie ikon zo sady [FontAwesome](https://fontawesome.com) kliknutím na ikonu ![](editor-toolbar-icon.png ":no-zoom"), čo vyvolá zobrazenie okna pre vloženie ikony zo sady FontAwesome do stránky.
+WebJET v editore podporuje vkladanie ikon zo sady [FontAwesome](https://fontawesome.com) kliknutím na ikonu <button type="button" class="editor-button" disabled aria-label="Vložiť ikonu Font Awesome"><i class="ti ti-icons" aria-hidden="true"></i></button>, čo vyvolá zobrazenie okna pre vloženie ikony zo sady FontAwesome do stránky.
 
 ![](editor.png)
 

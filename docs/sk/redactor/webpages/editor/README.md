@@ -8,11 +8,41 @@ Ak idete vytvoriť novú web stránku, najprv sa musíte nastaviť do správneho
 
 V karte „Obsah“ je možné upravovať obsahovú časť samotnej web stránky. Editácia stránok ponúka štandardné funkcie úpravy obsahu dokumentov podobné funkciám bežne používaných v aplikáciách MS Word a Excel. Väčšina príkazov je prístupná pomocou formátovacích tlačidiel z nástrojovej lišty editora. Kontextové funkcie sú prístupné po kliknutí pravým tlačítkom myši nad príslušným objektom stránky, napr. obrázkom, tabuľkou, označeným blokom textu a pod.
 
+![Otvorená karta Obsah s panelom nástrojov editora](tab-content.png)
+
 Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo šablóny (pole Typ editora stránok). Aktuálne sú podporované nasledovné typy editorov:
 
 - Štandardný - editor typu `WYSIWYG`, teda vizuálny editor v ktorom to čo vidíte na obrazovke sa aj uloží. Práca je podobná práci v MS Word, kedy viete jednoducho označiť text, nastaviť tučné písmo, vkladať obrázky atď.
 - HTML editor - pri otvorení sa zobrazí HTML kód stránky. Je určený pre špeciálne stránky, ktorých kód by bol pokazený pri editore typu `WYSIWYG`, napr. stránky pre hromadný email, ktoré obsahujú celý HTML kód vrátane hlavičky a pätičky. Kód je v takomto prípade typicky dodaný z externej agentúry a je len vložený do stránky bez potreby jeho zmien.
 - Page Builder - režim skladania web stránky z [pripravených blokov](../pagebuilder.md), umožňuje jednoducho bloky upravovať, pridávať, presúvať poradie atď. Je určený na vytváranie komplexných web stránok.
+
+## Kontrola prístupnosti a SEO
+
+Tlačidlo **Kontrola** v hlavičke editora otvorí bočný panel a skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
+
+Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete ho upravovať aj počas zobrazenej kontroly. Po zatvorení panela editor opäť využije celú šírku.
+
+![Výsledky kontroly vedľa upravovanej stránky](review-panel.png)
+
+- **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Nájde napríklad chýbajúce textové alternatívy obrázkov, nepomenované odkazy a tlačidlá, formulárové polia bez popisu či nedostatočný kontrast. Nejednoznačné výsledky sú v časti **Vyžaduje overenie**. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG: ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
+- **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta tagoch a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. Zobrazuje tiež ukážku výsledku vyhľadávania, počet slov, obrázkov a odkazov a odporúčania pre čitateľnosť. Voliteľná **Kľúčová fráza** umožní overiť jej výskyt v titulku, popise, hlavnom nadpise a úvode; zostáva len počas práce v otvorenej administrácii. Odporúčané dĺžky sú pomôckou, nie podmienkou hodnotenia vo vyhľadávači.
+
+Pri konkrétnom prvku panel zobrazí krátku ukážku HTML. V časti **Prístupnosť** ju nájdete po kliknutí na **Zobraziť podrobnosti**.
+
+Kliknutím na číslo riadka otvoríte celý HTML kód náhľadu z poslednej kontroly. Okno sa posunie na príslušný riadok a zvýrazní ho. Výraznejšia farba označí začiatok konkrétnej značky, aby ste rozlíšili aj viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
+
+- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor.
+- **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Ak napríklad odkaz v menu obsahuje `href="#"`, podľa textu a triedy odkazu v ukážke ho môžete vyhľadať v šablóne. Číslo riadka v súbore šablóny sa môže líšiť.
+
+Tlačidlo **Upraviť** s ikonou ceruzky otvorí príslušnú kartu editora a presunie kurzor do poľa, ktoré môžete upraviť. Pri chýbajúcom prvku, napríklad ak stránka nemá žiadny nadpis H1, nie je k dispozícii ukážka ani číslo riadka.
+
+V časti **Zobraziť podrobnosti** je HTML kód dotknutého prvku z náhľadu a vysvetlenie problému v jazyku administrácie. Pri kontraste sa zobrazí nameraný aj požadovaný pomer, farby a veľkosť písma. HTML kód a technické hodnoty atribútov sa neprekladajú.
+
+Po úprave obsahu alebo nastavení panel upozorní na neaktuálne výsledky. Použite **Skontrolovať znova**. Ak kontrola zlyhá, panel nezobrazí úspešný výsledok. Panel zavriete krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape, keď je fokus v paneli.
+
+Kontrola v prehliadači vyhodnocuje HTML, ktoré server vygeneroval zo šablóny, obsahu stránky a vložených aplikácií. Počas kontroly sa JavaScript stránky nespúšťa. Obsah doplnený skriptmi a stavy po interakcii, napríklad otvorené menu, overte samostatne.
+
+Kontrola sa týka iba aktuálnej stránky. Neoveruje dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Text stránky sa neposiela externej službe na kontrolu SEO alebo WCAG.
 
 ## Karta základné
 

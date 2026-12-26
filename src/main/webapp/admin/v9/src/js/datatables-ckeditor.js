@@ -1,5 +1,7 @@
 import WJ from "./webjet";
 import { CkEditorToolbarOverflow } from "./ckeditor-toolbar-overflow";
+import { bindDialogSelects } from "./ckeditor-dialog-selects";
+import { bindFormSettings } from "./ckeditor-form-settings";
 
 export class DatatablesCkEditor {
 
@@ -23,6 +25,10 @@ export class DatatablesCkEditor {
 
 		this.myWindow = options.window ? options.window : window;
 		this.ckEditorObject = options.ckEditorObject ? options.ckEditorObject : this.myWindow.CKEDITOR;
+
+		// CKBuilder's default cache key changes hourly. Lazy-loaded dialogs must follow the actual CMS bundle.
+		const bundleTime = window.wjCkEditorUrl && new URL(window.wjCkEditorUrl, window.location.href).searchParams.get("time");
+		if (bundleTime) this.ckEditorObject.timestamp = bundleTime;
 
 		var ckEditorConfig = options.ckEditorConfig ? options.ckEditorConfig : '/admin/skins/webjet8/ckeditor/config.jsp';
 		var ckEditorElementId = options.ckEditorElementId ? options.ckEditorElementId : "data";
@@ -164,14 +170,8 @@ export class DatatablesCkEditor {
 	}
 
 	translate(key) {
-		//that.ckEditorObject.lang[ that.myWindow.userLng ].webjetcomponents.forms.form
-		//console.log("translate, key=", key);
-		try {
-			return this.ckEditorObject.lang[ this.myWindow.userLng ].webjetadmin[key];
-		} catch (e) {
-			console.log(e);
-		}
-		return key;
+		// Use CKEditor's resolved language, including its locale aliases and fallback.
+		return this.ckEditorInstance?.lang?.webjetadmin?.[key] ?? key;
 	}
 
 	customizeEditor(options) {
@@ -199,17 +199,18 @@ export class DatatablesCkEditor {
 				*/
 
 				dialogDefinition.dialog.on( 'show', function() {
-					//get the document context from the dialog element (works in pageBuilder iframe too)
 					var dialog = this;
-					var dialogDoc = dialog.getElement().getDocument().$;
-					var $dialogDoc = $(dialogDoc);
+					const dialogElement = dialog.getElement();
+					const closeButton = $(dialogElement.$).find(".cke_dialog_body > a.cke_dialog_close_button");
+					if (!closeButton.length) return;
 
 					//::before contain tabler icon, remove X text
-					$dialogDoc.find(".cke_dialog_body > a.cke_dialog_close_button > span.cke_label").text("");
+					closeButton.children("span.cke_label").text("");
+					const tooltipContainer = closeButton.closest(".cke_dialog_body")[0];
+					closeButton.attr("data-toggle", "tooltip").tooltip?.({ container: tooltipContainer });
 
 					//add maximize and minimize buttons before close button
-					var closeButton = $dialogDoc.find(".cke_dialog_container:visible .cke_dialog_body > a.cke_dialog_close_button");
-					if (closeButton.length > 0 && closeButton.siblings("button.cke_dialog_maximize_button").length === 0) {
+					if (!dialogElement.hasClass("wj-dialog-no-maximize") && closeButton.siblings("button.cke_dialog_maximize_button").length === 0) {
 						var maximizeButton = $('<button class="cke_dialog_maximize_button" href="javascript:void(0)" title="' + WJ.translate("datatables.modal.maximize.js") + '" data-toggle="tooltip" role="button" tabindex="-1"><span class="cke_label"></span></button>');
 						var minimizeButton = $('<button class="cke_dialog_minimize_button" href="javascript:void(0)" title="' + WJ.translate("datatables.modal.minimize.js") + '" data-toggle="tooltip" role="button" tabindex="-1" style="display:none;"><span class="cke_label"></span></button>');
 
@@ -218,14 +219,18 @@ export class DatatablesCkEditor {
 
 						//add bootstrap tooltip
 						try {
-							var tooltipContainer = $dialogDoc.find(".cke_dialog_container:visible .cke_dialog_body")[0];
-							closeButton.attr("data-toggle", "tooltip");
-							closeButton.tooltip({ container: tooltipContainer });
-							maximizeButton.tooltip({ container: tooltipContainer });
-							minimizeButton.tooltip({ container: tooltipContainer });
+							maximizeButton.tooltip({ container: tooltipContainer, animation: false });
 						} catch (e) {
 							//tooltip initialization failed
 						}
+
+						// Cancel pending hover/focus tooltips before hiding their trigger.
+						const swapSizeButtons = (current, next) => {
+							window.bootstrap?.Tooltip.getInstance(current[0])?.dispose();
+							current.hide();
+							next.show();
+							next.tooltip?.({ container: tooltipContainer, animation: false });
+						};
 
 						//helper function to recursively set/remove maximized class on iframe bodies
 						var setMaximizedClassOnIframes = function($container, add) {
@@ -352,8 +357,7 @@ export class DatatablesCkEditor {
 								setMaximizedClassOnIframes($dialogElement, true);
 							}, 150);
 
-							maximizeButton.hide();
-							minimizeButton.show();
+							swapSizeButtons(maximizeButton, minimizeButton);
 						});
 
 						minimizeButton.on("click", function(e) {
@@ -416,8 +420,7 @@ export class DatatablesCkEditor {
 								delete dialog._.positionBeforeMaximize;
 							}, 100);
 
-							minimizeButton.hide();
-							maximizeButton.show();
+							swapSizeButtons(minimizeButton, maximizeButton);
 						});
 					}
 				});
@@ -425,12 +428,15 @@ export class DatatablesCkEditor {
 				// Run after dialog-specific show handlers have set their final dimensions.
 				dialogDefinition.dialog.on('show', function() {
 					var dialogWindow = this.getElement().getDocument().getWindow().$;
+					if (!$(dialogWindow.frameElement).hasClass("md-pageBuilder")) return;
+					const $dialogElement = $(this.getElement().$);
+					const maximizeButton = $dialogElement.find(".cke_dialog_maximize_button");
+					if (!maximizeButton.length) return;
 					var dialogWidth = Math.max(this.getSize().width, this._.contentSize.width);
-					if (!$(dialogWindow.frameElement).hasClass("md-pageBuilder") || dialogWidth <= dialogWindow.innerWidth) return;
+					if (dialogWidth <= dialogWindow.innerWidth) return;
 
 					this._.previewScrollPosition = {x: dialogWindow.scrollX, y: dialogWindow.scrollY};
-					var $dialogElement = $(this.getElement().$);
-					$dialogElement.find(".cke_dialog_maximize_button").trigger("click");
+					maximizeButton.trigger("click");
 					// Closing restores the preview; minimizing would clip the dialog again.
 					$dialogElement.find(".cke_dialog_minimize_button").hide();
 				}, null, null, 100);
@@ -439,8 +445,6 @@ export class DatatablesCkEditor {
 				dialogDefinition.dialog.on( 'hide', function() {
 					var dialog = this;
 					clearTimeout(dialog._.maximizeResizeTimer);
-					var dialogDoc = dialog.getElement().getDocument().$;
-					var $dialogDoc = $(dialogDoc);
 					var dialogElement = dialog.getElement().$;
 					var $dialogElement = $(dialogElement);
 					var dialogWindow = dialog.getElement().getDocument().getWindow().$;
@@ -510,10 +514,17 @@ export class DatatablesCkEditor {
 					}
 
 					//remove maximize/minimize buttons so they get recreated fresh on next show
-					$dialogDoc.find(".cke_dialog_body > button.cke_dialog_maximize_button, .cke_dialog_body > button.cke_dialog_minimize_button").remove();
+					$dialogElement.find(".cke_dialog_maximize_button, .cke_dialog_minimize_button").each(function() {
+						window.bootstrap?.Tooltip.getInstance(this)?.dispose();
+					}).remove();
 				});
 
 				//console.log("dialogName: "+dialogName);
+
+				let refreshDialogSelects;
+				if (['tableProperties', 'table', 'fontawesomeDialog', 'form', 'textfield', 'textarea', 'select', 'checkbox', 'radio', 'button', 'hiddenfield', 'file', 'labelDialog', 'webjetformbuttonDialog'].includes(dialogName)) {
+					refreshDialogSelects = bindDialogSelects(dialogDefinition.dialog);
+				}
 
 				if ( dialogName == 'tableProperties' || dialogName == 'table')
 				{
@@ -532,11 +543,6 @@ export class DatatablesCkEditor {
 
 					var advancedTab = dialogDefinition.getContents('advanced');
 					advancedTab.get('advCSSClasses')['default'] = that.ckEditorInstance.config.qtClass;
-					dialogDefinition.dialog.on( 'show', function()
-					{
-						//this.getContentElement("info", "txtSummary");
-						//this.getContentElement("info", "txtSummary").getElement().hide();
-					});
 					dialogDefinition.onOk = that.ckEditorObject.tools.override(dialogDefinition.onOk, function(original) {
 						return function()
 						{
@@ -1334,8 +1340,8 @@ export class DatatablesCkEditor {
 				}
 				else if ( dialogName == 'form')
 				{
-					dialogDefinition.minWidth = 600;
-					dialogDefinition.minHeight = 445;
+					dialogDefinition.minWidth = 640;
+					dialogDefinition.minHeight = 0;
 
 					dialogDefinition.addContents(
 					{
@@ -1372,202 +1378,7 @@ export class DatatablesCkEditor {
 						id: 'wjFormName'
 					}, "txtName");
 
-					dialogDefinition.dialog.on( 'show', function()
-					{
-						//console.log("ON SHOW 2");
-						//console.log(this.getContentElement("info", "action").getElement());
-						//console.log(this.getContentElement("info", "action").getValue());
-
-						this.getContentElement("info", "txtName").getElement().hide();
-						this.getContentElement("info", "action").getElement().hide();
-
-						var path = this.getParentEditor().elementPath();
-						var form = path.contains( 'form', 1 );
-
-						//console.log(path);
-						//console.log(form);
-
-						if (this.getContentElement("info", "action").getValue() == "")
-						{
-							this.getContentElement("info", "action").setValue("/formmail.do");
-						}
-						if (this.getContentElement("info", "txtName").getValue() == "")
-						{
-							this.getContentElement("info", "txtName").setValue("formMailForm");
-						}
-						if (this.getContentElement("info", "method").getValue() == "")
-						{
-							this.getContentElement("info", "method").setValue("post");
-						}
-
-						//console.log("form=", ev.editor.element.$.form);
-						//console.log("title=", $("#"+that.datatable.DATA.id+"_modal #DTE_Field_title"));
-						var wjFormName = $("#"+that.datatable.DATA.id+"_modal #DTE_Field_title").val();
-
-						if (form != null)
-						{
-							var formAction = form.getAttribute("action");
-							var formMethod = form.getAttribute("method");
-
-							if (formAction.indexOf("formmail.do")!=-1)
-						{
-								var index = formAction.indexOf("?");
-								if (index>0)
-								{
-									var params = formAction.substring(index+1);
-									var paramsArray = params.split("&");
-									var i;
-									for (i=0; i < paramsArray.length; i++)
-									{
-										index = paramsArray[i].indexOf("=");
-										if (index!=-1)
-										{
-										var name = paramsArray[i].substring(0, index);
-										var value = paramsArray[i].substring(index+1);
-										value = WJ.unencodeValue(value);
-
-										if (name=="savedb")
-										{
-											wjFormName = value;
-										}
-										}
-									}
-								}
-						}
-						}
-
-						//odstran diakritiku a medzery z wjformname
-						wjFormName = WJ.removeChars(WJ.internationalToEnglish(wjFormName));
-
-						this.getContentElement("info", "wjFormName").setValue( wjFormName );
-
-						try
-						{
-
-							var input = {hasUserApproved:'true',formName:WJ.encodeValue(wjFormName)}
-							$.ajax({
-								type: "POST",
-								url: "/components/form/admin_gdpr_check-ajax.jsp",
-								data: input,
-								success: async function(data){
-									data = $.trim(data);
-									if(data.indexOf('true') == 0)
-									{
-										$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName));
-										$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
-									}
-									else
-									{
-										var message = await WJ.translate("components.forms.alert.gdpr");
-										if(confirm(message))//pratest
-										{
-											$.post( "/components/form/admin_gdpr_check-ajax.jsp?addUserApprove=true&formName="+WJ.encodeValue(wjFormName), function( data ) {
-												data = $.trim(data);
-												if(data.indexOf('true') == 0)
-												{
-													//alert('ok');
-												}
-											});
-											$("#attributesContent").load("/components/form/admin_form_attributes.jsp?formname="+ WJ.encodeValue(wjFormName));
-											$("#restrictionsContent").load("/components/form/admin_file_restriction_form.jsp?formname="+WJ.encodeValue(wjFormName));
-
-										}
-										else
-										{
-											setTimeout(function(){
-											dialogDefinition.dialog.hide()
-											}, 1);
-										}
-									}
-								}
-							});
-						}
-						catch (e)
-						{
-							//toto moze nastat pri prvom nacitani, vtedy sa ale refresh zavola priamo v iframe kode
-							console.log(e);
-						}
-
-						//this.getContentElement("info", "txtName").getElement().hide();
-					});
-
-					dialogDefinition.onOk = that.ckEditorObject.tools.override(dialogDefinition.onOk, function(original) {
-						return function()
-						{
-							var formName = this.getContentElement("info", "wjFormName").getValue();
-							formName = WJ.removeChars(WJ.internationalToEnglish(formName));
-							this.getContentElement("info", "wjFormName").setValue(formName);
-
-							if (this.getContentElement("info", "method").getValue() == "")
-							{
-								this.getContentElement("info", "method").setValue("post");
-							}
-							var attribues = this;
-
-							var input = {hasUserApproved:'true',formName:formName}
-
-							var thisDialog = this;
-
-							$.ajax({
-								type: "POST",
-								url: "/components/form/admin_gdpr_check-ajax.jsp",
-								data: input,
-								success: async function(data){
-									data = $.trim(data);
-									if(data.indexOf('true') == 0)
-									{
-										//return true;
-										saveAttributes(attribues);//this
-
-										var formAction = thisDialog.getContentElement("info", "action").getValue();
-										if (formAction.indexOf("/formmail.do")!=-1)
-										{
-											formAction = "/formmail.do?savedb=" + formName;
-											thisDialog.getContentElement("info", "action").setValue(formAction);
-
-											original.call(thisDialog);
-
-											dialogDefinition.dialog.hide()
-										}
-									}
-									else
-									{
-										var message = await WJ.translate("components.forms.alert.gdpr");
-										if(confirm(message))//pratest
-										{
-											$.post( "/components/form/admin_gdpr_check-ajax.jsp?addUserApprove=true&formName="+formName, function( data ) {
-												data = $.trim(data);
-												if(data.indexOf('true') == 0)
-												{
-													//alert('ok');
-													saveAttributes(attribues);//this
-
-													var formAction = thisDialog.getContentElement("info", "action").getValue();
-													if (formAction.indexOf("/formmail.do")!=-1)
-													{
-														formAction = "/formmail.do?savedb=" + formName;
-														thisDialog.getContentElement("info", "action").setValue(formAction);
-													}
-
-													original.call(thisDialog);
-
-													dialogDefinition.dialog.hide()
-												}
-											});
-										}
-										else
-										{
-											setTimeout(function(){
-												dialogDefinition.dialog.hide()
-											}, 1);
-										}
-									}
-								}
-							});
-
-							return false;
-						};
-					});
+					bindFormSettings(dialogDefinition, refreshDialogSelects);
 				}
 				else if ( dialogName == 'textfield' || dialogName == 'textarea' || dialogName == 'radio' || dialogName == 'checkbox' || dialogName == 'select')
 				{
@@ -2009,99 +1820,53 @@ export class DatatablesCkEditor {
 						typeSelectBox.items[3] = [that.translate("printPage"), "button"];
 					}
 
-					var onclickAjax = "return invokeWJAjax('formMailForm', 'ajaxFormResultContainer', 'bSubmit', '/FormMailAjax.action');";
-					var onclickPrint = "window.print();"
-					dialogDefinition.dialog.on('show', function(event)
-					{
-						var element = this.getSelectedElement();
-						if (element != null && element.getAttribute('data-cke-pa-onclick') != null) {
-							var hasOnclick = element.getAttribute('data-cke-pa-onclick').indexOf(onclickAjax) != -1;
-							this.getContentElement("info", "sendAjax").setValue(hasOnclick);
-
-							if (element.getAttribute('data-cke-pa-onclick').indexOf(onclickPrint) != -1)
-							{
-								var infoType = document.getElementById(this.getContentElement("info", "type")._.inputId);
-								setTimeout(function() { infoType.selectedIndex = 3; }, 300);
-							}
+					const onclickAjax = "return invokeWJAjax('formMailForm', 'ajaxFormResultContainer', 'bSubmit', '/FormMailAjax.action');";
+					const onclickPrint = "window.print();";
+					// Keep the model while the dialog is open. The inline button fallback is consumed on first read.
+					let button;
+					dialogDefinition.onShow = function() {
+						button = this.getModel(this.getParentEditor());
+						if (button) this.setupContent(button);
+						const onclick = button?.getAttribute('data-cke-pa-onclick')?.trim();
+						this.getContentElement('info', 'sendAjax').setValue(onclick === onclickAjax);
+						const type = this.getContentElement('info', 'type');
+						if (onclick === onclickPrint) {
+							// The print and ordinary button options have the same HTML value.
+							type.getInputElement().$.selectedIndex = 3;
+						} else if (!button) {
+							this.getContentElement('info', 'value').setValue(that.translate('btnSubmit'));
+							type.setValue('submit');
+							this.getContentElement('info', 'name').setValue('bSubmit');
 						}
+					};
 
-						var dialog = dialogDefinition.dialog,
-						nameElement = dialog.getContentElement('info', 'name'),
-				typeElement = dialog.getContentElement('info', 'type'),
-						textElement = dialog.getContentElement('info', 'value');
+					dialogDefinition.onOk = function() {
+						const field = id => this.getContentElement('info', id);
+						const print = field('type').getInputElement().$.selectedIndex === 3;
+						if (print) {
+							if (field('name').getValue() === 'bSubmit') field('name').setValue('bPrint');
+							if (field('value').getValue() === that.translate('btnSubmit')) field('value').setValue(that.translate('printPage'));
+						}
+						const editor = this.getParentEditor();
+						const ck = that.ckEditorObject;
+						const input = button ? ck.htmlParser.fragment.fromHtml(button.getOuterHtml()).children[0] : new ck.htmlParser.element('input');
+						this.commitContent(input);
+						const click = 'data-cke-pa-onclick';
+						if (print) input.attributes[click] = onclickPrint;
+						else if (field('sendAjax').getValue()) input.attributes[click] = onclickAjax;
+						else if ([onclickPrint, onclickAjax].includes(button?.getAttribute(click)?.trim())) delete input.attributes[click];
 
-					if (textElement.getValue() == '') {
-							textElement.setValue(that.translate("btnSubmit"));
-							typeElement.setValue("submit");
-							nameElement.setValue("bSubmit");
-					}
-					});
-
-					dialogDefinition.onOk = that.ckEditorObject.tools.override(dialogDefinition.onOk, function(original) {
-						return function()
-						{
-							var value = this.getContentElement("info", "sendAjax").getValue();
-							var element = this.getSelectedElement();
-
-							var onclick = onclickAjax;
-							var typeSelectedIndex = this.getContentElement("info", "type").getInputElement().$.selectedIndex;
-							if (typeSelectedIndex==3)
-							{
-								onclick = onclickPrint;
-								value = true;
-								if (this.getContentElement('info', 'name').getValue()=="bSubmit") this.getContentElement('info', 'name').setValue("bPrint");
-								if (this.getContentElement('info', 'value').getValue()==that.translate("btnSubmit")) this.getContentElement('info', 'value').setValue(that.translate("printPage"));
-							}
-
-							if (value && element != null)
-							{
-								element.setAttribute('data-cke-pa-onclick', onclick);
-							}
-							else
-							{
-								if (element != null)
-								{
-									var onclickValue = element.getAttribute('data-cke-pa-onclick');
-
-									if (onclickValue != null) {
-										value = $.trim(onclickValue.replace(onclick, ''));
-
-										if (value != "") {
-											element.setAttribute('data-cke-pa-onclick', value);
-										}
-										else {
-											element.removeAttribute('data-cke-pa-onclick');
-										}
-									}
-								}
-							}
-
-							var editor = this.getParentEditor();
-							element = this.button;
-							var isInsertMode = !element;
-
-							var fake = element ? that.ckEditorObject.htmlParser.fragment.fromHtml( element.getOuterHtml() ).children[ 0 ] : new that.ckEditorObject.htmlParser.element( 'input' );
-							this.commitContent( fake );
-
-							var writer = new that.ckEditorObject.htmlParser.basicWriter();
-							fake.writeHtml( writer );
-							var newElement = that.ckEditorObject.dom.element.createFromHtml( writer.getHtml(), editor.document );
-
-							if ( isInsertMode )
-								editor.insertElement( newElement );
-							else {
-								newElement.replace( element );
-								editor.getSelection().selectElement( newElement );
-							}
-
-							if (value && newElement != null)
-							{
-								newElement.setAttribute('data-cke-pa-onclick', onclick);
-							}
-
-							newElement.setAttribute("class", "btn btn-primary")
-						};
-					});
+						const writer = new ck.htmlParser.basicWriter();
+						input.writeHtml(writer);
+						const updated = ck.dom.element.createFromHtml(writer.getHtml(), editor.document);
+						if (button) {
+							updated.replace(button);
+							editor.getSelection().selectElement(updated);
+						} else {
+							updated.setAttribute('class', 'btn btn-primary');
+							editor.insertElement(updated);
+						}
+					};
 				}
 				else if ( dialogName == 'bulletedListStyle')
 				{
@@ -2235,10 +2000,14 @@ export class DatatablesCkEditor {
 
 			customConfig: configLink,
 
-			language: that.myWindow.userLng,
+			language: ({ cz: "cs", cho: "hr", esp: "es" })[that.myWindow.userLng] || that.myWindow.userLng,
 
 			on:
 			{
+				pasteShortcutNotification: function(evt) {
+					WJ.notifyInfo(evt.editor.lang.clipboard.paste, evt.data.message, evt.data.duration);
+					evt.cancel();
+				},
 				// maximize the editor on startup
 				'instanceReady' : function( evt )
 				{
@@ -2267,7 +2036,7 @@ export class DatatablesCkEditor {
 					that.myWindow.setInterval(function() { that.resizeEditor(that); }, 3000);
 
 					that.ckEditorInstance.maximalizeWindow = function() {
-						var el = document.querySelector("button.cke_dialog_maximize_button");
+						var el = that.ckEditorObject.dialog.getCurrent()?.getElement().$.querySelector("button.cke_dialog_maximize_button");
 						if (el) {
 							el.click();
 							return true;
@@ -2276,7 +2045,7 @@ export class DatatablesCkEditor {
 					};
 
 					that.ckEditorInstance.minimalizeWindow = function() {
-						var el = document.querySelector("button.cke_dialog_minimize_button");
+						var el = that.ckEditorObject.dialog.getCurrent()?.getElement().$.querySelector("button.cke_dialog_minimize_button");
 						if (el) {
 							el.click();
 							return true;

@@ -231,7 +231,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [x] Foto galéria - image editor sa inicializuje pri každom otvorení okna, upraviť, aby sa použil už existujúci editor (#55853).
 - [x] Datatabuľky - do automatizovaného testu doplniť testovanie funkcie Duplikovať (#56849).
 - [ ] Banner - pridať možnosť používania šablón pre zobrazenie banneru, napr. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals.
-- [ ] Overiť ako fungujú SEO rozšírenia pre WordPress (napr. https://yoast.com/beginners-guide-yoast-seo/) a navrhnúť podobné riešenie pre WebJET CMS. Integrovať niečo ako https://github.com/thinhlam/seo-defect-checker do editora (#56853).
+- [x] V roku 2026 pribudla v editore stránok [kontrola prístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-prístupnosti-a-seo) (#56853) (#429).
 - [ ] Pridať blokom v PageBuilder-i nejaký data atribút s menom bloku a ten potom zobrazovať vo vlastnostiach bloku, aby sa dalo spätne identifikovať aký to je blok.
 - [ ] Na úvodnej obrazovke implementovať mini aplikáciu todo.
 - [ ] DT - po pridaní záznamu prestránkovať na stranu, kde sa záznam nachádza (typicky posledná strana)

@@ -51,7 +51,7 @@ import sk.iway.iwcm.users.UsersDB;
  * App for Booking of rooms, cars, etc. for a whole day.
  */
 @WebjetComponent("sk.iway.iwcm.components.reservation.DayBookApp")
-@WebjetAppStore(nameKey = "components.reservation.day_book.title", descKey="components.reservation.day_book.desc", imagePath = "ti ti-calendar-dollar text-success bg-light", galleryImages = "/apps/reservation/admin/day-book-screenshot-1.png", commonSettings = true)
+@WebjetAppStore(nameKey = "components.reservation.day_book.title", descKey="components.reservation.day_book.desc", itemKey = "app-reservation-day-book", imagePath = "ti ti-calendar-dollar text-success bg-light", galleryImages = "/apps/reservation/admin/day-book-screenshot-1.png", commonSettings = true)
 @Getter
 @Setter
 public class DayBookApp extends WebjetComponentAbstract {

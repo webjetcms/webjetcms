@@ -231,7 +231,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [x] Photo gallery - image editor is initialized every time the window is opened, fix to use an existing editor (#55853).
 - [x] Datatables - add testing of the Duplicate function to the automated test (#56849).
 - [ ] Banner - add the ability to use templates to display the banner, e.g. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals.
-- [ ] Check how SEO extensions for WordPress work (e.g. https://yoast.com/beginners-guide-yoast-seo/) and propose a similar solution for WebJET CMS. Integrate something like https://github.com/thinhlam/seo-defect-checker into the editor (#56853).
+- [x] In 2026 the page editor gained an [accessibility and SEO review](redactor/webpages/editor/README.md#accessibility-and-seo-review) (#56853) (#429).
 - [ ] Add a data attribute with the block name to blocks in PageBuilder and then display it in the block properties so that it can be identified later on what block it is.
 - [ ] Implement a mini todo app on the home screen.
 - [ ] DT - after adding a record, re-paginate to the page where the record is located (typically the last page)
