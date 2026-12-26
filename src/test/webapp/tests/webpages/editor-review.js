@@ -4,12 +4,15 @@ Before(({ login }) => {
     login('admin');
 });
 
-Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor unchanged', async ({ I, DTE }) => {
+Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor unchanged', async ({ I, DTE, Document }) => {
+    // The test writes to CKEditor, which is hidden when the page opens in Page Builder.
+    Document.setEditorMode('standard');
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=25');
     DTE.waitForEditor();
     I.clickCss('#pills-dt-datatableInit-content-tab');
-    await DTE.fillCkeditor('<h1>Review autotest</h1><p><img src="/admin/v9/dist/images/favicon-cms.ico"></p>');
+    await DTE.fillCkeditor('<h1>Review autotest</h1>\n<p><img src="/admin/v9/dist/images/favicon-cms.ico"></p>\n<p><a href="#">Review link autotest</a></p>');
     const original = await I.executeScript(() => window.ckEditorInstance.getData());
+    const lineOf = tag => original.split(/\r\n?|\n/).findIndex(line => line.includes(tag)) + 1;
     // The frame is discarded immediately after the scan, so record its sandbox while it is attached.
     I.executeScript(() => {
         const observer = new MutationObserver(() => {
@@ -25,6 +28,40 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.assertEqual(await I.executeScript(() => window.reviewSandbox), 'allow-same-origin');
     I.dontSeeElement('.wj-editor-review__failure');
     I.see('Obrázok nemá textovú alternatívu', '.wj-editor-review');
+    const imageRule = locate('.wj-editor-review__finding').withText('Obrázok nemá textovú alternatívu');
+    I.click(imageRule.find('summary'));
+    const image = locate('.wj-editor-review__target').withText('favicon-cms.ico').inside(imageRule);
+    I.see('HTML obsahu · riadok ' + lineOf('<img '), image);
+    I.see('<img ', image.find('code'));
+    const viewer = 'dialog.wj-editor-review__source';
+    I.click(image.find('.wj-editor-review__location'));
+    I.waitForVisible(viewer + ' mark', 5);
+    I.see('favicon-cms.ico', viewer + ' mark');
+    I.see('Review link autotest', viewer);
+    I.dontSee('data-wj-review-node', viewer);
+    I.pressKey('Escape');
+    I.waitForInvisible(viewer, 5);
+    I.seeElement('.wj-editor-review__location:focus');
+    const link = locate('.wj-editor-review__target').withText('Review link autotest');
+    I.see('HTML obsahu · riadok ' + lineOf('<a '), link);
+    I.see('href="#"', link.find('code'));
+    I.see('Ukázať v obsahu', link);
+    I.click(link.find('.wj-editor-review__location'));
+    I.waitForVisible(viewer + ' mark', 5);
+    I.see('href="#"', viewer + ' mark');
+    const position = await I.executeScript(() => {
+        const code = document.querySelector('.wj-editor-review__source-code');
+        const mark = code.querySelector('mark');
+        const bounds = mark.getBoundingClientRect();
+        const panel = code.getBoundingClientRect();
+        return { visible: bounds.top >= panel.top && bounds.bottom <= panel.bottom, line: mark.parentElement.dataset.line };
+    });
+    I.assertTrue(position.visible, 'The opening tag must be scrolled into view');
+    I.see('HTML náhľadu · riadok ' + position.line, viewer + ' h2');
+    I.clickCss(viewer + ' button');
+    I.waitForInvisible(viewer, 5);
+    I.seeElement('.wj-editor-review__location:focus');
+    I.dontSee('data-wj-review-node', '.wj-editor-review');
     I.dontSeeElementInDOM('.wj-editor-review-frame');
     I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getData()), original);
     I.fillField('.wj-editor-review input', 'Review autotest');
@@ -38,7 +75,8 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     DTE.cancel();
 });
 
-Scenario('Review and optional fields scroll independently', async ({ I, DTE }) => {
+Scenario('Review and optional fields scroll independently', async ({ I, DTE, Document }) => {
+    Document.resetPageBuilderMode();
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
     DTE.waitForEditor();
     DTE.waitForCkeditor();

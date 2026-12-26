@@ -27,7 +27,14 @@ The panel opens on the right. You can keep editing the page beside the results. 
 - **Accessibility** runs automated axe-core checks for WCAG 2.2 levels A and AA. It can flag missing image alternatives, unnamed links or buttons, unlabelled form fields, and insufficient contrast. Inconclusive results appear under **Needs review**. A page with no reported violations still needs manual checks for keyboard operation, meaningful descriptions, reading order, and media captions.
 - **SEO** checks the page title, meta description, headings, canonical URL, indexing directives in meta tags and HTTP headers, empty links, missing anchor targets, and JSON-LD syntax. It also shows a search result preview, word, image and link counts, and readability recommendations. Enter a **Focus keyphrase** to check whether it appears in the title, description, main heading and introduction. The phrase is kept only while the administration is open. The suggested lengths are guidelines and do not determine search rankings.
 
-For a finding in editable content, click **Show in content** to jump to the element and highlight it briefly. Switch from HTML mode to the visual editor to use this action. **Open setting** takes you to the relevant page field. Findings in a template or an app are labelled separately and may need a developer.
+When a finding identifies an element, the panel shows a short HTML excerpt. Under **Accessibility**, click **Show details** to see it.
+
+Click the line number to open the full HTML of the last preview checked. The viewer scrolls to the line and highlights it. A stronger highlight marks the opening tag so you can distinguish several links on the same line. You can copy the code. Close the viewer or press Escape to return to the finding.
+
+- **Content HTML** refers to the unsaved HTML in the editor. Click **Show in content** to jump to the element and highlight it briefly. Switch from HTML mode to the visual editor to use this action.
+- **Preview HTML** refers to the rendered page, including its template and apps. For example, if a menu link contains `href="#"`, use the link text and CSS class in the excerpt to find it in the template. The line number in the template file may differ.
+
+Click **Edit** (the pencil icon) to open the relevant editor tab and focus the field you can change. Missing elements, such as an absent H1 heading, have no excerpt or line number.
 
 Expand **Show details** to see the affected element’s preview HTML and an explanation in the administration language. For contrast issues, the details include the measured and required ratios, colours and font size. The HTML and attribute values remain as written.
 

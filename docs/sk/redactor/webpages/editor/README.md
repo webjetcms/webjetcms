@@ -27,7 +27,14 @@ Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete 
 - **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Nájde napríklad chýbajúce textové alternatívy obrázkov, nepomenované odkazy a tlačidlá, formulárové polia bez popisu či nedostatočný kontrast. Nejednoznačné výsledky sú v časti **Vyžaduje overenie**. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG: ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
 - **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta tagoch a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. Zobrazuje tiež ukážku výsledku vyhľadávania, počet slov, obrázkov a odkazov a odporúčania pre čitateľnosť. Voliteľná **Kľúčová fráza** umožní overiť jej výskyt v titulku, popise, hlavnom nadpise a úvode; zostáva len počas práce v otvorenej administrácii. Odporúčané dĺžky sú pomôckou, nie podmienkou hodnotenia vo vyhľadávači.
 
-Pri náleze v upravovanom obsahu použite **Ukázať v obsahu**. Editor prejde na príslušný prvok a krátko ho zvýrazní. V HTML režime je potrebné prepnúť na vizuálny editor. Tlačidlo **Otvoriť nastavenie** prepne na príslušné pole stránky. Problémy v šablóne alebo aplikácii sú označené samostatne a môžu vyžadovať zásah vývojára.
+Pri konkrétnom prvku panel zobrazí krátku ukážku HTML. V časti **Prístupnosť** ju nájdete po kliknutí na **Zobraziť podrobnosti**.
+
+Kliknutím na číslo riadka otvoríte celý HTML kód náhľadu z poslednej kontroly. Okno sa posunie na príslušný riadok a zvýrazní ho. Výraznejšia farba označí začiatok konkrétnej značky, aby ste rozlíšili aj viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
+
+- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor.
+- **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Ak napríklad odkaz v menu obsahuje `href="#"`, podľa textu a triedy odkazu v ukážke ho môžete vyhľadať v šablóne. Číslo riadka v súbore šablóny sa môže líšiť.
+
+Tlačidlo **Upraviť** s ikonou ceruzky otvorí príslušnú kartu editora a presunie kurzor do poľa, ktoré môžete upraviť. Pri chýbajúcom prvku, napríklad ak stránka nemá žiadny nadpis H1, nie je k dispozícii ukážka ani číslo riadka.
 
 V časti **Zobraziť podrobnosti** je HTML kód dotknutého prvku z náhľadu a vysvetlenie problému v jazyku administrácie. Pri kontraste sa zobrazí nameraný aj požadovaný pomer, farby a veľkosť písma. HTML kód a technické hodnoty atribútov sa neprekladajú.
 

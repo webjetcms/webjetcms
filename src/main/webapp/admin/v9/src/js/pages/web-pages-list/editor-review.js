@@ -17,6 +17,12 @@ export async function reviewAxeLocale(language = window.userLng || 'sk') {
 }
 
 const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
+const reviewMarkerAttribute = new RegExp(`\\s${REVIEW_MARKER}="\\d+"`, 'g');
+
+function codeExcerpt(html) {
+    const text = normalize(html.replace(reviewMarkerAttribute, ''));
+    return text.length > 180 ? text.slice(0, 179) + '…' : text;
+}
 
 /**
  * Resolves relative assets from the page directory because srcdoc inherits the editor URL.
@@ -68,13 +74,40 @@ function signature(element) {
         normalize(element.textContent).slice(0, 160)]);
 }
 
-function markElements(root) {
+/**
+ * Match the browser's element tree to HTML start tags, including repeated elements.
+ * The DOM alone loses line breaks in tags, comments and markup repaired by the parser.
+ * Leave implicit elements and divergent subtrees without a line instead of guessing.
+ */
+function reviewLocations(root, html, parser, injectedBase = null) {
+    const locations = new WeakMap();
+    if (!parser || !html) return locations;
+    const options = { sourceCodeLocationInfo: true, scriptingEnabled: false };
+    const tree = root.documentElement ? parser.parse(html, options) : parser.parseFragment(html, options);
+    function match(parent, parsed) {
+        const children = parsed.childNodes.filter(child => child.tagName);
+        // The sandbox may contain a fallback base that is absent from the server response.
+        const elements = parent === injectedBase?.parentNode ? [...parent.children].filter(element => element !== injectedBase) : parent.children;
+        if (elements.length !== children.length) return;
+        children.forEach((child, index) => {
+            const element = elements[index];
+            if (element.localName !== child.tagName) return;
+            const tag = child.sourceCodeLocation?.startTag;
+            if (tag) locations.set(element, tag);
+            if (element.childElementCount) match(element, child);
+        });
+    }
+    match(root, tree);
+    return locations;
+}
+
+function markElements(root, locations) {
     const sources = new Map(), occurrences = new Map();
     root.querySelectorAll('*').forEach((element, index) => {
         const key = signature(element), occurrence = occurrences.get(key) || 0;
         occurrences.set(key, occurrence + 1);
         const id = String(index);
-        sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, occurrence });
+        sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, occurrence, line: locations.get(element)?.startLine });
         element.setAttribute(REVIEW_MARKER, id);
     });
     return sources;
@@ -83,19 +116,20 @@ function markElements(root) {
 /**
  * Adds source markers to a detached preview, retaining full documents and fragment styles/scripts.
  * @param {string} html - Unsaved editor HTML, never modified in the live editor.
- * @returns {{html: string, sources: Map<string, {tag: string, signature: string, occurrence: number}>}} Preview HTML and source lookup.
+ * @param {Object} [parser] - HTML parser providing positions in the original editor source.
+ * @returns {{html: string, sources: Map<string, {tag: string, signature: string, occurrence: number, line?: number}>}} Preview HTML and source lookup.
  */
-export function markReviewSource(html) {
+export function markReviewSource(html, parser) {
     if (/^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s|(?:html|head|body)[\s>])/i.test(html)) {
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const sources = markElements(doc.body);
+        const sources = markElements(doc.body, reviewLocations(doc, html, parser));
         const doctype = doc.doctype ? new XMLSerializer().serializeToString(doc.doctype) + '\n' : '';
         return { html: doctype + doc.documentElement.outerHTML, sources };
     }
 
     const fragment = document.createElement('template');
     fragment.innerHTML = html;
-    const sources = markElements(fragment.content);
+    const sources = markElements(fragment.content, reviewLocations(fragment.content, html, parser));
     return { html: fragment.innerHTML, sources };
 }
 
@@ -222,7 +256,7 @@ export class EditorReview {
      * @param {string} url - Same-origin WebJET preview URL.
      * @param {number} generation - Identifies the scan so a reopened editor can reject a late response.
      * @param {string} pageUrl - Public URL used to resolve page-relative assets.
-     * @returns {Promise<Document>} Loaded document, or a rejection on timeout/cancellation/unavailable preview.
+     * @returns {Promise<Object>} Loaded document, original response and any base added for the sandbox.
      */
     async loadFrame(url, generation, pageUrl) {
         this.frame?.remove();
@@ -247,12 +281,29 @@ export class EditorReview {
                     if (!doc?.body || doc.URL !== 'about:srcdoc') throw new Error('Preview unavailable');
                     clearTimeout(timer);
                     this.cancelFrame = null;
-                    resolve(doc);
+                    resolve({ doc, html, injectedBase: frame.srcdoc === html ? null : doc.head.querySelector('base') });
                 } catch (error) { clearTimeout(timer); reject(error); }
             }, { once: true });
             frame.srcdoc = previewHtml(html, pageUrl);
             document.body.append(frame);
         });
+    }
+
+    /** CKEditor can finish initializing before the visible Page Builder document is readable. */
+    async waitForPageBuilder(editor) {
+        const frame = document.getElementById(`${editor.options.fieldid}-pageBuilderIframe`);
+        if (!frame || (frame.contentWindow?.pageBuilderReady && frame.contentDocument !== $(frame).data('pageBuilderPreviousDocument'))) return;
+        const { signal } = this.controller;
+        let finish;
+        const ready = new Promise(resolve => { finish = resolve; });
+        const onReady = event => { if (event.detail.document === frame.contentDocument) finish(); };
+        window.addEventListener('WJ.PageBuilder.ready', onReady);
+        signal.addEventListener('abort', finish);
+        try { await this.withTimeout(ready, 25000); }
+        finally {
+            window.removeEventListener('WJ.PageBuilder.ready', onReady);
+            signal.removeEventListener('abort', finish);
+        }
     }
 
     /**
@@ -268,13 +319,18 @@ export class EditorReview {
         this.results.setAttribute('aria-busy', 'true');
         this.status.textContent = t('running');
         try {
-            await this.withTimeout(this.editor.field('data').s.opts.wjeditorReadyPromise, 25000);
+            const options = this.editor.field('data').s.opts;
+            await this.withTimeout(options.wjeditorReadyPromise, 25000);
+            if (generation !== this.generation) return;
+            if (options.wjeditor?.editingMode === 'pageBuilder') await this.waitForPageBuilder(options.wjeditor);
             if (generation !== this.generation) return;
             const snapshot = reviewSnapshot(this.editor);
             if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
             const serialized = JSON.stringify(snapshot);
             const phrase = this.phrase.value;
-            const marked = markReviewSource(snapshot.data);
+            const parser = await import(/* webpackChunkName: "editor-review-parser" */ 'parse5').catch(() => null);
+            if (generation !== this.generation) return;
+            const marked = markReviewSource(snapshot.data, parser);
             const preview = { ...snapshot, data: marked.html };
             const response = await this.post('/preview/', JSON.stringify(preview));
             if (generation !== this.generation) return;
@@ -288,9 +344,12 @@ export class EditorReview {
             const pageUrl = httpUrl(path, publicBase)?.href;
             if (!pageUrl) throw new Error('Preview URL was not resolved');
             const headersPromise = this.post('/http-headers', serialized).catch(() => null);
-            const doc = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${encodeURIComponent(response.reviewId)}`, generation, pageUrl);
+            const { doc, html, injectedBase } = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${encodeURIComponent(response.reviewId)}`, generation, pageUrl);
             const headers = await headersPromise;
             if (generation !== this.generation) return;
+            // Locate tags in the same source the viewer displays, before the sandbox is discarded.
+            const previewSource = html.replace(reviewMarkerAttribute, '').replace(/\r\n?/g, '\n');
+            const locations = reviewLocations(doc, previewSource, parser, injectedBase);
             const seo = analyzeSeo(doc, { pageUrl, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '',
                 headersChecked: !!headers && typeof headers === 'object' && !headers.error && !headers.Location });
             let accessibility = null;
@@ -303,15 +362,16 @@ export class EditorReview {
                 if (axeLocale) engine.configure({ locale: axeLocale });
                 // Incomplete results remain review items; they are never counted as passing checks.
                 accessibility = await this.withTimeout(engine.run(doc, { runOnly: { type: 'tag', values: WCAG_TAGS },
-                    resultTypes: ['violations', 'incomplete', 'passes'], frameWaitTime: 3000 }), 30000);
+                    resultTypes: ['violations', 'incomplete', 'passes'], elementRef: true, frameWaitTime: 3000 }), 30000);
             } catch (error) { console.warn('Editor accessibility review failed', error); }
             if (generation !== this.generation) return;
             this.sources = marked.sources;
+            this.previewSource = previewSource;
             this.snapshot = snapshot;
             this.lastSnapshot = serialized;
             this.stale = false;
             this.panel.classList.remove('is-stale');
-            this.render(seo, accessibility, doc);
+            this.render(seo, accessibility, locations);
             this.status.textContent = t('checked', new Date().toLocaleTimeString(window.userLng === 'sk' ? 'sk' : undefined, { hour: '2-digit', minute: '2-digit' }));
             if (JSON.stringify(reviewSnapshot(this.editor)) !== serialized || this.phrase.value !== phrase) this.markStale();
         } catch (error) {
@@ -359,25 +419,76 @@ export class EditorReview {
         return row;
     }
 
-    target(element) {
-        const source = element?.closest(`[${REVIEW_MARKER}]`);
-        return source ? this.sources.get(source.getAttribute(REVIEW_MARKER)) : null;
+    /** Display the checked snapshot as inert text, including context around the exact opening tag. */
+    showPreviewSource({ startLine, startOffset, endOffset }, trigger) {
+        const dialog = node('dialog', 'wj-editor-review__source');
+        const header = node('div', 'wj-editor-review__heading');
+        const title = node('h2', '', t('previewLine', startLine));
+        title.id = `${this.panel.id}-source-title`;
+        dialog.setAttribute('aria-labelledby', title.id);
+        const close = button('', () => dialog.close(), 'x');
+        close.setAttribute('aria-label', WJ.translate('button.close'));
+        header.append(title, close);
+        const code = node('pre', 'wj-editor-review__source-code');
+        code.tabIndex = 0;
+        const lines = this.previewSource.split('\n');
+        const lineStart = this.previewSource.lastIndexOf('\n', startOffset) + 1;
+        const start = startOffset - lineStart, end = endOffset - lineStart;
+        let target;
+        lines.forEach((text, index) => {
+            const row = node('span');
+            row.dataset.line = index + 1;
+            if (index + 1 === startLine) {
+                row.className = 'is-current';
+                target = node('mark', '', text.slice(start, end));
+                row.append(text.slice(0, start), target, text.slice(end));
+            } else row.textContent = text;
+            code.append(row);
+        });
+        dialog.append(header, code);
+        // Keep Escape and scrolling inside the native dialog, away from the editor's shortcuts.
+        dialog.addEventListener('keydown', event => event.stopPropagation());
+        dialog.addEventListener('close', () => {
+            dialog.remove();
+            trigger.focus({ preventScroll: true });
+        });
+        this.panel.append(dialog);
+        dialog.showModal();
+        code.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
 
-    renderWcagRule(rule, status, doc) {
+    renderTarget(element, locations, { html, field }) {
+        // A generated application element may sit inside a marked, editable container.
+        // Only the marker on the actual finding identifies a line in the editor.
+        const source = this.sources.get(element?.getAttribute(REVIEW_MARKER));
+        const item = node('div', 'wj-editor-review__target');
+        const location = locations.get(element);
+        const setting = field && field !== 'template';
+        if (location) {
+            const open = button(t('previewLine', location.startLine), () => this.showPreviewSource(location, open), 'code', 'wj-editor-review__location');
+            open.setAttribute('aria-haspopup', 'dialog');
+            if (source?.line) open.append(node('span', '', t('contentLine', source.line)));
+            item.append(open);
+        } else if (source) {
+            item.append(node('span', 'wj-editor-review__hint', source.line ? t('contentLine', source.line) : t('content')));
+        }
+        const markup = element?.outerHTML || html;
+        if (markup) item.append(node('code', '', codeExcerpt(markup)));
+        if (source) {
+            item.append(button(t('showElement'), () => this.focusSource(source), 'focus-2'));
+        } else if (!setting) item.append(node('p', 'wj-editor-review__hint', t('template')));
+        return item;
+    }
+
+    renderWcagRule(rule, status, locations) {
         const translated = t(`axe.${rule.id}`);
         const title = translated.startsWith('editor.review.') ? rule.help : translated;
         const row = this.row(`${title} (${rule.nodes.length})`, status);
         const details = node('details');
         details.append(node('summary', '', t('details')));
         rule.nodes.forEach(finding => {
-            let element;
-            try { element = doc.querySelector(finding.target[0]); } catch (error) { /* Nested or shadow targets need manual inspection. */ }
-            const source = this.target(element);
-            const item = node('div', 'wj-editor-review__target');
-            item.append(node('span', 'wj-editor-review__hint', source ? t('content') : t('template')));
-            item.append(node('code', '', finding.html));
-            if (source) item.append(button(t('showElement'), () => this.focusSource(source), 'focus-2'));
+            const item = this.renderTarget(finding.element, locations, finding);
             item.append(node('p', 'wj-editor-review__hint', finding.failureSummary || rule.description));
             details.append(item);
         });
@@ -391,18 +502,18 @@ export class EditorReview {
         return row;
     }
 
-    render(seo, accessibility, doc) {
+    render(seo, accessibility, locations) {
         this.results.replaceChildren();
         const wcag = this.section(t('wcag'), accessibility?.violations.length, 'accessible');
         wcag.append(node('p', 'wj-editor-review__hint', t('wcagScope')));
         if (!accessibility) wcag.append(node('p', 'wj-editor-review__failure', t('wcagFailed')));
         else {
             if (!accessibility.violations.length) wcag.append(this.row(t('noViolations'), 'pass'));
-            accessibility.violations.forEach(rule => wcag.append(this.renderWcagRule(rule, 'error', doc)));
+            accessibility.violations.forEach(rule => wcag.append(this.renderWcagRule(rule, 'error', locations)));
             if (accessibility.incomplete.length) {
                 const incomplete = node('details', 'wj-editor-review__secondary');
                 incomplete.append(node('summary', '', t('manual', accessibility.incomplete.length)));
-                accessibility.incomplete.forEach(rule => incomplete.append(this.renderWcagRule(rule, 'review', doc)));
+                accessibility.incomplete.forEach(rule => incomplete.append(this.renderWcagRule(rule, 'review', locations)));
                 wcag.append(incomplete);
             }
         }
@@ -419,11 +530,13 @@ export class EditorReview {
         const priority = { error: 0, review: 1, info: 2, pass: 3 };
         [...seo.issues].sort((a, b) => priority[a.status] - priority[b.status]).forEach(issue => {
             const row = this.row(t(`seo.${issue.id}`, ...issue.params), issue.status);
-            const source = this.target(issue.element);
-            if (source) row.append(button(t('showElement'), () => this.focusSource(source), 'focus-2'));
-            else if (issue.field && issue.field !== 'template') row.append(button(t('settings'), () => this.focusField(issue.field), 'settings'));
-            else if (issue.element || issue.field === 'template') row.append(node('p', 'wj-editor-review__hint', t('template')));
-            (['error', 'review'].includes(issue.status) ? seoSection : additional).append(row);
+            const problem = ['error', 'review'].includes(issue.status);
+            if (problem || !issue.field) {
+                for (const element of issue.elements) row.append(this.renderTarget(element, locations, issue));
+            }
+            if (issue.field && issue.field !== 'template') row.append(button(WJ.translate('button.edit'), () => this.focusField(issue.field), 'pencil'));
+            else if (issue.field === 'template' && !issue.elements.length) row.append(node('p', 'wj-editor-review__hint', t('template')));
+            (problem ? seoSection : additional).append(row);
         });
         seoSection.append(additional);
     }
@@ -490,6 +603,6 @@ export class EditorReview {
         this.controller?.abort();
         this.panel?.remove(); this.toggleButton?.remove();
         this.modal?.classList.remove('wj-editor-review-open');
-        this.lastSnapshot = null; this.sources = null; this.busy = false; this.stale = false;
+        this.lastSnapshot = null; this.sources = null; this.previewSource = null; this.busy = false; this.stale = false;
     }
 }

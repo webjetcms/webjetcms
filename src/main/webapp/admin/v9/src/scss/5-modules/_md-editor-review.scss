@@ -88,6 +88,7 @@
         border-bottom: 1px solid $nice-gray-200;
         > .btn { margin: 8px 0 0 24px; }
         > p { margin: 5px 0 0 24px; }
+        > .wj-editor-review__target { margin: 6px 0 0 24px; }
         &.is-error > .wj-editor-review__finding-title > .ti { color: $danger; }
         &.is-review > .wj-editor-review__finding-title > .ti { color: #876000; }
         &.is-pass > .wj-editor-review__finding-title > .ti { color: #277440; }
@@ -101,9 +102,75 @@
     }
     .wj-editor-review__target {
         margin-bottom: 12px;
-        code { display: block; max-height: 88px; overflow: auto; overflow-wrap: anywhere; padding: 7px; margin: 5px 0; background: $nice-gray; color: $secondary; font-size: 11px; }
-        .btn { margin: 3px 0 8px; }
-        p { white-space: pre-line; }
+        overflow-wrap: anywhere;
+        code { display: block; white-space: normal; padding: 7px; margin: 4px 0; border-radius: 4px; background: $nice-gray; color: $secondary; font-size: 12px; user-select: all; }
+        .btn { margin-top: 3px; }
+        p { white-space: pre-line; margin: 5px 0 0; }
+    }
+    .wj-editor-review__location {
+        display: block;
+        width: fit-content;
+        max-width: 100%;
+        min-height: 24px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: $primary-hover;
+        font-size: 13px;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        .ti { margin-right: 5px; font-size: 16px; vertical-align: middle; }
+        span { display: block; }
+        &:hover { color: $secondary; }
+    }
+    .wj-editor-review__source {
+        width: min(1120px, 94vw);
+        height: min(840px, 90vh);
+        padding: 0;
+        border: 1px solid $nice-gray-300;
+        border-radius: 6px;
+        color: $secondary;
+        background: $white;
+        &[open] { display: flex; flex-direction: column; }
+        &::backdrop { background: rgba($secondary, .5); }
+        .wj-editor-review__heading { margin: 0; padding: 12px 16px; border-bottom: 1px solid $nice-gray-200; }
+    }
+    .wj-editor-review__source-code {
+        flex: 1;
+        overflow: auto;
+        overscroll-behavior: contain;
+        margin: 0;
+        padding: 8px 0;
+        font: 13px/1.6 $font-family-monospace;
+        color: inherit;
+        tab-size: 4;
+        text-align: left;
+        user-select: text;
+        &:focus-visible { outline-offset: -2px; }
+        > span {
+            display: block;
+            position: relative;
+            min-height: 1.6em;
+            padding: 0 12px 0 8ch;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            &::before {
+                content: attr(data-line);
+                position: absolute;
+                inset: 0 auto 0 0;
+                width: 7ch;
+                padding-right: 1ch;
+                border-right: 1px solid $nice-gray-200;
+                color: $gray-text;
+                background: $nice-gray;
+                text-align: right;
+                user-select: none;
+            }
+            &.is-current { background: rgba($warning, .22); }
+            &.is-current::before, mark { background: $warning; color: $secondary; font-weight: 700; }
+            mark { padding: 0; }
+        }
     }
     .wj-editor-review__secondary { margin-top: 8px; }
     .wj-editor-review__snippet {

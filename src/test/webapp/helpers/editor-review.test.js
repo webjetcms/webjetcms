@@ -7,6 +7,7 @@ const { JSDOM } = require('jsdom');
 
 const sourceRoot = path.resolve(__dirname, '../../../main/webapp/admin/v9/src/js');
 const axeRoot = path.resolve(sourceRoot, '../../node_modules/axe-core');
+const parser = require(path.resolve(sourceRoot, '../../node_modules/parse5'));
 const axeLocaleTemplate = require(path.join(axeRoot, 'locales/_template.json'));
 const read = file => fs.readFileSync(path.join(sourceRoot, file), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -41,6 +42,7 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const context = vm.createContext({ window, document: window.document, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer,
         URL, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
         clearInterval: window.clearInterval, ResizeObserver: class { observe() {} disconnect() {} },
+        loadParserForTest: async () => parser,
         loadAxeForTest: async () => ({ default: frameWindow => frameWindow.axe }),
         loadAxeLocaleForTest: async language => ({ default: require(path.join(sourceRoot, `pages/web-pages-list/review-locales/${language}.json`)) }),
         WJ: { translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
@@ -48,16 +50,17 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, words, phraseCount}); }`, context);
     const source = read('pages/web-pages-list/editor-review.js').replace(/^import .*$/gm, '').replace(/^export /gm, '')
+        .replace(/import\(\/\* webpackChunkName: "editor-review-parser" \*\/ 'parse5'\)/, 'loadParserForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-engine'\)/, 'loadAxeForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe-(sk|cs)" \*\/ '\.\/review-locales\/\1\.json'\)/g,
             (match, language) => `loadAxeLocaleForTest('${language}')`);
-    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, previewHtml, reviewSnapshot, markReviewSource, reviewAxeLocale, WCAG_TAGS}); }`, context);
+    vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, previewHtml, reviewSnapshot, markReviewSource, reviewLocations, reviewAxeLocale, WCAG_TAGS}); }`, context);
     const review = new context.EditorReview({ EDITOR: editor, DATA: { id: 'pages', url: '/admin/rest/web-pages' }, hasPermission: () => true });
     review.mount();
     const engine = { configure() {}, run: async () => ({ violations: [], incomplete: [], passes: [] }) };
     review.loadFrame = async () => {
         review.frame = { contentWindow: { axe: engine }, remove() {} };
-        return preview.window.document;
+        return { doc: preview.window.document, html: preview.serialize() };
     };
     t.after(() => { review.dispose(); window.close(); preview.window.close(); });
     const analyze = options => context.analyzeSeo(preview.window.document, { pageUrl: 'https://public.test/page/', ...options });
@@ -155,12 +158,13 @@ test('The actual axe engine renders translated contrast data, alternative fixes 
             });
             return incomplete ? undefined : false;
         } }] });
-        const options = { runOnly: { type: 'rule', values: ['color-contrast', 'image-alt'] } };
+        const options = { runOnly: { type: 'rule', values: ['color-contrast', 'image-alt'] }, elementRef: true };
         const result = await axe.run(preview.window.document, options);
         const contrast = result.violations.find(rule => rule.id === 'color-contrast').nodes[0].failureSummary;
         assert.ok(contrast.includes(contrastText), contrast);
         for (const value of ['2.87', '#ffffff', '#00a3e0', '14px', '4.5:1']) assert.ok(contrast.includes(value));
         assert.ok(result.violations.find(rule => rule.id === 'image-alt').nodes[0].failureSummary.includes(imageText));
+        assert.equal(result.violations.find(rule => rule.id === 'image-alt').nodes[0].element, preview.window.document.querySelector('img'));
         if (language !== 'en') assert.doesNotMatch(contrast, /Fix any|Element has|Expected contrast/);
         incomplete = true;
         const unverified = await axe.run(preview.window.document, options);
@@ -187,6 +191,115 @@ test('Source markers stay in the preview copy and distinguish identical repeated
     assert.match(marked.html, /data-wj-review-node="1"/);
     assert.equal(marked.sources.get('1').occurrence, 1);
     assert.doesNotMatch(f.editor.get('data'), /data-wj-review-node/);
+});
+
+test('Content lines refer to the original source before normalization, including repeated links and implicit table elements', t => {
+    const f = fixture(t);
+    const link = '<a href="#">Same</a>';
+    const body = ['<!-- <a href="#"> -->', '<table', ' class="test"><tr><td>', link, '<script>const text = "<a>";</script>', link, '</td></tr></table>'];
+    for (const prefix of [[], ['<!doctype html>', '<html><head><title>Title</title></head>', '<body>']]) {
+        const html = [...prefix, ...body].join('\r\n');
+        const { sources } = f.markReviewSource(html, parser);
+        const elements = [...sources.values()];
+        assert.deepEqual(elements.filter(item => item.tag === 'a').map(item => item.line), [4 + prefix.length, 6 + prefix.length]);
+        assert.equal(elements.find(item => item.tag === 'tbody').line, undefined);
+    }
+});
+
+test('SEO and WCAG report the actual link, distinguishing content and application HTML in the same block', async t => {
+    const f = fixture(t, '<main><h1>Title</h1></main>');
+    const link = '<a href="#"><span>Zaplatiť faktúru</span></a>';
+    const draft = '<section>\n' + link + '\n!INCLUDE(app)!\n</section>';
+    f.editor.field('data').get = () => draft;
+    f.engine.run = async (doc, options) => {
+        assert.equal(options.elementRef, true);
+        return { violations: [{ id: 'link-name', help: 'Check link', nodes: [...doc.querySelectorAll('a')].map(element => ({ element })) }], incomplete: [] };
+    };
+    const run = f.review.run(); await tick();
+    const marked = JSON.parse(f.requests[0].options.data).data;
+    f.preview.querySelector('main').innerHTML = '\n\n' + marked.replace('!INCLUDE(app)!', link);
+    f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({}); await run;
+    assert.match(f.review.status.textContent, /checked/);
+    for (const section of f.review.results.querySelectorAll('section')) {
+        const targets = [...section.querySelectorAll('.wj-editor-review__target')];
+        assert.equal(targets.length, 2);
+        assert.match(targets[0].textContent, /contentLine\.js 2/);
+        assert.match(targets[0].querySelector('button[aria-haspopup="dialog"]').textContent, /previewLine\.js 4/);
+        assert.ok(targets[0].querySelector('button.btn'));
+        assert.match(targets[1].textContent, /previewLine\.js 5/);
+        assert.match(targets[1].textContent, /template\.js/);
+        assert.ok(targets[1].querySelector('button[aria-haspopup="dialog"]'));
+        assert.equal(targets[1].querySelector('button.btn'), null);
+        for (const target of targets) assert.equal(target.querySelector('code').textContent, link);
+        assert.equal(section.querySelector('a[href="#"]'), null);
+    }
+    assert.equal(f.editor.get('data'), draft);
+});
+
+test('Preview source uses the last checked document and highlights the exact tag on a shared line as inert text', async t => {
+    const f = fixture(t);
+    const html = ['<!doctype html>', '<html><head><title>Page</title></head><body>', '<main>',
+        '<a href="#" data-wj-review-node="0">First</a> 😃 <a href="#" id="second">Second</a>',
+        '</main><script>example()</script>', '</body></html>'].join('\r\n');
+    const doc = new f.DOMParser().parseFromString(f.previewHtml(html, 'https://public.test/page/'), 'text/html');
+    f.review.loadFrame = async () => {
+        f.review.frame = { contentWindow: { axe: f.engine }, remove() {} };
+        return { doc, html, injectedBase: doc.head.querySelector('base') };
+    };
+    // JSDOM lacks native dialog and scrolling support. Browser tests cover focus and visibility.
+    f.window.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+    f.window.HTMLDialogElement.prototype.close = function() { this.dispatchEvent(new f.window.Event('close')); };
+    let scrolled;
+    f.window.HTMLElement.prototype.scrollIntoView = function() { scrolled = this; };
+    const run = f.review.run(); await tick();
+    f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({}); await run;
+    const buttons = f.review.results.querySelectorAll('button[aria-haspopup="dialog"]');
+    assert.equal(buttons.length, 2);
+    f.editor.set('data', '<p>Changed after the review</p>');
+    f.review.markStale();
+    buttons[1].click();
+    const dialog = f.review.panel.querySelector('dialog');
+    assert.equal(dialog.querySelector('mark'), scrolled);
+    assert.equal(scrolled.textContent, '<a href="#" id="second">');
+    assert.equal(scrolled.parentElement.dataset.line, '4');
+    assert.equal(dialog.querySelector('script,a,base'), null);
+    assert.equal([...dialog.querySelectorAll('pre > span')].map(row => row.textContent).join('\r\n'), html.replace(' data-wj-review-node="0"', ''));
+    assert.equal(f.requests.length, 2);
+    dialog.querySelector('button').click();
+    assert.equal(f.document.activeElement, buttons[1]);
+    assert.equal(dialog.isConnected, false);
+    buttons[0].click();
+    assert.equal(scrolled.textContent, '<a href="#">');
+    f.review.dispose();
+    assert.equal(f.document.querySelector('dialog'), null);
+    assert.equal(f.review.previewSource, null);
+});
+
+test('Duplicate and invalid metadata have excerpts while missing tags and header-only directives have no invented location', t => {
+    const f = fixture(t, '<main><p>Text</p></main>');
+    f.preview.head.insertAdjacentHTML('beforeend', '\n<link rel="canonical" href="/first">\n<link rel="canonical" href="/second">\n' +
+        '<script type="application/ld+json">broken' + 'x'.repeat(300) + '</script>');
+    const seo = f.analyze({ robotsHeader: 'noindex' });
+    const locations = f.reviewLocations(f.preview, f.preview.documentElement.outerHTML, parser);
+    f.review.sources = new Map();
+    f.review.render(seo, null, locations);
+    const row = id => [...f.review.results.querySelectorAll('.wj-editor-review__finding')].find(item => item.textContent.includes('seo.' + id + '.js'));
+    assert.deepEqual([...row('canonicalDuplicate').querySelectorAll('code')].map(code => code.textContent),
+        ['<link rel="canonical" href="/first">', '<link rel="canonical" href="/second">']);
+    const script = row('structuredInvalid').querySelector('code').textContent;
+    assert.equal(script.length, 180);
+    assert.match(script, /^<script type="application\/ld\+json">brokenx+…$/);
+    assert.equal(f.review.panel.querySelector('script'), null);
+    for (const id of ['headingMain', 'descriptionMissing', 'noindex']) assert.equal(row(id).querySelector('code'), null);
+    const edit = row('descriptionMissing').querySelector('button');
+    assert.equal(edit.textContent, 'button.edit');
+    assert.ok(edit.querySelector('.ti-pencil'));
+    let field;
+    f.review.focusField = name => { field = name; };
+    edit.click();
+    assert.equal(field, 'description');
 });
 
 test('Review serializes custom multiselects as strings while retaining collection fields and live values', t => {
@@ -273,6 +386,13 @@ test('Links distinguish internal/external URLs and validate local fragments with
     assert.equal(result.issues.find(x => x.id === 'linkFragment').params[0], 'missing');
 });
 
+test('Icon links on the same line use their labels and image alternatives to distinguish findings', t => {
+    const f = fixture(t, '<main><a href="#" aria-label="App Store"><img alt=""></a><a href="#"><img alt="Google Play"></a><a href="#"></a></main>');
+    const issues = f.analyze().issues.filter(issue => issue.id.startsWith('linkEmpty'));
+    assert.deepEqual(Array.from(issues, issue => issue.params[0]), ['App Store', 'Google Play', '']);
+    assert.equal(issues[2].id, 'linkEmptyUnnamed');
+});
+
 test('Decorative images count as having alt; invalid JSON-LD and heading jumps are separate findings', t => {
     const f = fixture(t, '<main><h1>Title</h1><h3>Jump</h3><img alt="" src="decorative.png"><img src="photo.png"></main><script type="application/ld+json">broken</script>');
     const result = f.analyze();
@@ -305,6 +425,27 @@ test('A failed content read stops the review before previewing', async t => {
     await f.review.run();
     assert.equal(f.requests.length, 0);
     assert.match(f.review.status.textContent, /failed/);
+});
+
+test('An early review waits for its own Page Builder document and stops waiting when the editor closes', async t => {
+    const f = fixture(t);
+    const frame = f.document.createElement('iframe');
+    frame.id = 'data-pageBuilderIframe';
+    f.document.body.append(frame);
+    f.editor.field('data').s.opts.wjeditor = { editingMode: 'pageBuilder', options: { fieldid: 'data' } };
+    const ready = document => f.window.dispatchEvent(new f.window.CustomEvent('WJ.PageBuilder.ready', { detail: { document } }));
+    const closing = f.review.run(); await tick();
+    f.review.dispose(); await closing;
+    f.review.mount();
+    const run = f.review.run(); await tick();
+    ready(f.document); await tick();
+    assert.equal(f.requests.length, 0);
+    frame.contentWindow.pageBuilderReady = true;
+    ready(frame.contentDocument); await tick();
+    assert.equal(f.requests.length, 1);
+    f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({}); await run;
+    assert.match(f.review.status.textContent, /checked/);
 });
 
 test('Closing while the preview is pending aborts work and prevents stale results attaching to a reopened editor', async t => {
@@ -396,8 +537,10 @@ test('Finding content is escaped and incomplete WCAG checks remain explicitly un
     const f = fixture(t);
     f.review.sources = new Map();
     const html = '<img src=x onerror=alert(1)>';
-    f.review.render(f.analyze(), { violations: [], incomplete: [{ id: 'image-alt', help: html, nodes: [{ html, target: ['img'], failureSummary: html }] }] }, f.preview);
+    f.review.render(f.analyze(), { violations: [], incomplete: [{ id: 'image-alt', help: html, nodes: [{ html, target: ['img'], failureSummary: html }] }] }, new WeakMap());
     assert.equal(f.review.panel.querySelectorAll('img').length, 0);
+    assert.equal(f.review.results.querySelector('code').textContent, html);
+    assert.equal(f.review.results.querySelector('.wj-editor-review__location'), null);
     assert.match(f.review.results.textContent, /manual/);
     assert.ok(f.review.results.querySelector('.is-review'));
 });

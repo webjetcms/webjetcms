@@ -52,6 +52,7 @@
         "jszip": "^3.10.1",
         "moment": "^2.31.0",
         "numeral": "^2.0.6",
+        "parse5": "7.3.0",
         "smooth-scrollbar": "^8.8.4",
         "toastr": "^2.1.4",
         "webjetdatatables-node-module": "file:npm_packages/webjetdatatables/webjetdatatables-node-module-1.0.0.tgz",
