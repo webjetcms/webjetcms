@@ -1054,6 +1054,8 @@ public class Constants {
 
 		setString("dmailWhitelistImageDomains", "track.adform.net", MOD_DMAIL,
 				"Zoznam domen oddelenych ciarkou, pre ktore sa nebude inlinovat obrazok do emailu (napr. kvoli statistike otvorenia emailu)");
+		setString("dmailAllowedImageDownloadDomains", "", MOD_DMAIL,
+				"Comma-separated domains allowed for HTTP/HTTPS inline image downloads before natUrlTranslate. Empty disables downloads. dmailWhitelistImageDomains takes precedence.");
 
 		// 7.3
 		setBoolean("luceneUpdateSpellCheck", false, mods(MOD_SEARCH, MOD_SECURITY),

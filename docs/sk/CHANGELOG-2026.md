@@ -970,6 +970,7 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 
 > Opravná verzia pôvodnej verzie 2026.0.
 
+- [Hromadný email](redactor/apps/dmail/campaings/how-sender-works.md) - **po aktualizácii WebJET predvolene nesťahuje obrázky cez HTTP ani HTTPS.** Obrázky s absolútnou URL a náhľady z `/thumb/` zostanú v e-maile ako externé odkazy. Ak ich chcete naďalej prikladať priamo do tela e-mailu, do predvolene prázdnej konfiguračnej premennej `dmailAllowedImageDownloadDomains` zadajte presné názvy povolených domén oddelené čiarkou, napr. `www.example.sk,cdn.example.sk`. Pre náhľady z `/thumb/` povoľte doménu stránky. Domény uvedené v `dmailWhitelistImageDomains` zostávajú zo sťahovania vylúčené (#471).
 - Administrácia - pri opakovanom zobrazovaní náhľadov stránok s formulármi sa v otvorenej karte mohla zobraziť chyba neplatného CSRF tokenu. Po prvom úspešnom overení pri AJAX požiadavke sa token uchováva oddelene od nových formulárových tokenov. Limit `csrfMaxTokensInSession` platí pre každý zoznam samostatne (#450).
 - Vyhľadávanie - opravený cieľ formulára a stránkovanie Lucene pri chýbajúcom ID v relácii. Bez výrazu alebo jazyka vráti dopĺňanie prázdny zoznam návrhov (#427).
 - Vyhľadávanie - naplánované úlohy sa po štarte spúšťajú až po dokončení inicializácie WebJETu. Ak je zapnuté vykonávanie aplikácií pri indexovaní (`fulltextExecuteApps`) a Stripes nie je dostupný, existujúci Lucene index stránok sa pri pokuse o preindexovanie zachová.

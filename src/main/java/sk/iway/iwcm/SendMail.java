@@ -1,7 +1,12 @@
 package sk.iway.iwcm;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+import org.jsoup.parser.Parser;
+
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.helpers.DataSanitizer;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
@@ -13,18 +18,19 @@ import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 import sk.iway.iwcm.utils.Pair;
 
 import jakarta.activation.DataHandler;
+import jakarta.activation.DataSource;
 import jakarta.activation.FileDataSource;
-import jakarta.activation.URLDataSource;
 import jakarta.mail.*;
 import jakarta.mail.internet.*;
+import jakarta.mail.util.ByteArrayDataSource;
 import jakarta.servlet.http.HttpServletRequest;
-import javax.swing.text.Document;
-import javax.swing.text.EditorKit;
-import javax.swing.text.ElementIterator;
-import javax.swing.text.html.HTML;
-import javax.swing.text.html.HTMLEditorKit;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.*;
-import java.net.URL;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -32,6 +38,11 @@ import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.*;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 //import sk.iway.intranet.dms.DmsNotify;
 
@@ -50,6 +61,11 @@ public class SendMail
     	public static final String AUTOREPLY_SUBJECT = "AUTOREPLY-";
 	public static final String EMAIL_PROTECTION_SENDER_KEY = "emailProtectionSenderEmail";
 	public static final String EMAIL_PROTECTION_SENDER_NAME_KEY = "emailProtectionSenderName";
+	private static final Set<String> INLINE_IMAGE_ROOTS = Set.of("/images/", "/files/", "/templates/");
+	private static final Pattern URL_SCHEME = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*:");
+	private static final Pattern IMAGE_URL_ATTRIBUTE = Pattern.compile("(\\s(?i:src|background)\\s*=\\s*)([\"']?)([^<>]*?)\\2(?=\\s|/?>|$)");
+	private static final Pattern STYLE_ATTRIBUTE = Pattern.compile("\\s(?i:style)\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'<>]+)(?=[^<>]*>)");
+	private static final Pattern CSS_URL = Pattern.compile("(\\b(?i:url)\\(\\s*)([\"']?)([^<>]*?)\\2(?=\\s*\\))");
 
 	public static boolean send(String fromName, String fromEmail, String toEmail, String subject, String text)
 	{
@@ -622,54 +638,18 @@ public class SendMail
 	 */
 	public static List<String> getInlineAttachments(String htmlCode)
 	{
-		//Logger.println(this,"Getting INLINE attachments from mail");
-		EditorKit kit = new HTMLEditorKit();
-		Document doc = kit.createDefaultDocument();
-		// The Document class does not yet
-		// handle charset's properly.
-		doc.putProperty("IgnoreCharsetDirective", Boolean.TRUE);
+		if (Tools.isEmpty(htmlCode)) return new ArrayList<>();
 
-		List<String> att = new ArrayList<>();
-		try
+		Set<String> attachments = new LinkedHashSet<>();
+		for (Element element : Jsoup.parse(htmlCode).select("img[src], [background]"))
 		{
-			// Create a reader on the HTML content.
-			Reader rd = new StringReader(htmlCode);
-			// Parse the HTML.
-			kit.read(rd, doc, 0);
-			// Iterate through the elements
-			// of the HTML document.
-			ElementIterator it = new ElementIterator(doc);
-			javax.swing.text.Element elem;
-			while ((elem = it.next()) != null)
-			{
-				if (elem.getName().equals("img"))
-				{
-					String src = (String) elem.getAttributes().getAttribute(HTML.Attribute.SRC);
-					if (Tools.isEmpty(src))
-					{
-						continue;
-					}
-					//Logger.println(this,src);
-					if (att.contains(src)==false) att.add(src);
-				}
-				//jeeff: test na atribut background
-				if (elem.getAttributes().getAttribute(HTML.Attribute.BACKGROUND) != null)
-				{
-					String src = (String) elem.getAttributes().getAttribute(HTML.Attribute.BACKGROUND);
-					if (Tools.isEmpty(src))
-					{
-						continue;
-					}
-					//Logger.println(this,src);
-					if (att.contains(src)==false) att.add(src);
-				}
-			}
+			if ("img".equals(element.normalName()) && Tools.isNotEmpty(element.attr("src")))
+				attachments.add(element.attr("src"));
+
+			if (Tools.isNotEmpty(element.attr("background")))
+				attachments.add(element.attr("background"));
 		}
-		catch (Exception e)
-		{
-			sk.iway.iwcm.Logger.error(e);
-		}
-		return(att);
+		return new ArrayList<>(attachments);
 	}
 
 	/**
@@ -684,7 +664,7 @@ public class SendMail
 	 * @return message body with embedded image references replaced by content IDs
 	 * @throws Exception retained by the legacy signature; processing failures are logged internally
 	 */
-	private static String putInlineAttachments(Multipart atts, Multipart related, String message, String baseHref) throws Exception
+	static String putInlineAttachments(Multipart atts, Multipart related, String message, String baseHref) throws Exception
 	{
 		String rt = message;
 		try
@@ -694,44 +674,31 @@ public class SendMail
 			Iterator<String> iter = att.iterator();
 			String url;
 			IwcmFile f;
-			FileDataSource fds;
-			URL u;
-			URLDataSource uds;
-			MimeBodyPart at;
+			boolean dmailDisableInlineImages = Constants.getBoolean("dmailDisableInlineImages");
+			String trackGif = Constants.getString("dmailTrackopenGif");
+			Set<String> downloadDomains = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+			Collections.addAll(downloadDomains, Constants.getArray("dmailAllowedImageDownloadDomains"));
+			for (String domain : Constants.getArray("dmailWhitelistImageDomains")) downloadDomains.remove(domain);
+			int remaining = (int) Math.min(Constants.getLong("maxSizeOfAttachments"), Integer.MAX_VALUE - 1);
 			while (iter.hasNext())
 			{
 				url = iter.next();
-				if (url.startsWith("http"))
+				if (url.startsWith("//")) continue;
+				boolean absolute = URL_SCHEME.matcher(url).lookingAt();
+				boolean inline = !dmailDisableInlineImages && (Tools.isEmpty(trackGif) || !url.contains(trackGif));
+				DataSource source = null;
+				byte[] downloaded = null;
+				int slash = url.indexOf('/', 1);
+				String root = slash < 0 ? "" : url.substring(0, slash + 1);
+				if (inline && INLINE_IMAGE_ROOTS.contains(root))
 				{
-					//url = sk.iway.URLPathEncoder.encode(url);
-					url = Tools.replace(url, " ", "%20");
-
-					//inline attachment
-					String downloadUrl = url;
-					downloadUrl = Tools.natUrl(downloadUrl);
-					u = new URL(downloadUrl);
-
-					Logger.println(SendMail.class,"ATT url: " + downloadUrl);
-					uds = new URLDataSource(u);
-					at = new MimeBodyPart();
-					at.setDataHandler(new DataHandler(uds));
-				}
-				else
-				{
-					if (url.charAt(0)!='/')
-					{
-						url = "/" + url; //NOSONAR
-					}
-
 					//ak mame multidomain fixni cesty
 					String localUrl = url;
-					//tento try neodstranujte, moze nastat indexOufOfBounds v casti baseHref.indexOf
 					try
 					{
 						if (Tools.isNotEmpty(baseHref))
 						{
-							String domain = baseHref.substring(baseHref.indexOf("://"));
-							if (domain.indexOf(':')!=-1) domain = domain.substring(0, domain.indexOf(':'));
+							String domain = URI.create(baseHref).getHost();
 							localUrl = MultiDomainFilter.rewriteUrlToLocal(url, MultiDomainFilter.getDomainAlias(domain));
 							Logger.debug(SendMail.class, "Trying to fix multidomain: url="+url+" local="+localUrl+" domain="+domain+" basehref="+baseHref);
 						}
@@ -741,9 +708,9 @@ public class SendMail
 						sk.iway.iwcm.Logger.error(ex);
 					}
 
-					f = new IwcmFile((Tools.getRealPath(localUrl)));
+					f = getInlineImageFile(localUrl, root);
 
-					if (IwcmFsDB.useDBStorage(localUrl) && f.exists())
+					if (f != null && IwcmFsDB.useDBStorage(localUrl) && f.exists())
 					{
 						File tempFile = new File(IwcmFsDB.getTempFilePath(f.getPath()));
 						if (tempFile.exists()==false || tempFile.lastModified() > f.lastModified())
@@ -752,86 +719,55 @@ public class SendMail
 						}
 					}
 
-					if (f.exists() && f.canRead() && f.isFile())
+					if (f != null && f.exists() && f.canRead() && f.isFile())
 					{
 						Logger.println(SendMail.class,"ATT file: " + url + " path="+f.getAbsolutePath());
 						if (f.isS3())
 						{
-							fds = new IwcmFileDataSource(f);
+							source = new IwcmFileDataSource(f);
 						}
 						else if (IwcmFsDB.useDBStorage(url))
 						{
-							fds = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
+							source = new FileDataSource(new File(IwcmFsDB.getTempFilePath(f.getPath())));
 						}
 						else
 						{
-							fds = new FileDataSource(new File(f.getAbsolutePath()));
+							source = new FileDataSource(new File(f.getAbsolutePath()));
 						}
-
-						at = new MimeBodyPart();
-						at.setDataHandler(new DataHandler(fds));
 					}
-					else
+				}
+				else if (inline && !downloadDomains.isEmpty() && remaining > 0
+						&& (absolute || ("/thumb/".equals(root) && Tools.isNotEmpty(baseHref))))
+				{
+					downloaded = downloadInlineImage(absolute ? url : baseHref + url, downloadDomains, remaining);
+					if (downloaded != null)
 					{
-						//je to nejaky virtualny obrazok, je mozne ho asi len stiahnut
-						url = Tools.replace(url, " ", "%20");
-
-						//inline attachment
-						String downloadUrl = url;
-						if (url.indexOf("http")==-1)
-						{
-							downloadUrl = baseHref + url;
-						}
-
-						Logger.debug(SendMail.class,"ATT url: " + downloadUrl);
-
-						downloadUrl = Tools.natUrl(downloadUrl);
-						u = new URL(downloadUrl);
-
-						// codeql[java/ssrf] With serverBeyoundProxy=true, baseHref relies on a trusted proxy as the only entry point. It must overwrite X-Forwarded-Host with a validated site host.
-						uds = new URLDataSource(u);
-						at = new MimeBodyPart();
-						at.setDataHandler(new DataHandler(uds));
+						String name = onlyFile(url);
+						ByteArrayDataSource image = new ByteArrayDataSource(downloaded, URLConnection.guessContentTypeFromName(name));
+						image.setName(name);
+						source = image;
 					}
 				}
 
-				//ponechame povodne URL obrazku
-				boolean dmailDisableInlineImages = Constants.getBoolean("dmailDisableInlineImages");
-				String trackGif = Constants.getString("dmailTrackopenGif");
-
-				boolean whitelisted = false;
-				String dmailWhitelistImageDomains = Constants.getString("dmailWhitelistImageDomains");
-				if (Tools.isNotEmpty(dmailWhitelistImageDomains) && url.startsWith("http"))
+				if (source == null || !isInlineImage(source))
 				{
-					try
+					if (!absolute && Tools.isNotEmpty(baseHref))
 					{
-						String domain = url.substring(url.indexOf(":")+3, url.indexOf("/", 8));
-						Logger.debug(SendMail.class, "Testing whitelist domain:"+domain);
-						if (dmailWhitelistImageDomains.indexOf(domain)!=-1) whitelisted = true;
-					}
-					catch (Exception e)
-					{
-						sk.iway.iwcm.Logger.error(e);
-					}
-				}
-
-				if(dmailDisableInlineImages || (Tools.isNotEmpty(trackGif) && url.indexOf(trackGif)!=-1) || whitelisted)
-				{
-					if (url.indexOf("http")==-1)
-					{
-						url = Tools.replace(url, "%20", " ");
-						String newUrl = baseHref + url;
-						rt = Tools.replace(rt, url, newUrl);
+						String prefix = baseHref + (url.startsWith("/") ? "" : "/");
+						rt = replaceImageUrl(rt, url, raw -> prefix + raw);
 					}
 				}
 				else
 				{
-					String hash = putAsInline(rt, url);
+					String hash = String.valueOf(url.hashCode());
 					Logger.println(SendMail.class,"hash: " + hash);
-					if (hash != null && at != null)
+					String updated = replaceImageUrl(rt, url, raw -> "cid:WebJET." + hash);
+					if (!updated.equals(rt))
 					{
-						rt = Tools.replace(rt, url, "cid:WebJET." + hash);
+						rt = updated;
 
+						MimeBodyPart at = new MimeBodyPart();
+						at.setDataHandler(new DataHandler(source));
 						String onlyFile = onlyFile(url);
 						if (onlyFile!=null && onlyFile.toLowerCase().endsWith(".png"))
 						{
@@ -842,6 +778,7 @@ public class SendMail
 						at.setHeader("Content-ID", "<WebJET." + hash + ">");
 						at.setHeader("Content-Disposition", "inline;\n filename=\""+onlyFile+"\"");
 						related.addBodyPart(at);
+						if (downloaded != null) remaining -= downloaded.length;
 						Logger.println(SendMail.class,"pridane");
 					}
 				}
@@ -856,6 +793,102 @@ public class SendMail
 
 		}
 		return rt;
+	}
+
+	/** Compare decoded URLs but preserve each attribute's original encoding when adding the domain. */
+	private static String replaceImageUrl(String message, String url, UnaryOperator<String> replacement)
+	{
+		Function<MatchResult, String> replace = match -> {
+			String raw = match.group(3);
+			String decoded = raw.contains("&") ? Parser.unescapeEntities(raw, true) : raw;
+			if (!url.equals(decoded)) return "$0";
+			return "$1$2" + Matcher.quoteReplacement(replacement.apply(raw)) + "$2";
+		};
+		String updated = IMAGE_URL_ATTRIBUTE.matcher(message).replaceAll(replace);
+		return STYLE_ATTRIBUTE.matcher(updated).replaceAll(style ->
+			Matcher.quoteReplacement(CSS_URL.matcher(style.group()).replaceAll(replace)));
+	}
+
+	/** Check the resolved file as well as the URL, including symlinks and encoded paths. */
+	private static IwcmFile getInlineImageFile(String url, String root)
+	{
+		try
+		{
+			String path = URI.create(url.replace(" ", "%20")).getPath();
+			if (!path.startsWith(root)) return null;
+			if (path.contains("\\") || path.contains("//") || path.chars().anyMatch(Character::isISOControl)
+					|| FileBrowserTools.hasForbiddenSymbol(path) || !FileTools.isImage(path)) return null;
+
+			File directory = new File(Tools.getRealPath(root)).getCanonicalFile();
+			File image = new File(Tools.getRealPath(path)).getCanonicalFile();
+			if (image.toPath().startsWith(directory.toPath()) && FileTools.isImage(image.getName())) return new IwcmFile(image);
+		}
+		catch (IOException | IllegalArgumentException ex)
+		{
+			Logger.debug(SendMail.class, "Invalid inline image path");
+		}
+		return null;
+	}
+
+	/** Check the public domain before applying the administrator's local routing rules. */
+	private static byte[] downloadInlineImage(String url, Set<String> domains, int remaining)
+	{
+		HttpURLConnection connection = null;
+		try
+		{
+			URI original = URI.create(url.replace(" ", "%20"));
+			if (!isHttpUrl(original) || !domains.contains(original.getHost()) || !FileTools.isImage(original.getPath())) return null;
+			URI target = URI.create(Tools.natUrl(original.toString()));
+			if (!isHttpUrl(target)) return null;
+
+			connection = (HttpURLConnection) target.toURL().openConnection();
+			connection.setInstanceFollowRedirects(false);
+			connection.setConnectTimeout(5000);
+			connection.setReadTimeout(5000);
+			if (connection.getResponseCode() != HttpURLConnection.HTTP_OK || connection.getContentLengthLong() > remaining) return null;
+			try (InputStream input = connection.getInputStream())
+			{
+				byte[] data = input.readNBytes(remaining + 1);
+				return data.length <= remaining ? data : null;
+			}
+		}
+		catch (IOException | IllegalArgumentException ex)
+		{
+			Logger.debug(SendMail.class, "Could not download inline image");
+			return null;
+		}
+		finally
+		{
+			if (connection != null) connection.disconnect();
+		}
+	}
+
+	private static boolean isHttpUrl(URI uri)
+	{
+		return uri.getHost() != null && uri.getUserInfo() == null
+				&& ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()));
+	}
+
+	/** Verify the image header against the extension without decoding the full bitmap. */
+	private static boolean isInlineImage(DataSource source)
+	{
+		Iterator<ImageReader> readers = ImageIO.getImageReadersBySuffix(FileTools.getFileExtension(source.getName()));
+		if (!readers.hasNext()) return false;
+		ImageReader reader = readers.next();
+		try (InputStream stream = source.getInputStream(); MemoryCacheImageInputStream input = new MemoryCacheImageInputStream(stream))
+		{
+			if (!reader.getOriginatingProvider().canDecodeInput(input)) return false;
+			reader.setInput(input, true, true);
+			return reader.getWidth(0) > 0 && reader.getHeight(0) > 0;
+		}
+		catch (IOException | IllegalArgumentException ex)
+		{
+			return false;
+		}
+		finally
+		{
+			reader.dispose();
+		}
 	}
 
 	/**
@@ -968,28 +1001,6 @@ public class SendMail
 
 		return false;
 	}
-
-	/**
-	 * Computes a content-ID hash for an inline resource referenced by the message.
-	 *
-	 * @param message message body to inspect
-	 * @param iurl inline resource URL
-	 * @return the URL hash when it occurs in the message, or {@code null} otherwise
-	 */
-	private static String putAsInline(String message, String iurl)
-	{
-		String rt = null;
-		if (message.indexOf(iurl) != -1)
-		{
-			rt = String.valueOf(iurl.hashCode());
-			// nemozeme pouzit replace all pretoze "regular expression" je aktivne
-			// aj
-			// na X? a to moze byt sucast URL
-			// message = replaceAll(message,iurl,"cid:"+rt);
-		}
-		return rt;
-	}
-
 
 	/**
 	 * Extracts and sanitizes a file name from a path or URL.
