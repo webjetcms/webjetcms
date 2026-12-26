@@ -215,7 +215,8 @@ public class AiTempFileStorage {
     }
 
     public static void removeOldTempFiles(int hours) throws IOException {
-        Path tempFileFolder = getFileFolder();
+        Path tempFileFolder = Path.of(Tools.getRealPath(AI_FILE_DIR));
+        if (!Files.isDirectory(tempFileFolder)) return;
 
         Long timestamp = new Date().getTime() - (hours * 60 * 60 * 1000);
 

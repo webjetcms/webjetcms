@@ -20,6 +20,7 @@ Vysvětlení použitých piktogramů:
 - [ ] Doplnit v CMS nastavení základní URL API zvlášť pro OpenAI, Gemini a OpenRouter.
 - [ ] Přidat podporu protokolu MCP (Model Context Protocol) pro propojení WebJET CMS s externími nástroji umělé inteligence.
 - [ ] Přihlašování - přidat nastavení, kterým správce vypne lokální přihlášení v administraci iv zákaznické zóně. Po zapnutí má server povolit výhradně firemní SSO přes OAuth2 iv nasazeních, kde zaměstnanci a zákazníci používají různé poskytovatele identity.
+- [ ] [Lucene v Kubernetes](redactor/apps/search/README.md#výměna-podů-v-kubernetes) - při startu uzlu vytvořit chybějící jazykové indexy na pozadí, do té doby vyhledávat v databázi a po ochranné lhůtě čistit nepoužívané adresáře zaniklých uzlů.
 
 ## SEO a GEO – možnosti
 

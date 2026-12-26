@@ -59,7 +59,7 @@ class FileArchiveExportTest {
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var s3 = mockStatic(S3Storage.class)) {
             constants.when(Constants::getServletContext).thenReturn(web);
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(exports.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(exports.toString());
             constants.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(useS3);
             constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(false);
             s3.when(S3Storage::getInstance).thenReturn(storage);
@@ -105,7 +105,7 @@ class FileArchiveExportTest {
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var domains = mockStatic(CloudToolsForCore.class);
              var groups = mockStatic(GroupsDB.class)) {
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(temp.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(temp.toString());
             constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
             domains.when(CloudToolsForCore::getDomainName).thenReturn("first.example");
             groups.when(() -> GroupsDB.getDomainId("first.example")).thenReturn(1);

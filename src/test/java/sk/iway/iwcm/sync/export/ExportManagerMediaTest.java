@@ -65,7 +65,7 @@ class ExportManagerMediaTest {
         }
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var groups = mockStatic(GroupsDB.class)) {
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(storage.toString());
             var cache = mock(GroupsDB.class);
             groups.when(GroupsDB::getInstance).thenReturn(cache);
             when(cache.getGroup(anyInt())).thenReturn(new GroupDetails());
@@ -103,7 +103,7 @@ class ExportManagerMediaTest {
         Path directory = Files.createDirectories(storage.resolve(id));
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var groups = mockStatic(GroupsDB.class)) {
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(storage.toString());
             constants.when(Constants::getInstallName).thenReturn("cloud");
             groups.when(GroupsDB::getInstance).thenReturn(cache);
             when(cache.getGroup(42)).thenReturn(new GroupDetails());
@@ -200,7 +200,7 @@ class ExportManagerMediaTest {
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
              var groups = mockStatic(GroupsDB.class);
              var domains = mockStatic(CloudToolsForCore.class)) {
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(storage.toString());
             constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
             groups.when(GroupsDB::getInstance).thenReturn(cache);
             groups.when(() -> GroupsDB.isGroupEditable(admin, 42)).thenReturn(true);
@@ -231,7 +231,7 @@ class ExportManagerMediaTest {
     @Test
     void keepsRollbackVersionsSeparateAndAcceptsMigratedNames(@TempDir Path storage) throws Exception {
         try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(storage.toString());
             assertEquals(storage.resolve("rollback"), SyncExportStorage.rollbackDirectory());
             SyncExportStorage.writeRollback(42, "first");
             SyncExportStorage.writeRollback(42, "second");
@@ -306,7 +306,7 @@ class ExportManagerMediaTest {
              var messages = mockStatic(Prop.class)) {
             constants.when(Constants::getServletContext).thenReturn(servletContext);
             constants.when(Constants::getInstallName).thenReturn("test");
-            constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(webRoot.toString());
+            constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(webRoot.toString());
             when(groupCache.getGroup(42)).thenReturn(folder);
             groups.when(GroupsDB::getInstance).thenReturn(groupCache);
             groups.when(() -> GroupsDB.isGroupEditable(admin, 42)).thenReturn(true);

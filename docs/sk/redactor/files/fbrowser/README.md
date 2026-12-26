@@ -174,4 +174,25 @@ Ak administrácia beží na viacerých serveroch, nastavte smerovanie požiadavi
 
 ![](move-confirm.png)
 
-- Po nastavení konf. premennej `iwfs_useVersioning` na `true` sa začne zapisovať história zmien v súboroch (každý súbor sa po nahratí a pred prepísaním archivuje do priečinka `/WEB-INF/libfilehistory`). Zoznam je dostupný v prieskumníku v kontextovom menu Nastavenie súboru s možnosťou porovnania, zobrazenia historickej verzie a vrátenia zmeny. Cestu `/WEB-INF/libfilehistory` viete upraviť v konfiguračnej premennej `fileHistoryPath`, ak súbory potrebujete ukladať napr. na sieťový disk.
+### História súborov
+
+Históriu zmien zapnete nastavením `iwfs_useVersioning=true`. V kontextovom menu prieskumníka vyberte **Nastavenie súboru**. Uložené verzie môžete zobraziť, porovnať a obnoviť.
+
+Ak ponecháte `fileHistoryPath=/WEB-INF/libfilehistory/` a nastavíte `cloudStaticFilesDir`, WebJET CMS ukladá verzie súborov do [externého adresára domény](../../../install/architecture.md#zdieľanie-statických-súborov-medzi-uzlami). Bez nastaveného `cloudStaticFilesDir` zostáva predvolený priečinok v adresári webovej aplikácie. Vlastná cesta v `fileHistoryPath` si zachová doterajšie umiestnenie.
+
+#### Presun histórie pri aktualizácii
+
+Ak sa pri aktualizácii zmení umiestnenie histórie, **WebJET CMS staršie verzie automaticky nepresunie**. Aby ste ich mohli zobraziť a obnoviť, počas odstávky postupujte nasledovne.
+
+1. Zálohujte pôvodný priečinok `WEB-INF/libfilehistory/` a tabuľku `file_history`.
+2. Pre každú uloženú verziu určte doménu podľa `file_history.domain_id`. Pri starších záznamoch s predvolenou hodnotou `1` overte, ktorej doméne súbor patrí.
+3. Skopírujte súbor do externého adresára príslušnej domény. Zachovajte cestu z `history_path` a názov súboru z `file_history_id`. Ak už používate delenie údajov podľa domén, záznamy v databáze ponechajte bez zmeny. Ak súčasne zapínate `enableStaticFilesExternalDir=true`, overte aj správnosť hodnoty `domain_id` v tabuľke `file_history`.
+4. Po nasadení overte v prieskumníku, že na každej doméne otvoríte staršiu verziu a pri zmene súboru pribudne nová verzia.
+
+Napríklad pri `cloudStaticFilesDir=/mnt/cluster/static-files/` presuňte verziu `123` s cestou `/WEB-INF/libfilehistory/images/` pre doménu `www.example.sk` do príslušného priečinka podľa typu inštalácie.
+
+| Nastavenie | Cieľový súbor |
+| --- | --- |
+| `multiDomainEnabled=true` | `/mnt/cluster/static-files/example.sk/WEB-INF/libfilehistory/images/123` |
+| `multiDomainEnabled=true`, inštalácia `cloud` | `/mnt/cluster/static-files/e/x/a/example.sk/WEB-INF/libfilehistory/images/123` |
+| `multiDomainEnabled=false` | `/mnt/cluster/static-files/defaulthost/WEB-INF/libfilehistory/images/123` |

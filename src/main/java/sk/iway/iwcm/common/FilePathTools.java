@@ -3,14 +3,18 @@ package sk.iway.iwcm.common;
 import java.io.File;
 import java.io.IOException;
 
+import org.apache.commons.io.function.IORunnable;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.form.FormMailAction;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  *  FilePathTools.java - trieda pre preklad ciest k statickym suborom Cloudu
@@ -26,6 +30,7 @@ import sk.iway.iwcm.io.IwcmFile;
 public class FilePathTools
 {
 	public static final String DEFAULT_DOMAIN_FOLDER = "defaulthost";
+	public static final String DEFAULT_FILE_HISTORY_DIR = "/WEB-INF/libfilehistory";
 
     private static String[] CLIENT_ABORT_MESSAGES = null;
 
@@ -41,9 +46,9 @@ public class FilePathTools
 	}
 
 	/**
-	 * Pre zadanu virtual path vrati true ak sa jedna o cestu k externym suborom (/images, /files, /css, /jscripts)
-	 * @param virtualPath
-	 * @return
+	 * Checks whether a virtual path uses external storage, including temporary uploads and default file history.
+	 * @param virtualPath path relative to the web application
+	 * @return true if the path is mapped to external storage
 	 */
 	public static boolean isExternalDir(String virtualPath)
 	{
@@ -57,11 +62,17 @@ public class FilePathTools
 					virtualPathLC.startsWith("/shared") ||
 					virtualPath.startsWith(Constants.getString("thumbServletCacheDir")) ||
 					virtualPath.startsWith(FormMailAction.FORM_FILE_DIR) ||
-					//kvoli pentestom, tu mozu byt rozbalovane importy, mali by byt pre kazdy host separe (okrem cloudu, kde to nechceme)
-					("cloud".equals(Constants.getInstallName())==false && virtualPathLC.startsWith("/web-inf/tmp/"))
+					virtualPathLC.startsWith("/web-inf/tmp/") ||
+					isDefaultFileHistoryPath(virtualPath)
 				) return true;
 		}
 		return false;
+	}
+
+	private static boolean isDefaultFileHistoryPath(String path) {
+		if (!path.equals(DEFAULT_FILE_HISTORY_DIR) && !path.startsWith(DEFAULT_FILE_HISTORY_DIR + "/")) return false;
+		String history = Constants.getString("fileHistoryPath");
+		return DEFAULT_FILE_HISTORY_DIR.equals(history) || (DEFAULT_FILE_HISTORY_DIR + "/").equals(history);
 	}
 
 	/**
@@ -70,6 +81,27 @@ public class FilePathTools
 	 */
 	public static boolean isExternalDirs() {
 		return Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir"));
+	}
+
+	/**
+	 * Runs scheduled cleanup once for shared temporary storage or in each domain's request context
+	 * when /WEB-INF/tmp/ is stored separately. A failure in one domain does not skip the others.
+	 * @param cleanup operation that resolves its temporary files via Tools.getRealPath
+	 * @throws IOException if cleanup of the shared directory fails
+	 */
+	public static void runTempFileCleanup(IORunnable cleanup) throws IOException {
+		if (!isExternalDirs() || !Constants.getBoolean("multiDomainEnabled")) {
+			cleanup.run();
+			return;
+		}
+
+		for (String domain : GroupsDB.getInstance().getAllDomainsList()) {
+			try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(domain)) {
+				cleanup.run();
+			} catch (IOException | RuntimeException e) {
+				Logger.error(FilePathTools.class, "Temporary file cleanup failed for domain " + domain, e);
+			}
+		}
 	}
 
 	/**
@@ -147,7 +179,16 @@ public class FilePathTools
 	 */
 	public static String getDomainBaseFolder(String domain)
 	{
-		String cloudStaticFilesDir = Constants.getString("cloudStaticFilesDir");
+		return expandStaticFilesDir(Constants.getString("cloudStaticFilesDir")) + getDomainFolderName(domain);
+	}
+
+	/**
+	 * Expands the leading {FILE_ROOT} macro without appending a domain name.
+	 * @param cloudStaticFilesDir global or domain-specific static files directory
+	 * @return the configured directory with the application root substituted
+	 */
+	public static String expandStaticFilesDir(String cloudStaticFilesDir)
+	{
 		final String FILE_ROOT_MACRO = "{FILE_ROOT}";
 		if (cloudStaticFilesDir.startsWith(FILE_ROOT_MACRO)) {
 			String root = Tools.getRealPath("/");
@@ -157,7 +198,7 @@ public class FilePathTools
 
 			if (cloudStaticFilesDir.endsWith(""+File.separatorChar)==false) cloudStaticFilesDir = cloudStaticFilesDir+File.separatorChar;
 		}
-		return cloudStaticFilesDir+getDomainFolderName(domain);
+		return cloudStaticFilesDir;
 	}
 
 	public static boolean writeFileOut(String path, HttpServletRequest req, HttpServletResponse res)

@@ -1,6 +1,7 @@
 package sk.iway.iwcm;
 
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.system.ConfDetails;
 import sk.iway.iwcm.system.ConfigurationModulePath;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
@@ -969,7 +970,7 @@ public class Constants {
 
 		setBoolean("navbarRenderAllLinks", true, MOD_WEBPAGES,
 				"Upravene zobrazenie navigacnej listy, kedy sa aj pre aktualnu stranku v navigacnej liste zobrazuje linka, povodne spravanie ako vo WebJET6 sa da nastavit vypnutim tejto premennej na hodnotu false");
-		setString("luceneIndexDir", "/WEB-INF/lucene_index/", MOD_SEARCH, "cesta k adresáru s Lucene indexom");
+		setString("luceneIndexDir", "auto", MOD_SEARCH, "Adresár indexu Lucene. Hodnota auto použije pri nastavenom cloudStaticFilesDir samostatný adresár pre každý uzol. Podporuje aj virtuálnu cestu alebo absolútnu cestu s prefixom file: a značku {CLUSTER_NAME}.");
 		setBoolean("luceneIncrementalDocumentIndexing", false, MOD_SEARCH,
 				"Ak je true, stránky sa indexujú priebežne pri zmene");
 		setBoolean("luceneTicketsSearch", false, MOD_SEARCH,
@@ -1272,7 +1273,8 @@ public class Constants {
 		setString("projectSpecificComponentExporterResolverClass", "", MOD_SYNC,
 				"Project specific trieda pre exportovanie custom komponentov do xml v ramci sycnhronizacie WJ, musi implementovat Interface sk.iway.iwcm.sync.export.ComponentExporterResolver");
 
-		setString("fileHistoryPath", "/WEB-INF/libfilehistory/", MOD_FILE_HISTORY, "Cesta k historii suborov");
+		setString("fileHistoryPath", FilePathTools.DEFAULT_FILE_HISTORY_DIR + "/", MOD_FILE_HISTORY,
+				"Virtuálna cesta k histórii súborov. Pri nastavenom cloudStaticFilesDir a predvolenej ceste ukladá WebJET verzie súborov do externého adresára domény.");
 
 		setString("bazarApproveNotificationEmail", "", MOD_BAZAR, "Email adresa notifikacie pre schvalenie inzeratu");
 
@@ -2573,7 +2575,7 @@ public class Constants {
 
 		// kvoli performance, toto nemoze byt prefixovane
 		if ("multiDomainUseAliasAsInstallName".equals(name) || "constantsAliasSearch".equals(name)
-				|| "syncExportStorageDir".equals(name) || name.startsWith("multiDomainAlias:"))
+				|| "syncExportStorageDir".equals(name) || "luceneIndexDir".equals(name) || name.startsWith("multiDomainAlias:"))
 			return name;
 
 		// multiDomainAlias - pouziva sa v MultiDomainFilter.getDomainAlias

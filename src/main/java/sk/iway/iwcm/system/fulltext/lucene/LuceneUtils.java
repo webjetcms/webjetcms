@@ -1,5 +1,7 @@
 package sk.iway.iwcm.system.fulltext.lucene;
 
+import java.io.File;
+import java.io.IOException;
 import java.sql.Timestamp;
 import java.text.DateFormat;
 import java.text.ParseException;
@@ -9,7 +11,6 @@ import org.apache.lucene.document.DateTools;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Fieldable;
 
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 
@@ -30,7 +31,19 @@ public class LuceneUtils
 	public static final String EMPTY = "EMPTY"; // poison
 	public static final String DATE_MIN = "19700101"; // najmensi mozny datum
 	public static final String DATE_MAX = "20990101"; // najvacsi mozny datum
-	public static final String LUCENE_INDEX = Tools.getRealPath(Constants.getString("luceneIndexDir"));
+	/** @deprecated Use {@link LuceneIndexStorage#root()} to acquire the node lock before accessing the index. */
+	@Deprecated
+	public static final String LUCENE_INDEX = configuredIndexPath();
+
+	private static String configuredIndexPath() {
+		try {
+			return LuceneIndexStorage.resolveIndexDirectory() + File.separator;
+		} catch (IOException ex) {
+			// Keep unrelated formatting helpers usable even if the storage is unavailable.
+			Logger.error(ex);
+			return null;
+		}
+	}
 
 	private LuceneUtils(){}
 

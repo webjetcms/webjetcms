@@ -22,8 +22,8 @@ public class ConstantsV9 {
 	 * This method is reimplemented in the WebJET 9 distribution and must remain compatible with it.
 	 */
 	public static void clearValuesWebJet9() {
-		Constants.setString("syncExportStorageDir", "{ROOT_PATH}WEB-INF/tmp/sync-export/", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
-				"Spoločný neverejný adresár pre import a export webových stránok, import konfigurácie a údaje na vrátenie synchronizácie zo všetkých domén. Zadajte absolútnu cestu alebo použite {ROOT_PATH}. V klastri použite zdieľané úložisko.");
+		Constants.setString("syncExportStorageDir", "auto", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
+				"Spoločný neverejný adresár pre importy, exporty a históriu obnovy všetkých domén. Hodnota auto použije WEB-INF/tmp/sync-export/ v globálnom cloudStaticFilesDir alebo pri jeho prázdnej hodnote v koreňovom adresári aplikácie. Vlastnú cestu zadajte ako absolútnu alebo s makrom {ROOT_PATH}. V klastri použite zdieľané úložisko.");
 		Constants.setString("chunksQuantity", "25", Constants.MOD_PERFORMANCE, "Pocet zaznamov spracovanych v jednej davke pri importe cez DataTable.");
 		Constants.setString("componentsNotCacheable", "/reservation/reservation_list.jsp,/reservation/room_list.jsp,/forum/forum_mb.jsp,"
 				+ "/user/logon.jsp,/user/forget_password.jsp,/user/change_password.jsp,"

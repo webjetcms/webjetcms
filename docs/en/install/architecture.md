@@ -85,16 +85,25 @@ Cluster nodes can share uploaded images and files over a network file system (su
 
 #### NFS – Network File System
 
-WebJET CMS saves uploaded files to disk by default. In a cluster, mount the same network file system to all nodes that use the files. In the configuration variable `cloudStaticFilesDir`, set the path to the mounted storage with a trailing slash, for example `/mnt/cluster/static-files/`. When an editor uploads an image via the administration node, every public node can load it from the same location.
+WebJET CMS stores uploaded files on disk by default. In a cluster, connect all nodes that use the files to the same network file system. When an editor uploads an image via the administration node, every public node can retrieve it from the same location.
+
+On all nodes, set `enableStaticFilesExternalDir=true` and in the variable `cloudStaticFilesDir`, enter the path to the mounted storage with a trailing slash, for example `/mnt/cluster/static-files/`. This setting will also separate [application data](#domain-data-separation) by domain, including file history records.
 
 When managing multiple domains (`multiDomainEnabled=true`), each domain has its own folders `/files` and `/images`. The folder `/shared` is shared between the domains. For domains `www.example.org` and `www.example.net`, the default disk layout looks like this.
 
 ```text
 /mnt/cluster/static-files/
+├── WEB-INF/
+│   └── tmp/
+│       └── sync-export/
 ├── example.org/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 ├── example.net/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 └── shared/
@@ -103,6 +112,14 @@ When managing multiple domains (`multiDomainEnabled=true`), each domain has its 
 ```
 
 So, on both domains there can be a different logo under URL `/images/logo.png`. URL `/shared/cennik.pdf` on both domains accesses the same file. The first `shared` in the disk path indicates the shared domain space, the second corresponds to the folder `/shared` in the URL.
+
+With versioning enabled (`iwfs_useVersioning=true`) and the default `fileHistoryPath`, each domain has its own [file history](../redactor/files/fbrowser/README.md#file-history) in `WEB-INF/libfilehistory/`. When backing up a domain, include this folder.
+
+When managing multiple domains, the background task must also determine the domain before writing the file. If the domain is missing, WebJET CMS will not save the historical version to external storage and will log an error.
+
+By default `syncExportStorageDir=auto`, all nodes and domains use a common directory `WEB-INF/tmp/sync-export/` directly under the global `cloudStaticFilesDir`. Do not expose this [import, export, and restore history repository](../redactor/webpages/import-export.md#export-and-recovery-repository) over HTTP.
+
+With the default `luceneIndexDir=auto`, each node under the global `cloudStaticFilesDir` has its own [Lucene index](../redactor/apps/search/README.md#lucene-index-repository). For example, node `node1` uses `WEB-INF/lucene_index/node1/` and node `node2` uses `WEB-INF/lucene_index/node2/`. All domains of a node use the same index.
 
 An installation named `cloud` also breaks the path down by the first three characters of the domain (for example `e/x/a/example.org/`). When multi-domain management is disabled, the `defaulthost` folder is used. Related settings, including `enableStaticFilesExternalDir`, are described in [Multi-domain Management](../frontend/setup/README.md#multi-domain-management).
 
