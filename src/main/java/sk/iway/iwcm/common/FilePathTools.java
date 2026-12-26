@@ -3,14 +3,18 @@ package sk.iway.iwcm.common;
 import java.io.File;
 import java.io.IOException;
 
+import org.apache.commons.io.function.IORunnable;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.form.FormMailAction;
 import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 
 /**
  *  FilePathTools.java - trieda pre preklad ciest k statickym suborom Cloudu
@@ -77,6 +81,27 @@ public class FilePathTools
 	 */
 	public static boolean isExternalDirs() {
 		return Tools.isNotEmpty(Constants.getString("cloudStaticFilesDir"));
+	}
+
+	/**
+	 * Runs scheduled cleanup once for shared temporary storage or in each domain's request context
+	 * when /WEB-INF/tmp/ is stored separately. A failure in one domain does not skip the others.
+	 * @param cleanup operation that resolves its temporary files via Tools.getRealPath
+	 * @throws IOException if cleanup of the shared directory fails
+	 */
+	public static void runTempFileCleanup(IORunnable cleanup) throws IOException {
+		if (!isExternalDirs() || !Constants.getBoolean("multiDomainEnabled")) {
+			cleanup.run();
+			return;
+		}
+
+		for (String domain : GroupsDB.getInstance().getAllDomainsList()) {
+			try (DomainRequestBeanScope ignored = DomainRequestBeanScope.open(domain)) {
+				cleanup.run();
+			} catch (IOException | RuntimeException e) {
+				Logger.error(FilePathTools.class, "Temporary file cleanup failed for domain " + domain, e);
+			}
+		}
 	}
 
 	/**

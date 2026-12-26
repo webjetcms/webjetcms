@@ -5,11 +5,12 @@ import java.io.FileFilter;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.FilePathTools;
 
 /**
  *  HeatMapCleaner.java
  *
- *  Regularly deletes old heat map images in /WEB-INF/tmp/heatmap/ folder
+ *  Regularly deletes old heat map images in /WEB-INF/tmp/heat_map/.
  *
  *@Title        webjet7
  *@Company      Interway s.r.o. (www.interway.sk)
@@ -24,7 +25,7 @@ public class HeatMapCleaner
 	public static void main(String[] args)
 	{
 		try{
-			cleanOldImages();
+			FilePathTools.runTempFileCleanup(HeatMapCleaner::cleanOldImages);
 		}
 		catch (Exception e){sk.iway.iwcm.Logger.error(e);}
 	}

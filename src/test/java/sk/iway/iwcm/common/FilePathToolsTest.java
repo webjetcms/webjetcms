@@ -5,18 +5,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +44,8 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.ai.rest.AiTempFileRemover;
+import sk.iway.iwcm.components.ai.rest.AiTempFileStorage;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.io.FileHistoryBean;
 import sk.iway.iwcm.io.FileHistoryDB;
@@ -44,6 +53,8 @@ import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmInputStream;
 import sk.iway.iwcm.io.IwcmOutputStream;
+import sk.iway.iwcm.stat.heat_map.HeatMapCleaner;
+import sk.iway.iwcm.sync.export.SyncExportStorage;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 /** Verifies the documented domain folders using real CMS file writes, reads and HTTP responses. */
@@ -161,6 +172,70 @@ class FilePathToolsTest extends BaseWebjetTest {
         selectDomain("beta.example");
         assertFalse(IwcmFile.fromVirtualPath(path).exists());
         assertEquals(storage.resolve("b/e/t/beta.example/WEB-INF/tmp/upload"), Path.of(Tools.getRealPath("WEB-INF/tmp/upload")));
+    }
+
+    /** Scheduled cleanup must find the same temporary files as requests, even without a request domain. */
+    @ParameterizedTest
+    @CsvSource({"true, true", "false, true", "true, false"})
+    void cleansTemporaryImagesWithoutARequest(boolean multiDomain, boolean external) throws Exception {
+        Constants.setInstallName("cloud");
+        Constants.setBoolean("multiDomainEnabled", multiDomain);
+        Path storage = root.resolve("external");
+        Constants.setString("cloudStaticFilesDir", external ? storage + File.separator : "");
+        List<String> domains = List.of("www.alpha.example", "beta.example", "unused.example");
+        Instant expired = Instant.now().minus(25, ChronoUnit.HOURS);
+        List<Path> oldFiles = new ArrayList<>();
+        List<Path> recentFiles = new ArrayList<>();
+        for (String domain : domains) {
+            if ("unused.example".equals(domain)) continue;
+            selectDomain(domain);
+            Path heat = Files.createDirectories(Path.of(Tools.getRealPath("/WEB-INF/tmp/heat_map/")));
+            Path ai = AiTempFileStorage.getFileFolder();
+            Path tile = Files.createTempFile(heat, "tile_", ".png");
+            oldFiles.add(Files.setLastModifiedTime(tile, FileTime.from(expired)));
+            oldFiles.add(Files.createTempFile(ai, "tmp-ai-img-" + expired.toEpochMilli() + "-", ".png"));
+            recentFiles.add(Files.createTempFile(heat, "tile_", ".png"));
+            recentFiles.add(Files.createTempFile(ai, AiTempFileStorage.newImageBatchPrefix(), ".png"));
+        }
+
+        SetCharacterEncodingFilter.setCurrentRequestBean(null);
+        try (var groups = mockStatic(GroupsDB.class); var exports = mockStatic(SyncExportStorage.class)) {
+            if (multiDomain && external) {
+                GroupsDB db = mock(GroupsDB.class);
+                groups.when(GroupsDB::getInstance).thenReturn(db);
+                when(db.getAllDomainsList()).thenReturn(domains);
+            }
+            HeatMapCleaner.main(new String[0]);
+            AiTempFileRemover.main(new String[0]);
+            exports.verify(() -> SyncExportStorage.removeOldExports(24));
+            if (!multiDomain || !external) groups.verifyNoInteractions();
+        }
+        assertNull(SetCharacterEncodingFilter.getCurrentRequestBean());
+        for (Path path : oldFiles) assertFalse(Files.exists(path), path.toString());
+        for (Path path : recentFiles) assertTrue(Files.isRegularFile(path), path.toString());
+        assertFalse(Files.exists(storage.resolve("u/n/k/unknown")));
+        assertFalse(Files.exists(storage.resolve("u/n/u/unused.example")));
+    }
+
+    /** A failed cleanup must not prevent the next domain from running or replace the caller's request. */
+    @Test
+    void restoresRequestAndContinuesAfterCleanupFailure() throws IOException {
+        Constants.setString("cloudStaticFilesDir", root.resolve("external") + File.separator);
+        selectDomain("caller.example");
+        RequestBean caller = SetCharacterEncodingFilter.getCurrentRequestBean();
+        List<String> cleaned = new ArrayList<>();
+        try (var groups = mockStatic(GroupsDB.class)) {
+            GroupsDB db = mock(GroupsDB.class);
+            groups.when(GroupsDB::getInstance).thenReturn(db);
+            when(db.getAllDomainsList()).thenReturn(List.of("alpha.example", "beta.example"));
+            FilePathTools.runTempFileCleanup(() -> {
+                String domain = CloudToolsForCore.getDomainName();
+                if ("alpha.example".equals(domain)) throw new IOException("Simulated cleanup failure");
+                cleaned.add(domain);
+            });
+        }
+        assertEquals(List.of("beta.example"), cleaned);
+        assertSame(caller, SetCharacterEncodingFilter.getCurrentRequestBean());
     }
 
     /** The default history directory follows domain storage even without database partitioning. */
