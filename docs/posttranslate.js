@@ -44,6 +44,26 @@ const proxyFixes = [
   },
 ];
 
+// Deepmark translates link fragments independently of the destination headings.
+const englishStorageLinks = [
+  { from: /#(?:move-index-on-update|migrate-index-on-update)\)/g, to: '#index-movement-during-update)' },
+  { from: /#move-history-on-(?:update|upgrade)\)/g, to: '#moving-history-when-updating)' },
+  { from: /#move-on-update\)/g, to: '#move-when-updating)' },
+  { from: /#pod-(?:exchange|swapping)-in-kubernetes\)/g, to: '#replacing-pods-in-kubernetes)' },
+  { from: /#(?:export-and-restore-repository|úlojisko-exportov-a-obnovy)\)/g, to: '#export-and-recovery-repository)' },
+  { from: /#lucene-index-storage\)/g, to: '#lucene-index-repository)' },
+  { from: /#create-(?:a-web-page|website)-index\)/g, to: '#creating-a-website-index)' },
+  { from: /#exact-node-list\)/g, to: '#exact-list-of-nodes)' },
+  { from: /#mode-auto\)/g, to: '#auto-mode)' },
+  { from: /#multiple-domain-management\)/g, to: '#managing-multiple-domains)' },
+];
+
+const czechStorageLinks = [
+  { from: /#presun-(indexu|historie)-při-aktualizaci\)/g, to: '#přesun-$1-při-aktualizaci)' },
+  { from: /#výměna-pod-v-kubernetes\)/g, to: '#výměna-podů-v-kubernetes)' },
+  { from: /#(?:webová-aplikace-pouze pro čtení|web-aplikace-pouze-ke-čtení)\)/g, to: '#webová-aplikace-pouze-ke-čtení)' },
+];
+
 const fixes = [
   {
     from: /\/src\/main\/java\/(cs|en)\/iway\//g,
@@ -58,6 +78,48 @@ const fixes = [
     to: 'manuals/WebJET_pre_redaktorov.docx'
   },
   { from: 'Zpráva indexovaných dat', to: 'Správa indexovaných dat' },
+  {
+    comment: 'syncExportStorageDir table values',
+    files: ['en/redactor/webpages/import-export.md'],
+    from: /^\| `car` \|/gm,
+    to: '| `auto` |',
+  },
+  {
+    comment: 'Cluster auto mode heading',
+    files: ['en/install/config/README.md'],
+    from: /^### Car mode$/gm,
+    to: '### Auto mode',
+  },
+  {
+    comment: 'English external storage section links',
+    files: [
+      'en/CHANGELOG-2026.md', 'en/ROADMAP.md', 'en/install/architecture.md',
+      'en/install/config/README.md', 'en/sysadmin/pentests/README.md', 'en/redactor/apps/search/README.md',
+    ],
+    from: englishStorageLinks.map(fix => fix.from),
+    to: englishStorageLinks.map(fix => fix.to),
+  },
+  {
+    comment: 'Czech external storage section links',
+    files: [
+      'cs/CHANGELOG-2026.md', 'cs/ROADMAP.md', 'cs/install/config/README.md',
+      'cs/sysadmin/pentests/README.md', 'cs/redactor/webpages/import-export.md',
+    ],
+    from: czechStorageLinks.map(fix => fix.from),
+    to: czechStorageLinks.map(fix => fix.to),
+  },
+  {
+    comment: 'Czech storage headings (Docsify preserves uppercase Ú)',
+    files: ['cs/install/architecture.md', 'cs/install/config/README.md', 'cs/sysadmin/pentests/README.md'],
+    from: /#úložiště-(indexu-lucene|exportů-a-obnovy)\)/g,
+    to: '#Úložiště-$1)',
+  },
+  {
+    comment: 'Czech domain management link',
+    files: ['cs/sysadmin/pentests/README.md'],
+    from: '#zpráva-více-domén)',
+    to: '#správa-více-domén)',
+  },
   {
     comment: 'English section links',
     files: ['en/CHANGELOG-2026.md', 'en/install/versions.md', 'en/install/setup/README.md'],

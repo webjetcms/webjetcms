@@ -28,7 +28,7 @@ The system supports the following search types:
   - Used by default if no other type is set. It can be explicitly set to the value `searchType` by the configuration variable `db`.
 - **Lucene** – search using the [Lucene](https://lucene.apache.org/) library, which also forms the basis of the Elastic Search system.
   - Set the configuration variable `luceneAsDefaultSearch` to the value `true`, or the variable `searchType` to the value `lucene`.
-  - Before the first search, [create a web page index](#create-a-web-page-index) on each node that uses Lucene.
+  - Before the first search, [create a web page index](#creating-a-website-index) on each node that uses Lucene.
 - **Semantic search** – search by text meaning.
   - Set the variable `searchType` to the value `semantic`, or select the type directly in the application. Enable semantic search by setting the variable `ragSemanticSearchEnabled` to `true`.
   - Read more in the [Semantic Search](../semantic-search/README.md) section.
@@ -69,15 +69,15 @@ A custom path takes precedence over the automatic location. If you want to set a
 
 #### Node name and directory lock
 
-When automatically placing on external storage and replacing `{CLUSTER_NAME}`, WebJET CMS uses the node name `clusterMyNodeName` specified at startup. For example, in a cluster with [exact node list](../../../install/config/README.md#exact-node-list) the parameter `-DwebjetNodeId=1` corresponds to the name `node1`. Use letters without diacritics, numbers, a hyphen and an underscore in the name. A period is allowed from the second character. A standalone installation without a node name uses `standalone`. If the name is missing in the cluster, WebJET CMS will not open the automatic external directory.
+When automatically placing on external storage and replacing `{CLUSTER_NAME}`, WebJET CMS uses the node name `clusterMyNodeName` specified at startup. For example, in a cluster with [exact node list](../../../install/config/README.md#exact-list-of-nodes) the parameter `-DwebjetNodeId=1` corresponds to the name `node1`. Use letters without diacritics, numbers, a hyphen and an underscore in the name. A period is allowed from the second character. A standalone installation without a node name uses `standalone`. If the name is missing in the cluster, WebJET CMS will not open the automatic external directory.
 
-In [mode `clusterNames=auto`](../../../install/config/README.md#mode-auto) check that the node names are unique even after truncation. If in Kubernetes the pod names only differ at the end, set `clusterHostnameTrimFromEnd=true`. WebJET CMS will use the last 16 characters of the hostname.
+In [mode `clusterNames=auto`](../../../install/config/README.md#auto-mode) check that the node names are unique even after truncation. If in Kubernetes the pod names only differ at the end, set `clusterHostnameTrimFromEnd=true`. WebJET CMS will use the last 16 characters of the hostname.
 
 The index directory must be writable even on the node that is only searching. When the index is used for the first time, WebJET CMS locks the file `.webjet-lucene.lock` until the application is stopped. File locking between nodes must work on shared storage. If the directory is already locked or the external storage is unavailable, WebJET CMS will not open the index and will log the error. When setting `auto`, the specified root directory `cloudStaticFilesDir` must already exist.
 
 #### Replacing pods in Kubernetes
 
-If the node name changes when replacing a pod, when setting `auto` with external storage or when using `{CLUSTER_NAME}`, the index directory will also change. WebJET CMS creates an empty directory, but **does not automatically create the missing index**. Until you [create or migrate the index](#migrate-index-on-update) on the new node, Lucene search will not work on it. If you want to continue using the index after replacing the pod, ensure a stable and unique node name and persistent storage.
+If the node name changes when replacing a pod, when setting `auto` with external storage or when using `{CLUSTER_NAME}`, the index directory will also change. WebJET CMS creates an empty directory, but **does not automatically create the missing index**. Until you [create or migrate the index](#index-movement-during-update) on the new node, Lucene search will not work on it. If you want to continue using the index after replacing the pod, ensure a stable and unique node name and persistent storage.
 
 **Defunct node directories remain** on persistent storage. WebJET CMS does not automatically remove them, so they can fill up disk space on repeated deployments. For regular maintenance, compare the directories in `WEB-INF/lucene_index/` with the node list. After the rollback period has passed, only remove directories of permanently retired nodes that are no longer used by any instance. The age of the files alone, or the presence of the `.webjet-lucene.lock` file, is not sufficient to determine whether the index is in use.
 
@@ -101,7 +101,7 @@ After indexing is complete, verify on each target node that you find a known pag
 
 WebJET CMS **does not move existing indexes automatically**. If the location changes, perform one of the following steps on each node.
 
-- **Create a new index** - if you are using custom dictionaries, first transfer the `lemmas/` and `synonyms/` folders. After starting the node [create a website index](#create-website-index) via the console or automated task depending on the node type.
+- **Create a new index** - if you are using custom dictionaries, first transfer the `lemmas/` and `synonyms/` folders. After starting the node [create a website index](#creating-a-website-index) via the console or automated task depending on the node type.
 - **Move original index** - with the node stopped, move the contents of its original directory to the new one. Keep the language subdirectories and the `lemmas/` and `synonyms/` folders if you use them.
 
 Verify search results in each language used before putting the node into operation.

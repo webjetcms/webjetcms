@@ -99,9 +99,9 @@ The default value **`syncExportStorageDir=auto`** uses the global setting `cloud
 
 | `syncExportStorageDir` | Global `cloudStaticFilesDir` | Resulting directory |
 | --- | --- | --- |
-| `car` | empty | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
-| `car` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
-| `car` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
+| `auto` | empty | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
+| `auto` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
+| `auto` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
 | `/var/lib/webjet/exports/` | any | `/var/lib/webjet/exports/` |
 
 **Custom path takes precedence.** In `syncExportStorageDir` you can specify an absolute path or use the `{ROOT_PATH}` macro for the application root directory. If you saved the original path `{ROOT_PATH}WEB-INF/tmp/sync-export/` in the configuration and want to switch to automatic selection, change it to `auto`.

@@ -117,9 +117,9 @@ Při zapnutém verzování (`iwfs_useVersioning=true`) a výchozím `fileHistory
 
 Při správě více domén musí také úloha na pozadí před zápisem souboru určit doménu. Pokud doména chybí, WebJET CMS neuloží historickou verzi do externího úložiště a zapíše chybu do logu.
 
-Ve výchozím `syncExportStorageDir=auto` používají všechny uzly i domény společný adresář `WEB-INF/tmp/sync-export/` přímo pod globálním `cloudStaticFilesDir`. Toto [úložiště importů, exportů a historie obnovy](../redactor/webpages/import-export.md#úložiště-exportů-a-obnovy) nezpřístupňujte přes HTTP.
+Ve výchozím `syncExportStorageDir=auto` používají všechny uzly i domény společný adresář `WEB-INF/tmp/sync-export/` přímo pod globálním `cloudStaticFilesDir`. Toto [úložiště importů, exportů a historie obnovy](../redactor/webpages/import-export.md#Úložiště-exportů-a-obnovy) nezpřístupňujte přes HTTP.
 
-Ve výchozím `luceneIndexDir=auto` má každý uzel pod globálním `cloudStaticFilesDir` vlastní [index Lucene](../redactor/apps/search/README.md#úložiště-indexu-lucene). Například uzel `node1` používá `WEB-INF/lucene_index/node1/` a uzel `node2` používá `WEB-INF/lucene_index/node2/`. Všechny domény jednoho uzlu používají tentýž index.
+Ve výchozím `luceneIndexDir=auto` má každý uzel pod globálním `cloudStaticFilesDir` vlastní [index Lucene](../redactor/apps/search/README.md#Úložiště-indexu-lucene). Například uzel `node1` používá `WEB-INF/lucene_index/node1/` a uzel `node2` používá `WEB-INF/lucene_index/node2/`. Všechny domény jednoho uzlu používají tentýž index.
 
 Instalace s názvem `cloud` člení cestu i podle prvních tří znaků domény (například `e/x/a/example.org/`). Při vypnuté správě více domén se používá složka `defaulthost`. Související nastavení včetně `enableStaticFilesExternalDir` popisuje [Správa více domén](../frontend/setup/README.md#zpráva-více-domén).
 

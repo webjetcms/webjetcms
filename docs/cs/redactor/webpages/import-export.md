@@ -108,7 +108,7 @@ Výchozí hodnota **`syncExportStorageDir=auto`** používá globální nastaven
 
 Při použití externího úložiště musí základní adresář `cloudStaticFilesDir` existovat. WebJET v něm při prvním zápisu vytvoří podadresáře. Pokud úložiště není dostupné nebo do něj nelze zapisovat, zápis skončí chybou bez přesměrování do webové aplikace. V clusteru použijte stejné úložiště na všech uzlech.
 
-Úložiště nezpřístupňujte přes HTTP. Při `{FILE_ROOT}static-files/` zůstanou soubory v adresáři aplikace. Pro [webovou aplikaci pouze pro čtení](../../sysadmin/pentests/README.md#webová-aplikace-pouze pro čtení) zvolte cestu mimo ni.
+Úložiště nezpřístupňujte přes HTTP. Při `{FILE_ROOT}static-files/` zůstanou soubory v adresáři aplikace. Pro [webovou aplikaci pouze pro čtení](../../sysadmin/pentests/README.md#webová-aplikace-pouze-ke-čtení) zvolte cestu mimo ni.
 
 #### Přesun při aktualizaci
 
