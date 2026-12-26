@@ -185,6 +185,8 @@ public class DiskMultiPartRequestHandler
 
 	public void rollback()
 	{
+		if (files == null) return;
+
 		for (FileItem item : files)
 		{
 			try {

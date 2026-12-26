@@ -1,16 +1,17 @@
 package sk.iway.iwcm.filebrowser;
 
 import java.awt.Dimension;
-import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -18,12 +19,14 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.apache.commons.io.FileUtils;
 import org.json.JSONObject;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Encoding;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PageLng;
@@ -31,9 +34,9 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.common.FileIndexerTools;
 import sk.iway.iwcm.common.ImageTools;
-import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.editor.UploadFileAction;
 import sk.iway.iwcm.editor.UploadFileForm;
 import sk.iway.iwcm.findexer.FileIndexer;
@@ -43,8 +46,6 @@ import sk.iway.iwcm.gallery.VideoConvert;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
-import sk.iway.iwcm.stat.SessionDetails;
-import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.system.context.ContextFilter;
 import sk.iway.iwcm.system.metadata.MetadataCleaner;
 import sk.iway.iwcm.users.UserDetails;
@@ -91,6 +92,20 @@ public class MultipleFileUploadAction extends HttpServlet
 		DiskMultiPartRequestHandler multipartHandler = new DiskMultiPartRequestHandler();
 		try
 		{
+			processUpload(request, response, multipartHandler);
+		}
+		finally
+		{
+			// Also release parts that never reached the per-file cleanup.
+			multipartHandler.rollback();
+		}
+	}
+
+	private void processUpload(HttpServletRequest request, HttpServletResponse response,
+			DiskMultiPartRequestHandler multipartHandler) throws IOException
+	{
+		try
+		{
 			request = multipartHandler.handleRequest(request);
 		}
 		catch (Exception e)
@@ -107,6 +122,13 @@ public class MultipleFileUploadAction extends HttpServlet
 			response.setContentType("application/json; charset=UTF-8");
 		}
 
+		Identity user = UsersDB.getCurrentUser(request);
+		if (user == null)
+		{
+			out.println(getMessage(request, false, "Security Error"));
+			return;
+		}
+
 		/*
 		 * fbrowser - upload suborov v zalozke subory
 		 * gallery - upload suborov v galerii
@@ -117,64 +139,25 @@ public class MultipleFileUploadAction extends HttpServlet
 			typeOfUpload = request.getParameter("type");
 		}
 
-        UserDetails user = UsersDB.getCurrentUser(request);
-
-		boolean ipCorrect = false;
-
-		if (user == null)
-		{
-            //session a prihlaseny uzivatel sa musi ziskavat cez session holder, kvoli Flash session bugu
-            SessionHolder sh = SessionHolder.getInstance();
-            String sessionId = request.getParameter("sessionId");
-            Logger.debug(MultipleFileUploadAction.class, "sessionId=" + sessionId + " sh=" + sh);
-            if (sh == null || Tools.isEmpty(sessionId)) {
-				out.println(getMessage(request, false, "Security Error"));
-                return ;
-            }
-            SessionDetails sd = sh.get(sessionId);
-            if (sd == null) {
-				out.println(getMessage(request, false, "Security Error"));
-                return ;
-            }
-            user = UsersDB.getUser(sd.getLoggedUserId());
-
-            ipCorrect = Tools.getRemoteIP(request).equals(sd.getRemoteAddr());
-            //kvoli TB ktorej sa meni IP adresa pocas prihlasenia kvoli dvojitej proxy
-            if (ipCorrect == false && Constants.getBoolean("sessionStealingCheck")==false) ipCorrect = true;
-        }
-        else {
-            ipCorrect = true;
-        }
-
-		String[] allowUploadGroupIds = Tools.isNotEmpty(Constants.getString("galleryAllowUploadGroupIds")) ? Tools.getTokens(Constants.getString("galleryAllowUploadGroupIds"), ",") : null;
 		String dir = Tools.getStringValue(Tools.getParameter(request, "dir"), "");
-		if (user == null || user.isAdmin() == false || ipCorrect == false)
+		if (user.isAdmin() == false)
 		{
-			if (isAllowedUploadForUserGroup(user, dir)) {
-
-			}
-			else if ("true".equals(request.getAttribute("allowUpload")))
-			{
-
-			}
-			else if (user != null && "gallery".equals(typeOfUpload) && Tools.containsOneItem(Tools.getTokens(user.getUserGroupsIds(), ","),allowUploadGroupIds))
-			{
-
-			}
-			else
+			boolean allowed = isAllowedUploadForUserGroup(user, dir)
+				|| "true".equals(request.getAttribute("allowUpload"))
+				|| ("gallery".equals(typeOfUpload) && Tools.containsOneItem(
+					Tools.getTokens(user.getUserGroupsIds(), ","),
+					Tools.getTokens(Constants.getString("galleryAllowUploadGroupIds"), ",")));
+			if (allowed == false)
 			{
 				Logger.debug(MultipleFileUploadAction.class, "user is not allowed to upload - remoteIp="+Tools.getRemoteIP(request));
 				out.println(getMessage(request, false, "Security Error"));
-				return ;
+				return;
 			}
 		}
 
 		//nastavim userId do RequestBean-u
 		RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
-		if (user != null) rb.setUserId(user.getUserId());
-
-		//sprav upload
-		UploadedFile formFile;
+		rb.setUserId(user.getUserId());
 
 		try
 		{
@@ -191,6 +174,12 @@ public class MultipleFileUploadAction extends HttpServlet
 				dir = ContextFilter.removeContextPath(request.getContextPath(), dir);
 			}
 
+			if (user.isAdmin() && user.isFolderWritable(dir) == false)
+			{
+				out.println(getMessage(request, false, "Security Error"));
+				return;
+			}
+
 			if (Tools.isNotEmpty(dir) && GalleryDB.isGalleryFolder(dir)) typeOfUpload = "gallery";
 
 			Logger.debug(MultipleFileUploadAction.class, "Type of upload: "+typeOfUpload);
@@ -198,21 +187,29 @@ public class MultipleFileUploadAction extends HttpServlet
 			String fileNameFallback = null;
 
 
-			Map<String, UploadedFile> files = multipartHandler.getFileElements();
-			Set<Map.Entry<String, UploadedFile>> set = files.entrySet();
-			for (Map.Entry<String,UploadedFile> me : set)
+			for (UploadedFile formFile : multipartHandler.getFileElements().values())
 			{
-				formFile = files.get(me.getKey());
-				cleanMetadata(formFile);
-				Logger.debug(MultipleFileUploadAction.class, "formFile="+formFile);
-				if (formFile != null && formFile.getFileSize() > 0)
+				if (formFile == null) continue;
+				try
 				{
+					Logger.debug(MultipleFileUploadAction.class, "formFile="+formFile);
+					if (formFile.getFileSize() <= 0) continue;
+
 					Logger.debug(MultipleFileUploadAction.class, "fileSize="+formFile.getFileSize());
+
+					String fileName = formFile.getFileName().trim();
+					if (fileName.contains("/") || fileName.contains("\\") || FileBrowserTools.hasForbiddenSymbol(fileName))
+					{
+						out.println(getMessage(request, false, "Invalid filetype"));
+						continue;
+					}
+
+					fileName = normalizeFileName(fileName, dir, typeOfUpload);
+					cleanMetadata(formFile, fileName);
 
 					if("fbrowser".equals(typeOfUpload))
 					{
-						//kontroluje limity pre velkost a typy suborov
-						if(UploadFileAction.isFileAllowed(formFile, new Identity(user), "file", request) == false)
+						if(UploadFileAction.isFileAllowed("file", fileName, formFile.getFileSize(), user, request) == false)
 						{
 							if(request.getAttribute("permissionDenied") != null)
 							{
@@ -230,19 +227,10 @@ public class MultipleFileUploadAction extends HttpServlet
 						}
 						else
 						{
-							//retrieve the file name
-							String fileName = formFile.getFileName().trim();
-							//Logger.println(this,"we have a file name="+fileName+" content type="+file.getContentType());
 							Logger.debug(MultipleFileUploadAction.class, "file name="+fileName);
 
-							if (fileName != null && fileName.length() > 1)
+							if (fileName.length() > 1)
 							{
-								if (dir.startsWith("/files") || dir.startsWith("/images"))
-								{
-									fileName = DB.internationalToEnglish(fileName);
-									fileName = DocTools.removeCharsDir(fileName, true).toLowerCase();
-								}
-
 								String realPath = null;
 
 								realPath = Tools.getRealPath(dir) + File.separatorChar + fileName;
@@ -260,19 +248,12 @@ public class MultipleFileUploadAction extends HttpServlet
 									//ak je treba, aplikujem vodotlac na obrazky
 									GalleryDB.applyWatermarkOnUpload(f);
 
-									//zmaz temp subor
-									formFile.destroy();
 									//ak existuje adresar files, treba indexovat
 									if (FileIndexer.isFileIndexerConfigured())
 									{
 										List<ResultBean> indexedFiles = new ArrayList<>();
-										//musim dat do session prihlaseneho uzivatela, kvoli flash session bug
-										boolean userInSessionExists = request.getSession().getAttribute(Constants.USER_KEY) != null;
-										if (userInSessionExists==false) LogonTools.setUserToSession(request.getSession(), new Identity(user));
 										FileIndexerTools.indexFile(dir + "/" + fileName, indexedFiles, request);
-										if (userInSessionExists==false) request.getSession().removeAttribute(Constants.USER_KEY);
 									}
-									//MetadataCleaner.removeMetadata(f);
 								}
 
 								out.println(getMessageForFile(request, true, dir, fileName));
@@ -283,7 +264,7 @@ public class MultipleFileUploadAction extends HttpServlet
 					if("gallery".equals(typeOfUpload))
 					{
 						//kontroluje limity pre velkost a typy suborov
-						if(UploadFileAction.isFileAllowed(formFile, new Identity(user), "image", request) == false)
+						if(UploadFileAction.isFileAllowed(formFile, user, "image", request) == false)
 						{
 							if(request.getAttribute("permissionDenied") != null)
 							{
@@ -302,18 +283,10 @@ public class MultipleFileUploadAction extends HttpServlet
 						else
 						{
 
-							//retrieve the file name
-							String fileName = formFile.getFileName().trim();
-							//Logger.println(this,"we have a file name="+fileName+" content type="+file.getContentType());
-
 							Logger.debug(MultipleFileUploadAction.class, "file name (gallery)="+fileName);
 
-							if (fileName != null && fileName.length() > 1)
+							if (fileName.length() > 1)
 							{
-								fileName = DB.internationalToEnglish(fileName);
-								fileName = DocTools.removeChars(fileName);
-
-								BufferedInputStream buffReader = new BufferedInputStream(formFile.getInputStream());
 								String realPath = null;
 
 								Prop prop = Prop.getInstance(Constants.getServletContext(), request);
@@ -323,7 +296,6 @@ public class MultipleFileUploadAction extends HttpServlet
 								//ak sa jedna o obrazok
 								if (fNameLC.endsWith(".jpg") || fNameLC.endsWith(".jpeg") || fNameLC.endsWith(".gif") || fNameLC.endsWith(".png") || VideoConvert.isVideoFile(fNameLC))
 								{
-									fileName = fNameLC.endsWith(".jpeg")?fileName.substring(0, fileName.lastIndexOf("."))+".jpg":fileName;
 									realPath = Tools.getRealPath(dir+"/"+fileName); //NOSONAR
 
 									Logger.debug(MultipleFileUploadAction.class, "realPath="+realPath);
@@ -332,18 +304,14 @@ public class MultipleFileUploadAction extends HttpServlet
 									{
 										IwcmFile f = new IwcmFile(realPath);
 
-										//odstranime metadata este pred dalsim spracovanim suborov v galerii
-										//MetadataCleaner.removeMetadata(f);
-
-										IwcmFsDB.writeFiletoDest(formFile.getInputStream(), new File(f.getPath()),formFile.getFileSize());
+										int size = formFile.getFileSize();
+										IwcmFsDB.writeFiletoDest(formFile.getInputStream(), new File(f.getPath()), size);
+										if (f.isFile() == false || f.length() != size) throw new IOException("Incomplete gallery upload");
 
 										Adminlog.add(Adminlog.TYPE_FILE_UPLOAD, "Multiple file upload, file="+dir+"/"+fileName, -1, -1);
 
 										//ak je treba, aplikujem vodotlac na obrazky
 										GalleryDB.applyWatermarkOnUpload(f);
-
-										//zmaz temp subor
-										formFile.destroy();
 
 										if (VideoConvert.isVideoFile(fNameLC))
 										{
@@ -373,7 +341,7 @@ public class MultipleFileUploadAction extends HttpServlet
 											//resize
 											GalleryDB.resizePictureImpl(dims, realPath, out, prop, GalleryDB.getResizeMode(dir));
 
-											if(Tools.isNotEmpty(request.getParameter("item")) && user != null)
+											if(Tools.isNotEmpty(request.getParameter("item")))
 												GalleryDB.updateImageItem(-1, request.getParameter("item"), user.getFullName(), dir, fileName, PageLng.getUserLng(request));
 
 											//zapise datum vytvorenia fotografie (ak vieme ziskat)
@@ -382,12 +350,25 @@ public class MultipleFileUploadAction extends HttpServlet
 										}
 									}
 								}
-								buffReader.close();
-								out.println(getMessageForFile(request, false, dir, fileName));
+								if (realPath == null)
+								{
+									out.println(getMessage(request, false, "Upload error"));
+									continue;
+								}
+								out.println(getMessageForFile(request, true, dir, fileName));
 								if (fileNameFallback==null) fileNameFallback = fileName;
 							}
 						}
 					}
+				}
+				catch (IOException e)
+				{
+					Logger.error(e);
+					out.println(getMessage(request, false, "Upload error"));
+				}
+				finally
+				{
+					formFile.destroy();
 				}
 			}
 
@@ -408,25 +389,75 @@ public class MultipleFileUploadAction extends HttpServlet
 		out.close();
 	}
 
+	private static String normalizeFileName(String fileName, String dir, String typeOfUpload)
+	{
+		if ("gallery".equals(typeOfUpload))
+		{
+			fileName = DocTools.removeChars(DB.internationalToEnglish(fileName));
+			if (fileName.endsWith(".jpeg")) return fileName.substring(0, fileName.lastIndexOf('.')) + ".jpg";
+		}
+		else if ("fbrowser".equals(typeOfUpload) && (dir.startsWith("/files") || dir.startsWith("/images")))
+		{
+			fileName = DocTools.removeCharsDir(DB.internationalToEnglish(fileName), true).toLowerCase();
+		}
+		return fileName;
+	}
+
+	/**
+	 * The caller owns the cleaned copy until {@link UploadedFile#destroy()} is called.
+	 * @throws UncheckedIOException if required cleaning fails
+	 */
 	public static void cleanMetadata(UploadedFile uploadedFile)
 	{
-//		String fileName = formFile.get
-		String metadataRemoverCommand = Constants.getString("metadataRemoverCommand");
-		if (Tools.isNotEmpty(metadataRemoverCommand) && uploadedFile != null)
+		try
 		{
-			try
-			{
-				File tempFile = File.createTempFile("upload", uploadedFile.getFileName());
-				IwcmFile tempIwcm = new IwcmFile(tempFile);
-				IwcmFsDB.writeFiletoDest(uploadedFile.getInputStream(), tempFile, 0);
-				MetadataCleaner.removeMetadata(tempIwcm);
-				uploadedFile.setLocalFile(tempIwcm);
-			} catch (IOException e)
-			{
-				sk.iway.iwcm.Logger.error(e);
-			}
+			cleanMetadata(uploadedFile, null);
+		}
+		catch (IOException e)
+		{
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	private static void cleanMetadata(UploadedFile uploadedFile, String targetName) throws IOException
+	{
+		if (uploadedFile == null || Tools.isEmpty(Constants.getString("metadataRemoverCommand"))) return;
+		int size = uploadedFile.getFileSize();
+		if (size <= 0 || size < Constants.getLong("metadataRemoveMinFileSize")) return;
+
+		// The gallery may rename .jpeg to .jpg. Honor either configured extension.
+		String name = uploadedFile.getFileName().trim();
+		if (MetadataCleaner.matchesExtension(name) == false)
+		{
+			if (MetadataCleaner.matchesExtension(targetName) == false) return;
+			name = targetName;
 		}
 
+		Path directory = null;
+		try
+		{
+			String extension = FileTools.getFileExtension(name);
+			if (extension.matches("[a-z0-9]+") == false) throw new IOException("Invalid metadata cleaner extension");
+			directory = Files.createTempDirectory("webjet-metadata-");
+			Path staged = Files.createTempFile(directory, "upload-", "." + extension);
+			FileUtils.copyInputStreamToFile(uploadedFile.getInputStream(), staged.toFile());
+			if (Files.size(staged) != size) throw new IOException("Incomplete upload for metadata cleaning");
+			if (MetadataCleaner.removeMetadata(new IwcmFile(staged)) == false
+					|| Files.isRegularFile(staged) == false || Files.size(staged) == 0)
+			{
+				throw new IOException("Metadata cleaning failed");
+			}
+
+			// Keep only the cleaned copy. Some programs leave backups next to it.
+			Path cleaned = directory.resolveSibling(staged.getFileName());
+			IwcmFile localFile = new IwcmFile(cleaned);
+			Files.move(staged, cleaned);
+			uploadedFile.setLocalFile(localFile);
+		}
+		finally
+		{
+			if (directory != null) FileUtils.deleteQuietly(directory.toFile());
+		}
 	}
 
 	private String getMessageForFile(HttpServletRequest request, boolean result, String dir, String fileName) {

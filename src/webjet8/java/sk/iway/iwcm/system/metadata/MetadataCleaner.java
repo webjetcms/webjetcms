@@ -4,9 +4,9 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.util.Arrays;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.io.IwcmFile;
@@ -14,12 +14,29 @@ import sk.iway.iwcm.io.IwcmFsDB;
 
 public class MetadataCleaner {
 
+	/** Checks the configured extensions independently of the external program's availability. */
+	public static boolean matchesExtension(String fileName)
+	{
+		if (Tools.isEmpty(fileName)) return false;
+		String extension = FileTools.getFileExtension(fileName);
+		if (extension.isEmpty()) return false;
+		for (String configured : Tools.getTokens(Constants.getString("metadataRemoverExtensions"), ","))
+		{
+			if (configured.equalsIgnoreCase(extension)) return true;
+		}
+		return false;
+	}
+
 	public static boolean removeMetadata(String virtualPath)
 	{
 		IwcmFile file = new IwcmFile(Constants.getServletContext().getRealPath(virtualPath));
 		return removeMetadata(file);
 	}
 
+	/**
+	 * @return true on success or if the configured size or extension excludes the file,
+	 *         false if the command is disabled, unavailable or failed
+	 */
 	public static boolean removeMetadata(IwcmFile file)
 	{
 		String metadataRemoverCommand = Constants.getString("metadataRemoverCommand");
@@ -30,7 +47,6 @@ public class MetadataCleaner {
 			if (Tools.isNotEmpty(metadataRemoverCommand))
 			{
 				String metadataRemoverParams = Constants.getString("metadataRemoverParams");
-				String metadataRemoverExtensions = Constants.getString("metadataRemoverExtensions");
 				long metadataRemoveMinFileSize = Constants.getLong("metadataRemoveMinFileSize");
 
 				if (metadataRemoveMinFileSize > 0L && file.length() < metadataRemoveMinFileSize)
@@ -39,12 +55,10 @@ public class MetadataCleaner {
 					return true;
 				}
 
-				File f = new File(metadataRemoverCommand);
-				if (f.exists() && f.canRead())
+				if (matchesExtension(file.getName()))
 				{
-					//overi, ci sa pripona suboru nachadza medzi filtrovanymi priponami.
-					String fileExtension = file.getName().substring(file.getName().lastIndexOf(".")+1, file.getName().length()).toLowerCase();
-					if (Arrays.asList(Tools.getTokens(metadataRemoverExtensions.toLowerCase(), ",")).contains(fileExtension))
+					File f = new File(metadataRemoverCommand);
+					if (f.isFile() && f.canRead())
 					{
 						waitForGfs();
 
@@ -109,9 +123,8 @@ public class MetadataCleaner {
 							result = true;
 						Logger.debug(MetadataCleaner.class, "ExitValue: " + exitValue);
 					}
-					else
-						result = true;
 				}
+				else return true;
 			}
 		}
 		catch (Exception ex)
