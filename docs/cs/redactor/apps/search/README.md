@@ -89,7 +89,7 @@ Na trvalém úložišti **zůstávají adresáře zaniklých uzlů**. WebJET CMS
 
 - **Název úlohy** – například `Indexovanie Lucene`
 - **Úkol** – `sk.iway.iwcm.system.fulltext.jobs.DocumentsIndexing`
-- **Parametry úlohy** – kódy jazyků oddělte znakem `|`, například `sk|en` pro češtinu a angličtinu.
+- **Parametry úlohy** – kódy jazyků oddělte znakem `|`, například `cz|en` pro češtinu a angličtinu.
 - **Běží na uzlu** – zvolte `all-public` pro všechny veřejné uzly nebo název konkrétního uzlu. Chcete-li vytvořit index i na administračních uzlech, zvolte `all`.
 - **Povoleno** – při jednorázovém ručním spuštění zrušte zaškrtnutí, aby plánovač indexování neopakoval.
 
