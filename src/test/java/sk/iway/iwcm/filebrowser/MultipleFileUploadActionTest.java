@@ -1,21 +1,27 @@
 package sk.iway.iwcm.filebrowser;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.withSettings;
 
 import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
+import org.apache.commons.fileupload.FileUploadException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +45,7 @@ import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.system.metadata.MetadataCleaner;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.users.UsersDB;
+import sk.iway.upload.DiskMultiPartRequestHandler;
 
 class MultipleFileUploadActionTest extends BaseWebjetTest {
 
@@ -97,6 +104,35 @@ class MultipleFileUploadActionTest extends BaseWebjetTest {
         assertRejected("/files", "document.pdf", "Security Error");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void deletesTemporaryFileWhenUploadIsRejectedBeforeFileLoop(boolean loggedIn) throws Exception {
+        if (loggedIn == false) request.getSession().removeAttribute(Constants.USER_KEY);
+
+        // Keep the real multipart data reachable so garbage collection cannot hide a missing cleanup.
+        try (var handlers = mockConstruction(DiskMultiPartRequestHandler.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS))) {
+            String result = upload("/components", "document.pdf", "x".repeat(16 * 1024));
+            var handler = handlers.constructed().get(0);
+            try {
+                assertEquals("Security Error", result);
+                File temporaryFile = new File(handler.getFileElements().get("file").getFilePath());
+                assertFalse(temporaryFile.exists(), "The rejected upload left a multipart file on disk");
+            } finally {
+                handler.rollback();
+            }
+        }
+    }
+
+    @Test
+    void rollbackIsSafeAfterMultipartParsingFails() {
+        var handler = new DiskMultiPartRequestHandler();
+        request.setContentType("multipart/form-data");
+
+        assertThrows(FileUploadException.class, () -> handler.handleRequest(request));
+        assertDoesNotThrow(handler::rollback);
+    }
+
     @Test
     void rejectsJspxWithDefaultEditorFileTypes() {
         doReturn(false).when(user).isEnabledItem("editor_unlimited_upload");
@@ -144,10 +180,14 @@ class MultipleFileUploadActionTest extends BaseWebjetTest {
     }
 
     private String upload(String dir, String fileName) throws Exception {
+        return upload(dir, fileName, "test");
+    }
+
+    private String upload(String dir, String fileName, String content) throws Exception {
         request.setParameter("dir", dir);
         request.setContentType("multipart/form-data; boundary=example");
         String body = "--example\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + fileName
-            + "\"\r\n\r\ntest\r\n--example--\r\n";
+            + "\"\r\n\r\n" + content + "\r\n--example--\r\n";
         request.setContent(body.getBytes(StandardCharsets.US_ASCII));
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var context = SetCharacterEncodingFilter.openIsolatedDataContext(null)) {

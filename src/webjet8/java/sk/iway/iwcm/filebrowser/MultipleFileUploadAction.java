@@ -88,6 +88,20 @@ public class MultipleFileUploadAction extends HttpServlet
 		DiskMultiPartRequestHandler multipartHandler = new DiskMultiPartRequestHandler();
 		try
 		{
+			processUpload(request, response, multipartHandler);
+		}
+		finally
+		{
+			// Also release parts that never reached the per-file cleanup.
+			multipartHandler.rollback();
+		}
+	}
+
+	private void processUpload(HttpServletRequest request, HttpServletResponse response,
+			DiskMultiPartRequestHandler multipartHandler) throws IOException
+	{
+		try
+		{
 			request = multipartHandler.handleRequest(request);
 		}
 		catch (Exception e)
