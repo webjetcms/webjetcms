@@ -15,6 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.imageio.ImageIO;
 import javax.mail.internet.MimeMultipart;
+import javax.servlet.ServletContext;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockServletContext;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -33,21 +35,20 @@ import sk.iway.iwcm.test.BaseWebjetTest;
 
 class SendMailInlineImagesTest extends BaseWebjetTest {
     private static final String BASE = "https://example.test";
-    private static final String BASE_PATH = "webjetTestBasepath";
 
     @TempDir
     Path root;
-    private String previousBasePath;
+    private ServletContext previousContext;
 
     @BeforeEach
     void setWebRoot() {
-        previousBasePath = System.setProperty(BASE_PATH, root.toString());
+        previousContext = Constants.getServletContext();
+        Constants.setServletContext(new MockServletContext(root.toUri().toString()));
     }
 
     @AfterEach
     void restoreWebRoot() {
-        if (previousBasePath == null) System.clearProperty(BASE_PATH);
-        else System.setProperty(BASE_PATH, previousBasePath);
+        Constants.setServletContext(previousContext);
     }
 
     @Test
