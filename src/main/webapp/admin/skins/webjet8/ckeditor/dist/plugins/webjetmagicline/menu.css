@@ -67,7 +67,7 @@
 	width: 1em;
 	height: 1em;
 	background: currentColor;
-	mask: url("../../skins/moono/images/toolbar-tabler.svg?v=b26d0d9a07") 0 var(--wj-icon-offset, -19em) / 100% auto no-repeat;
+	mask: url("../../skins/moono/images/toolbar-tabler.svg?v=1b7442305c") 0 var(--wj-icon-offset, -19em) / 100% auto no-repeat;
 }
 .wj-magicline-menu [data-wjcommand="image"] .wj-magicline-icon {
 	--wj-icon-offset: -24em;
