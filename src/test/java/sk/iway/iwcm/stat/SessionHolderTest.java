@@ -2,6 +2,7 @@ package sk.iway.iwcm.stat;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.test.BaseWebjetTest;
@@ -18,6 +19,17 @@ class SessionHolderTest extends BaseWebjetTest {
     @BeforeEach
     void setUp() {
         // No setup needed - using singleton SessionHolder.getInstance()
+    }
+
+    @Test
+    void tracksMultipleFileUploadLikeOtherRequests() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/multiplefileupload.do");
+        SessionHolder holder = SessionHolder.getInstance(request.getServletContext());
+        String id = request.getSession().getId();
+
+        assertTrue(holder.set(id, request.getRequestURI(), request));
+        assertNotNull(holder.get(id));
+        assertEquals(request.getRequestURI(), holder.get(id).getLastURL());
     }
 
     @Test

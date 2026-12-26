@@ -15,8 +15,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
-class AdminUploadValidatorTest {
+class AdminUploadValidatorTest extends BaseWebjetTest {
 
     private Identity user;
     private HttpServletRequest request;
