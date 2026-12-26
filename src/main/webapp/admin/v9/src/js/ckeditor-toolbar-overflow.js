@@ -1,6 +1,6 @@
 const openToolbars = new WeakMap();
 
-/** Lays out CKEditor's original toolbar groups around the editor mode selector. */
+/** Keeps CKEditor's original toolbar groups in one row, with an overflow palette. */
 export class CkEditorToolbarOverflow {
     /**
      * Enhance one rendered editor; its original controls and commands remain authoritative.
@@ -123,7 +123,8 @@ export class CkEditorToolbarOverflow {
             }
         }, 1);
         this.on('beforeCommandExec', event => {
-            if (!this.palette.hidden && /FloatingTools$/.test(event.data.name)) return false;
+            // A delayed floating toolbar refresh can steal focus after Escape closes the palette.
+            if (/FloatingTools$/.test(event.data.name) && (!this.palette.hidden || this.doc.activeElement === this.button)) return false;
         }, 1);
         this.on('panelShow', event => {
             if (this.palette.hidden) return;
@@ -235,25 +236,13 @@ export class CkEditorToolbarOverflow {
         if (!this.toolbox.getClientRects().length) { this.close(); return; }
         const rect = this.toolbox.getBoundingClientRect();
         let end = 8;
-        let selectorHeight = 0;
         if (this.selector?.getClientRects().length) {
             const selector = this.selector.getBoundingClientRect();
             if (selector.left < rect.right && selector.right > rect.left && selector.top < rect.bottom && selector.bottom > rect.top) {
                 end = rect.right - selector.left + 8;
-                selectorHeight = selector.bottom - rect.top;
             }
         }
         this.toolbox.style.setProperty('--wj-cke-toolbar-end', end + 'px');
-        const wrap = this.win.getComputedStyle(this.toolbox).getPropertyValue('--wj-cke-toolbar-wrap').trim() === 'wrap';
-        this.toolbox.classList.toggle('wj-cke-toolbar--wrap', wrap);
-        if (wrap) {
-            this.toolbox.style.setProperty('--wj-cke-selector-height', selectorHeight + 'px');
-            if (!this.body.childElementCount) {
-                this.button.hidden = true;
-                this.row.style.minHeight = '';
-                return;
-            }
-        }
         // Remove hidden while measuring: a client's layered [hidden] !important rule
         // can outrank our display override. The measure class keeps controls invisible.
         const paletteHidden = this.palette.hidden;
@@ -270,7 +259,7 @@ export class CkEditorToolbarOverflow {
         const available = this.toolbox.clientWidth - 8 - end;
         let width = this.groups.reduce((sum, group) => sum + group.width, 0);
         const hidden = new Set();
-        if (!wrap && width > available) {
+        if (width > available) {
             const order = this.groups.slice().reverse();
             const removal = order.filter(group => !group.priority).concat(order.filter(group => group.priority));
             for (const group of removal) {

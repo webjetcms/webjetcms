@@ -80,11 +80,14 @@ Scenario('Page Builder toolbar in the phone preview', ({ I, DTE, Document }) => 
     I.switchTo("#DTE_Field_data-pageBuilderIframe");
     I.waitForVisible(".wj-cke-toolbar", 20);
     I.click("a[href*=\"pbSetWindowSize('phone')\"]");
-    I.waitForVisible(".wj-cke-toolbar--wrap .cke_button__components:visible", 10);
+    I.waitForVisible(".wj-cke-toolbar__more:visible", 10);
+    I.click(".wj-cke-toolbar__more:visible");
+    I.waitForVisible(".wj-cke-overflow .cke_button__components:visible", 10);
     I.moveCursorTo(".exit-inline-editor");
     I.switchTo();
     Document.screenshotElement("#DTE_Field_data-pageBuilderIframe", "/redactor/webpages/working-in-editor/toolbar-overflow.png");
     I.switchTo("#DTE_Field_data-pageBuilderIframe");
+    I.pressKey("Escape");
     I.click("a[href*=\"pbSetWindowSize('desktop')\"]");
     I.switchTo();
     DTE.cancel();

@@ -8,11 +8,11 @@ An overview of shortcuts for the text editor and other parts of the administrati
 
 ## Toolbar in a narrow window
 
-In a narrow window, toolbar groups wrap onto additional rows. In the Page Builder phone preview, you can still insert an image or an app directly from the toolbar.
+Select **… More tools** to see groups that don’t fit on the toolbar. The toolbar stays on one row in both the Standard Editor and Page Builder. When you widen the window or preview, the groups return to their original positions.
 
-![Toolbar groups on multiple rows in the phone preview](toolbar-overflow.png)
+![More tools panel in the Page Builder phone preview](toolbar-overflow.png)
 
-If your theme uses a single toolbar row, open the additional groups with **… More tools**. The panel remains open while formatting text, so you can use multiple tools in a row. You can close it by clicking outside the panel, clicking **…** again, using the cross, or pressing the **Escape** key. It also closes when you move to another block or open a dialog. You can scroll longer contents of the panel.
+The panel stays open while you format text, so you can use several tools in a row. To close it, click outside the panel, click **…** again, click **×** or press **Escape**. It also closes when you move to another block or open a dialog. If the panel is too tall, you can scroll through the tools.
 
 If a dialog, such as Image, Link, or Applications, does not fit within the width of the preview in Page Builder, it will automatically open to the size of the browser window. When you confirm or close the dialog, the original preview width and page offset will be restored. The **Shrink** button is not displayed during auto-expansion.
 

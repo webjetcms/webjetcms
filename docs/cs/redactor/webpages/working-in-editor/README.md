@@ -8,11 +8,11 @@ Přehled zkratek pro textový editor i další části administrace naleznete na
 
 ## Panel nástrojů v úzkém okně
 
-V úzkém okně se skupiny nástrojů zalomí do dalších řádků. I při náhledu telefonu v Page Builderu tak můžete vložit obrázek nebo aplikaci přímo z lišty.
+Skupiny, které se nevejdou na lištu, najdete pod tlačítkem **… Další nástroje**. Lišta zůstává na jednom řádku ve Standardním editoru i v Page Builderu. Když okno nebo náhled rozšíříte, skupiny se vrátí na původní místa.
 
-![Panel nástrojů ve více řádcích v náhledu telefonu](toolbar-overflow.png)
+![Panel Další nástroje v mobilním náhledu Page Builderu](toolbar-overflow.png)
 
-Pokud používáte vzhled s jednořádkovou lištou, další skupiny otevřete tlačítkem **… Další nástroje**. Panel zůstává otevřen při formátování textu, takže můžete použít více nástrojů za sebou. Zavřete jej kliknutím mimo panel, opětovným kliknutím na **…**, křížkem nebo klávesou **Escape**. Zavře se i při přechodu do jiného bloku či otevření dialogu. Delší obsah panelu můžete posouvat.
+Panel zůstává otevřen při formátování textu, takže můžete použít více nástrojů za sebou. Zavřete jej kliknutím mimo panel, opětovným kliknutím na **…**, křížkem nebo klávesou **Escape**. Zavře se i při přechodu do jiného bloku či otevření dialogu. Delší obsah panelu můžete posouvat.
 
 Pokud se dialog, například Obrázek, Odkaz nebo Aplikace, nevejde do šířky náhledu v Page Builderu, automaticky se otevře ve velikosti okna prohlížeče. Po potvrzení nebo zavření dialogu se obnoví původní šířka náhledu a posun stránky. Během automatického rozšíření se tlačítko **Zmenšit** nezobrazuje.
 

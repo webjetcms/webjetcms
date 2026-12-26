@@ -11,20 +11,9 @@ Before(async ({ I, login }) => {
     await I.mockRoute('**/wjtoolbar-helper-autotest.js', route => route.fulfill({ contentType: 'text/javascript', body: helper }));
 });
 
-// Exercise the palette fallback supplied for skins that use a single toolbar band.
-function useSingleBandSkin(I) {
-    I.executeScript(() => {
-        const style = document.createElement('style');
-        style.textContent = '.cke_top span.cke_toolbox { --wj-cke-toolbar-wrap: nowrap !important; }';
-        document.head.append(style);
-        window.dispatchEvent(new Event('resize'));
-    });
-}
-
 function openFixture(I, mode, extra = '') {
     I.amOnPage(`/wjtoolbar-autotest.html?mode=${mode}${extra}`);
     I.waitForFunction(() => window.autotestReady === true, [], 10);
-    useSingleBandSkin(I);
     I.waitForFunction(() => autotestToolbar.top.offsetHeight > 0 && !autotestToolbar.frame, [], 5);
 }
 
@@ -270,9 +259,6 @@ Scenario('PageBuilder integration: table and form submenus stay above the overfl
     I.waitForVisible('.wj-cke-toolbar', 20);
     I.click("a[href*=\"pbSetWindowSize('phone')\"]");
 
-    // This scenario exercises the single-band skin's palette stacking.
-    useSingleBandSkin(I);
-
     // Repeat to exercise CKEditor's cached panels as well as their first opening.
     for (const command of ['table', 'wjforms', 'table', 'wjforms']) {
         I.click('.wj-cke-toolbar__more:visible');
@@ -375,9 +361,10 @@ Scenario('PageBuilder integration: mobile overflow preserves the mode selector a
     I.waitForVisible('#DTE_Field_data-pageBuilderIframe', 20);
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
     I.waitForVisible('.wj-cke-toolbar', 20);
-    useSingleBandSkin(I);
+    const toolbarHeight = await I.grabCssPropertyFrom('.wj-cke-toolbar:visible', 'height');
     I.click('a[href*="pbSetWindowSize(\'phone\')"]');
     I.waitForVisible('.wj-cke-toolbar__more', 10);
+    I.assertEqual(await I.grabCssPropertyFrom('.wj-cke-toolbar:visible', 'height'), toolbarHeight, 'Phone preview must keep the original toolbar height');
     I.assertTrue(await I.executeScript(() => {
         const box = [...document.querySelectorAll('.wj-cke-toolbar')].find(node => node.getClientRects().length);
         const more = box.querySelector('.wj-cke-toolbar__more');
@@ -511,24 +498,28 @@ Scenario('Classic integration: administration resizing keeps all commands reacha
     const original = await I.executeScript(() => CKEDITOR.instances.data.getData().replace(/\r?\n$/, ''));
     for (const width of [760, 600, 400]) {
         I.resizeWindow(width, 958);
-        I.waitForVisible('.wj-cke-toolbar--wrap', 10);
-        I.dontSeeElement('.wj-cke-toolbar__more');
+        I.waitForVisible('.wj-cke-toolbar__more', 10);
         I.assertTrue(await I.executeScript(() => {
-            const { toolbox, row, groups, selector } = CKEDITOR.instances.data.wjToolbarOverflow;
-            const bounds = toolbox.getBoundingClientRect();
-            const corner = selector.getBoundingClientRect();
-            return groups.every(({ element }, index) => {
+            const { row, button, selector } = CKEDITOR.instances.data.wjToolbarOverflow;
+            const more = button.getBoundingClientRect();
+            const top = row.getBoundingClientRect().top;
+            return more.left >= 0 && more.right <= selector.getBoundingClientRect().left && [...row.children].every(element => {
                 const box = element.getBoundingClientRect();
-                return row.children[index] === element && box.width > 0 &&
-                    box.left >= bounds.left && box.right <= bounds.right + 1 &&
-                    box.bottom <= bounds.bottom && (box.right <= corner.left || box.top >= corner.bottom);
+                return box.left >= 0 && box.right <= more.left && box.top === top;
             });
-        }), 'All groups must stay directly accessible around the mode selector');
+        }), 'Classic toolbar groups must fit in one row before the More tools button and mode selector');
     }
-    I.click('.wj-cke-toolbar .cke_button__wjstyles:visible');
+    I.click('.wj-cke-toolbar__more:visible');
+    I.waitForVisible('.wj-cke-overflow');
+    I.click('.wj-cke-overflow .cke_button__wjstyles:visible');
     I.waitForVisible('.wj-styles');
     I.pressKey('Escape');
     I.waitForInvisible('.wj-styles');
+    I.seeElement('.wj-cke-overflow');
+    I.pressKey('Escape');
+    I.dontSeeElement('.wj-cke-overflow');
+    I.dontSeeElement('.wj-cke-toolbar-tooltip.show');
+    I.seeElement('.wj-cke-toolbar__more:focus');
     I.resizeWindow(1280, 958);
     I.waitForInvisible('.wj-cke-toolbar__more', 10);
     I.assertEqual(await I.executeScript(() => CKEDITOR.instances.data.getData().replace(/\r?\n$/, '')), original, 'Resizing and opening Styles must preserve the page HTML');
@@ -594,7 +585,8 @@ for (const [command, close] of [['image', 'cancel'], ['link', 'close'], ['compon
             return {html: editor.getData(), text: editor.getSelection().getSelectedText(), scroll: window.scrollY};
         });
         for (let attempt = 0; attempt < 2; attempt++) {
-            I.click(`.wj-cke-toolbar__groups .cke_button__${command}:visible`);
+            I.click('.wj-cke-toolbar__more:visible');
+            I.click(`.wj-cke-overflow .cke_button__${command}:visible`);
             I.waitForVisible('.cke_dialog_maximized', 10);
             if (command === 'image') I.waitForVisible('.cke_dialog_tabs a[title="Informácie o obrázku"]', 5);
             I.dontSeeElement('.cke_dialog_minimize_button');

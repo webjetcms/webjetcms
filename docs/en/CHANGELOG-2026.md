@@ -52,7 +52,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 - You can now [rename a domain in all folders at once](redactor/webpages/editor/README.md#renaming-domains). For example, if the root folders `SK`, `CZ` and `EN` use the same domain, just enter the new domain in one of them and enable the **Change domain in all folders of the original domain** option. WebJET will keep the folder `System` with its content and move the external directory with static files. You can choose to change redirects and domain settings separately (#455).
 - The page editor’s [accessibility and SEO review](redactor/webpages/editor/README.md#accessibility-and-seo-review) checks the unsaved page preview. It shows findings, recommendations and a search result preview whose URL reflects the selected folder and address settings (#58890) (#429).
-- The page editor now uses a consistent design for icons, toolbars, menus and dialogs. In narrow windows, toolbar groups wrap onto additional rows (#429).
+- The page editor now uses a consistent design for icons, toolbars, menus and dialogs. Select **… More tools** to see groups that don’t fit on the toolbar (#429).
 - In the [app insertion dialog](redactor/webpages/working-in-editor/README.md#embedding-an-application), you can choose an app by preview or category and open its settings directly from the card. Use translation keys to [configure categories, their members and up to two featured apps per category](custom-apps/appstore/README.md#app-categories) (#429).
 
 ### File Explorer

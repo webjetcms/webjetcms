@@ -7,37 +7,15 @@ $editor-toolbar-bg: #f8f9fc;
         display: flex;
         box-sizing: border-box;
         width: 100% !important;
+        // The classic editor field extends into both modal gutters on a phone.
+        max-width: 100vw;
+        margin-inline: auto;
         max-height: none;
         padding-right: var(--wj-cke-toolbar-end, 8px) !important;
         align-items: flex-start;
 
         > .cke_toolbar_break, > .cke_toolbox_main {
             display: none;
-        }
-
-        &.wj-cke-toolbar--wrap {
-            display: block;
-            padding-right: 8px !important;
-
-            .wj-cke-toolbar__groups {
-                display: flow-root;
-                line-height: 0;
-                white-space: normal;
-
-                // Reserve the selector's corner, then use the full width on subsequent lines.
-                &::before {
-                    content: "";
-                    float: right;
-                    width: calc(var(--wj-cke-toolbar-end, 8px) - 8px);
-                    height: var(--wj-cke-selector-height, 0px);
-                }
-
-                > span.cke_toolbar {
-                    display: inline-block;
-                    vertical-align: top;
-                    margin: 0 !important;
-                }
-            }
         }
     }
 }
@@ -132,7 +110,6 @@ $editor-toolbar-bg: #f8f9fc;
         float: none;
         flex: 0 0 auto;
         width: max-content;
-        margin-right: 4px !important;
     }
 }
 
