@@ -238,7 +238,7 @@ class FilePathToolsTest extends BaseWebjetTest {
         assertSame(caller, SetCharacterEncodingFilter.getCurrentRequestBean());
     }
 
-    /** The default history directory follows domain storage even without database partitioning. */
+    /** The default history directory maps to the external domain folder and back to its virtual path. */
     @ParameterizedTest
     @CsvSource({
         "webjet, true, alpha.example",
@@ -248,7 +248,6 @@ class FilePathToolsTest extends BaseWebjetTest {
     void mapsHistoryInBothDirections(String installName, boolean multiDomain, String folder) throws Exception {
         Constants.setInstallName(installName);
         Constants.setBoolean("multiDomainEnabled", multiDomain);
-        Constants.setBoolean("enableStaticFilesExternalDir", false);
         if (multiDomain) selectDomain("www.alpha.example");
         else SetCharacterEncodingFilter.setCurrentRequestBean(null);
         String history = "/WEB-INF/libfilehistory";

@@ -85,7 +85,9 @@ Uzly klastra môžu zdieľať nahraté obrázky a súbory cez sieťový súborov
 
 #### NFS – sieťový súborový systém
 
-WebJET CMS štandardne ukladá nahraté súbory na disk. V klastri pripojte ku všetkým uzlom, ktoré súbory používajú, ten istý sieťový súborový systém. V konfiguračnej premennej `cloudStaticFilesDir` nastavte cestu k pripojenému úložisku s lomkou na konci, napríklad `/mnt/cluster/static-files/`. Keď redaktor nahrá obrázok cez administračný uzol, každý verejný uzol ho môže načítať z toho istého miesta.
+WebJET CMS štandardne ukladá nahraté súbory na disk. V klastri pripojte ku všetkým uzlom, ktoré súbory používajú, ten istý sieťový súborový systém. Keď redaktor nahrá obrázok cez administračný uzol, každý verejný uzol ho môže načítať z toho istého miesta.
+
+Na všetkých uzloch nastavte `enableStaticFilesExternalDir=true` a v premennej `cloudStaticFilesDir` zadajte cestu k pripojenému úložisku s lomkou na konci, napríklad `/mnt/cluster/static-files/`. Toto nastavenie oddelí podľa domény aj [údaje aplikácií](#oddelenie-údajov-domén) vrátane záznamov histórie súborov.
 
 Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vlastné priečinky `/files` a `/images`. Priečinok `/shared` používajú domény spoločne. Pre domény `www.example.org` a `www.example.net` vyzerá štandardné usporiadanie na disku takto.
 
