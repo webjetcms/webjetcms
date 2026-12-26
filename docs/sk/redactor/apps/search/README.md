@@ -53,6 +53,43 @@ Pri databázovom vyhľadávaní (`db`) sa na vybranej strane výsledkov overia s
 | Požiadavky | Primárna DB | Lucene index | PostgreSQL s pgvector, MariaDB Vector alebo SQL Server 2025+ + AI poskytovateľ s podporou embeddingov | PostgreSQL s pgvector, MariaDB Vector alebo SQL Server 2025+ + AI poskytovateľ s podporou embeddingov |
 | Cena | Zadarmo | Zadarmo | Podľa zvoleného poskytovateľa a modelu | Podľa zvoleného poskytovateľa a modelu |
 
+### Úložisko indexu Lucene
+
+Adresár indexu určuje konfiguračná premenná `luceneIndexDir`. **Každý uzol klastra potrebuje vlastný adresár** pre všetky svoje domény. Jazykové indexy sú v podadresároch, napríklad `sk/` a `en/`. Pri zmene nastavenia reštartujte WebJET CMS.
+
+| Hodnota `luceneIndexDir` | Umiestnenie indexu na uzle `node1` |
+| --- | --- |
+| `auto` (predvolená) pri globálnom `cloudStaticFilesDir=/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/lucene_index/node1/` |
+| `auto` bez globálneho `cloudStaticFilesDir` | Pôvodný adresár `/WEB-INF/lucene_index/` vo webovej aplikácii |
+| `/WEB-INF/moj-index/` | Zadaná virtuálna cesta vo webovej aplikácii |
+| `file:/var/lib/webjet/lucene/` | Absolútna cesta na lokálnom disku uzla |
+| `file:/mnt/index/{CLUSTER_NAME}/` | `/mnt/index/node1/` na spoločnom úložisku |
+
+Vlastná cesta má prednosť pred automatickým umiestnením. Ak chcete na jednom uzle nastaviť inú cestu, pri štarte JVM použite napríklad `-DwebjetLuceneIndexDir=file:/var/lib/webjet/lucene/`. Bez prefixu `file:` WebJET CMS vyhodnotí cestu ako virtuálnu. Značku `{CLUSTER_NAME}` môžete použiť v oboch typoch ciest.
+
+#### Meno uzla a zámok adresára
+
+Pri automatickom umiestnení na externom úložisku a pri náhrade `{CLUSTER_NAME}` použije WebJET CMS meno uzla `clusterMyNodeName` určené pri štarte. Napríklad v klastri s [presným zoznamom uzlov](../../../install/config/README.md#presný-zoznam-uzlov) zodpovedá parametru `-DwebjetNodeId=1` meno `node1`. V mene používajte písmená bez diakritiky, číslice, pomlčku a podčiarkovník. Bodka je povolená od druhého znaku. Samostatná inštalácia bez mena uzla použije `standalone`. Ak v klastri meno chýba, WebJET CMS automatický externý adresár neotvorí.
+
+V [režime `clusterNames=auto`](../../../install/config/README.md#režim-auto) skontrolujte, či sú mená uzlov jedinečné aj po skrátení. Ak sa v Kubernetes názvy podov líšia až na konci, nastavte `clusterHostnameTrimFromEnd=true`. WebJET CMS použije posledných 16 znakov názvu hostiteľa.
+
+Adresár indexu musí byť zapisovateľný aj na uzle, ktorý iba vyhľadáva. Pri prvom použití indexu si WebJET CMS uzamkne súbor `.webjet-lucene.lock` až do zastavenia aplikácie. Na spoločnom úložisku musí fungovať zamykanie súborov medzi uzlami. Ak je adresár už zamknutý alebo je externé úložisko nedostupné, WebJET CMS index neotvorí a chybu zapíše do logu. Pri nastavení `auto` musí zadaný koreňový adresár `cloudStaticFilesDir` už existovať.
+
+#### Výmena podov v Kubernetes
+
+Ak sa pri výmene podu zmení meno uzla, pri nastavení `auto` s externým úložiskom alebo pri použití `{CLUSTER_NAME}` sa zmení aj adresár indexu. WebJET CMS vytvorí prázdny adresár, ale **chýbajúci index automaticky nevytvorí**. Kým na novom uzle [nevytvoríte alebo neprenesiete index](#presun-indexu-pri-aktualizácii), vyhľadávanie cez Lucene na ňom nebude fungovať. Ak chcete index používať aj po výmene podu, zabezpečte stabilné a jedinečné meno uzla a trvalé úložisko.
+
+Na trvalom úložisku **zostávajú adresáre zaniknutých uzlov**. WebJET CMS ich automaticky neodstraňuje, takže pri opakovaných nasadeniach môžu zaplniť disk. Pri pravidelnej údržbe porovnajte adresáre v `WEB-INF/lucene_index/` so zoznamom uzlov. Po uplynutí lehoty na návrat k predchádzajúcej verzii odstráňte iba adresáre trvalo vyradených uzlov, ktoré už žiadna inštancia nepoužíva. Samotný vek súborov ani prítomnosť súboru `.webjet-lucene.lock` nestačia na určenie, či sa index používa.
+
+#### Presun indexu pri aktualizácii
+
+WebJET CMS **nepresúva existujúce indexy automaticky**. Ak sa zmení umiestnenie, na každom uzle vykonajte jeden z nasledujúcich krokov.
+
+- **Vytvorenie nového indexu** – ak používate vlastné slovníky, najprv preneste priečinky `lemmas/` a `synonyms/`. Po spustení uzla vytvorte index pre používané jazyky cez `/components/search/lucene_console.jsp`. V klastri smerujte požiadavku priamo na príslušný uzol.
+- **Presun pôvodného indexu** – pri zastavenom uzle preneste obsah jeho pôvodného adresára do nového. Zachovajte jazykové podadresáre aj priečinky `lemmas/` a `synonyms/`, ak ich používate.
+
+Pred zaradením uzla do prevádzky overte výsledky vyhľadávania v každom používanom jazyku.
+
 ## Zobrazenie aplikácie
 
 ![](search.png)

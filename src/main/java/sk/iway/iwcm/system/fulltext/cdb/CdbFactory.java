@@ -1,10 +1,12 @@
 package sk.iway.iwcm.system.fulltext.cdb;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Locale;
 
 import io.github.duckasteroid.cdb.Cdb;
 
-import sk.iway.iwcm.system.fulltext.lucene.LuceneUtils;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 
 /**
  *  CdbPool.java
@@ -32,10 +34,16 @@ public class CdbFactory
 		this.type = type;
 	}
 
+	/** Resolves the dictionary used by both the CDB reader and the index builder. */
+	public static Path dictionaryPath(String language, Type type) throws IOException
+	{
+		return LuceneIndexStorage.root().resolve(type.name().toLowerCase(Locale.ROOT))
+				.resolve(LuceneIndexStorage.languageName(language) + ".cdb");
+	}
+
 	public Object makeObject() throws Exception
 	{
-		return new Cdb(LuceneUtils.LUCENE_INDEX + File.separatorChar + type.toString().toLowerCase() + File.separatorChar
-					+ language + ".cdb");
+		return new Cdb(dictionaryPath(language, type).toString());
 	}
 
 	public void destroyObject(Object obj) throws Exception

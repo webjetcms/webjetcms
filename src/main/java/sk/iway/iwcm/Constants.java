@@ -970,7 +970,7 @@ public class Constants {
 
 		setBoolean("navbarRenderAllLinks", true, MOD_WEBPAGES,
 				"Upravene zobrazenie navigacnej listy, kedy sa aj pre aktualnu stranku v navigacnej liste zobrazuje linka, povodne spravanie ako vo WebJET6 sa da nastavit vypnutim tejto premennej na hodnotu false");
-		setString("luceneIndexDir", "/WEB-INF/lucene_index/", MOD_SEARCH, "cesta k adresáru s Lucene indexom");
+		setString("luceneIndexDir", "auto", MOD_SEARCH, "Adresár indexu Lucene. Hodnota auto použije pri nastavenom cloudStaticFilesDir samostatný adresár pre každý uzol. Podporuje aj virtuálnu cestu alebo absolútnu cestu s prefixom file: a značku {CLUSTER_NAME}.");
 		setBoolean("luceneIncrementalDocumentIndexing", false, MOD_SEARCH,
 				"Ak je true, stránky sa indexujú priebežne pri zmene");
 		setBoolean("luceneTicketsSearch", false, MOD_SEARCH,
@@ -2575,7 +2575,7 @@ public class Constants {
 
 		// kvoli performance, toto nemoze byt prefixovane
 		if ("multiDomainUseAliasAsInstallName".equals(name) || "constantsAliasSearch".equals(name)
-				|| "syncExportStorageDir".equals(name) || name.startsWith("multiDomainAlias:"))
+				|| "syncExportStorageDir".equals(name) || "luceneIndexDir".equals(name) || name.startsWith("multiDomainAlias:"))
 			return name;
 
 		// multiDomainAlias - pouziva sa v MultiDomainFilter.getDomainAlias

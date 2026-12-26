@@ -117,6 +117,8 @@ Pri správe viacerých domén musí aj úloha na pozadí pred zápisom súboru u
 
 Pri predvolenom `syncExportStorageDir=auto` používajú všetky uzly aj domény spoločný adresár `WEB-INF/tmp/sync-export/` priamo pod globálnym `cloudStaticFilesDir`. Toto [úložisko importov, exportov a histórie obnovy](../redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) nesprístupňujte cez HTTP.
 
+Pri predvolenom `luceneIndexDir=auto` má každý uzol pod globálnym `cloudStaticFilesDir` vlastný [index Lucene](../redactor/apps/search/README.md#úložisko-indexu-lucene). Napríklad uzol `node1` používa `WEB-INF/lucene_index/node1/` a uzol `node2` používa `WEB-INF/lucene_index/node2/`. Všetky domény jedného uzla používajú ten istý index.
+
 Inštalácia s názvom `cloud` člení cestu aj podľa prvých troch znakov domény (napríklad `e/x/a/example.org/`). Pri vypnutej správe viacerých domén sa používa priečinok `defaulthost`. Súvisiace nastavenia vrátane `enableStaticFilesExternalDir` opisuje [Správa viacerých domén](../frontend/setup/README.md#správa-viacerých-domén).
 
 #### IWFS – databázové úložisko

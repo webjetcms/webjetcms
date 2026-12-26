@@ -46,6 +46,7 @@ import sk.iway.iwcm.system.cron.CronDB;
 import sk.iway.iwcm.system.cron.CronFacade;
 import sk.iway.iwcm.system.cron.CronTask;
 import sk.iway.iwcm.system.cron.WebjetDatabaseTaskSource;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 import sk.iway.iwcm.system.proxy.WebJETProxySelector;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -664,7 +665,7 @@ public class InitServlet extends HttpServlet
 				Constants.setString("baseHrefLoopback", baseHrefLoopback);
 			}
 
-			//moznost nastavenia separatne pre verejne nody cez Tomcat ako -DwebjetLuceneIndexDir=WEB-INF/lucene_index/node1/
+			// Override the index location for one JVM, e.g. -DwebjetLuceneIndexDir=file:/var/lib/webjet/lucene/
 			String luceneIndexDir = System.getProperty("webjetLuceneIndexDir");
 			if (Tools.isNotEmpty(luceneIndexDir))
 			{
@@ -936,6 +937,15 @@ public class InitServlet extends HttpServlet
 	 */
 	@Override
 	public void destroy()
+	{
+		try {
+			stopServices();
+		} finally {
+			LuceneIndexStorage.shutdown();
+		}
+	}
+
+	private void stopServices()
 	{
 		if (isWebjetInitialized()) {
 			setWebjetInitialized(false);

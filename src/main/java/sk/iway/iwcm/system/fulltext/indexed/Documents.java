@@ -3,7 +3,6 @@ package sk.iway.iwcm.system.fulltext.indexed;
 import static sk.iway.iwcm.system.fulltext.lucene.LuceneUtils.dateToLucene;
 import static sk.iway.iwcm.system.fulltext.lucene.LuceneUtils.nvl;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.Writer;
 import java.sql.Connection;
@@ -52,6 +51,7 @@ import sk.iway.iwcm.system.fulltext.lucene.AnalyzerFactory;
 import sk.iway.iwcm.system.fulltext.lucene.IndexSearcherBuilder;
 import sk.iway.iwcm.system.fulltext.lucene.IndexingMapper;
 import sk.iway.iwcm.system.fulltext.lucene.Lemmas;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 import sk.iway.iwcm.system.fulltext.lucene.LuceneUtils;
 
 /**
@@ -659,7 +659,7 @@ public class Documents extends Indexed
 		boolean success = false;
 		try
 		{
-			success = DocumentIndexCleaner.delete(new File(LuceneUtils.LUCENE_INDEX), docId);
+			success = DocumentIndexCleaner.delete(LuceneIndexStorage.root().toFile(), docId);
 		}
 		catch (Exception ex)
 		{
