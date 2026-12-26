@@ -5,7 +5,6 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import sk.iway.iwcm.Constants;
@@ -17,12 +16,17 @@ import sk.iway.iwcm.io.IwcmFsDB;
 
 public class MetadataCleaner {
 
-	/** Checks the filename against the configured metadata remover extensions. */
+	/** Checks the configured extensions independently of the external program's availability. */
 	public static boolean matchesExtension(String fileName)
 	{
-		String extensions = Constants.getString("metadataRemoverExtensions");
-		String extension = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase();
-		return Arrays.asList(Tools.getTokens(extensions.toLowerCase(), ",")).contains(extension);
+		if (Tools.isEmpty(fileName)) return false;
+		String extension = FileTools.getFileExtension(fileName);
+		if (extension.isEmpty()) return false;
+		for (String configured : Tools.getTokens(Constants.getString("metadataRemoverExtensions"), ","))
+		{
+			if (configured.equalsIgnoreCase(extension)) return true;
+		}
+		return false;
 	}
 
 	public static boolean removeMetadata(String virtualPath)
@@ -31,6 +35,10 @@ public class MetadataCleaner {
 		return removeMetadata(file);
 	}
 
+	/**
+	 * @return true on success or if the configured size or extension excludes the file,
+	 *         false if the command is disabled, unavailable or failed
+	 */
 	public static boolean removeMetadata(IwcmFile file)
 	{
 		String metadataRemoverCommand = Constants.getString("metadataRemoverCommand");
@@ -49,11 +57,10 @@ public class MetadataCleaner {
 					return true;
 				}
 
-				File f = new File(metadataRemoverCommand);
-				if (f.isFile() && f.canRead())
+				if (matchesExtension(file.getName()))
 				{
-					//overi, ci sa pripona suboru nachadza medzi filtrovanymi priponami.
-					if (matchesExtension(file.getName()))
+					File f = new File(metadataRemoverCommand);
+					if (f.isFile() && f.canRead())
 					{
 						waitForGfs();
 
@@ -106,9 +113,8 @@ public class MetadataCleaner {
 							result = true;
 						Logger.debug(MetadataCleaner.class, "ExitValue: " + exitValue);
 					}
-					else
-						result = true;
 				}
+				else return true;
 			}
 		}
 		catch (Exception ex)
