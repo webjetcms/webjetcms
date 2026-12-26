@@ -20,6 +20,7 @@ Explanation of the pictograms used:
 - [ ] Add the basic API URL setting in the CMS separately for OpenAI, Gemini and OpenRouter.
 - [ ] Add MCP (Model Context Protocol) support to connect WebJET CMS with external artificial intelligence tools.
 - [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
+- [ ] [Lucene in Kubernetes](redactor/apps/search/README.md#pod-exchange-in-kubernetes) - create missing language indexes in the background when the node starts, search the database until then, and clean up unused directories of defunct nodes after a grace period.
 
 ## SEO and GEO – options
 

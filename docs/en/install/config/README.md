@@ -123,7 +123,9 @@ The easiest way is to run in auto mode, set the config variable `clusterNames` t
 - call value `InetAddress.getLocalHost().getHostAddress()` - ​​computer IP address
 - value `"auto-"+Tools.getNow()`
 
-The value is truncated to the first 16 characters. If the `clusterHostnameTrimFromEnd` variable is set to `true`, the last 16 characters are used (e.g. Kubernetes creates `hostname` with a random value at the end).
+WebJET CMS will use the first 16 characters. If the pod names in Kubernetes differ only at the end, set `clusterHostnameTrimFromEnd=true`. The last 16 characters will be used.
+
+Check that each node has a **unique name** even after truncation. With `luceneIndexDir=auto` and the global `cloudStaticFilesDir` set, this name is also determined by the [Lucene index directory](../../redactor/apps/search/README.md#lucene-index-storage). If the node name changes during [pod swapping in Kubernetes](../../redactor/apps/search/README.md#pod-swapping-in-kubernetes), the index must be created in the new directory or the original index must be transferred to it. Regularly check and clean the directories of defunct nodes on persistent storage.
 
 When restoring the configuration or cache, you can find the sender in the `node_source` column of the `cluster_refresher` table in the format `menoUzla:UUID`. The sender's name contains at most the first 16 characters of the value `clusterMyNodeName`. The full name of the recipient is used in the `node_name` column to deliver the addressed notification. Each WebJET instance receives its own UUID at startup. Thanks to this, it skips its own notification and takes over the change from another node with the same name. Older notifications without a UUID are processed by all relevant nodes.
 

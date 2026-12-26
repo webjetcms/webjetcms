@@ -191,4 +191,25 @@ If the administration runs on multiple servers, set the routing of requests from
 
 ![](move-confirm.png)
 
-- After setting the config. variable `iwfs_useVersioning` to `true`, the history of changes in files will start to be recorded (each file is archived to the folder `/WEB-INF/libfilehistory` after uploading and before overwriting). The list is available in the explorer in the File settings context menu with the option to compare, view historical versions and revert changes. You can edit the path `/WEB-INF/libfilehistory` in the configuration variable `fileHistoryPath` if you need to save files, for example, to a network drive.
+### File history
+
+To enable revision history, set `iwfs_useVersioning=true`. From the explorer context menu, select **File Settings**. You can view, compare, and restore saved versions.
+
+If you leave `fileHistoryPath=/WEB-INF/libfilehistory/` and set `cloudStaticFilesDir`, WebJET CMS stores file versions in [external domain directory](../../../install/architecture.md#sharing-static-files-between-nodes). Without `cloudStaticFilesDir` set, the default folder remains in the web application directory. The custom path in `fileHistoryPath` will retain the previous location.
+
+#### Moving history when updating
+
+If the history location changes during an update, **WebJET CMS will not automatically move older versions**. To view and restore them, follow these steps during downtime.
+
+1. Back up the original folder `WEB-INF/libfilehistory/` and table `file_history`.
+2. For each saved version, determine the domain by `file_history.domain_id`. For older records with the default value `1`, verify which domain the file belongs to.
+3. Copy the file to an external directory of the appropriate domain. Keep the path from `history_path` and the file name from `file_history_id`. Leave the database entries unchanged.
+4. After deployment, verify in Explorer that you open an older version on each domain and a new version is added when the file changes.
+
+For example, for `cloudStaticFilesDir=/mnt/cluster/static-files/`, move version `123` with path `/WEB-INF/libfilehistory/images/` for domain `www.example.sk` to the appropriate folder according to the installation type.
+
+| Setting | Target file |
+| --- | --- |
+| `multiDomainEnabled=true` | `/mnt/cluster/static-files/example.sk/WEB-INF/libfilehistory/images/123` |
+| `multiDomainEnabled=true`, `cloud` installation | `/mnt/cluster/static-files/e/x/a/example.sk/WEB-INF/libfilehistory/images/123` |
+| `multiDomainEnabled=false` | `/mnt/cluster/static-files/defaulthost/WEB-INF/libfilehistory/images/123` |

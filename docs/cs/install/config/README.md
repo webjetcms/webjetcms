@@ -123,7 +123,9 @@ Nejjednodušší je běžet v režimu auto, konf. proměnnou `clusterNames` nast
 - hodnota volání `InetAddress.getLocalHost().getHostAddress()` - ​​IP adresa počítače
 - hodnota `"auto-"+Tools.getNow()`
 
-Hodnota je zkrácena na prvních 16 znaků. Pokud je proměnná `clusterHostnameTrimFromEnd` nastavena na `true`, použije se koncových 16 znaků (např. kubernetes vytváří `hostname` s náhodnou hodnotou na konci).
+WebJET CMS použije prvních 16 znaků. Pokud se názvy podů v Kubernetes liší až na konci, nastavte `clusterHostnameTrimFromEnd=true`. Použije se posledních 16 znaků.
+
+Zkontrolujte, zda má každý uzel i po zkrácení **jedinečné jméno**. U `luceneIndexDir=auto` a nastaveném globálním `cloudStaticFilesDir` určuje toto jméno také [adresář indexu Lucene](../../redactor/apps/search/README.md#úložiště-indexu-lucene). Pokud se při [výměně podu v Kubernetes](../../redactor/apps/search/README.md#výměna-pod-v-kubernetes) změní jméno uzlu, v novém adresáři je třeba index vytvořit nebo do něj přenést původní index. Adresáře zaniklých uzlů na trvalém úložišti pravidelně kontrolujte a čistěte.
 
 Při obnově konfigurace nebo cache naleznete odesílatele ve sloupci `node_source` tabulky `cluster_refresher` ve formátu `menoUzla:UUID`. Jméno odesílatele obsahuje nejvýše prvních 16 znaků hodnoty `clusterMyNodeName`. Pro doručení adresního oznámení se ve sloupci `node_name` používá celé jméno příjemce. Každá instance WebJETu obdrží při startu vlastní UUID. Díky tomu přeskočí vlastní oznámení a převezme změnu i od jiného uzlu se stejným jménem. Starší oznámení bez UUID zpracují všechny příslušné uzly.
 
