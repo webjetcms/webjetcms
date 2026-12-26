@@ -28,7 +28,7 @@ Systém podporuje nasledujúce typy vyhľadávania:
   - Používa sa predvolene, ak nie je nastavený iný typ. Možno ho explicitne nastaviť konfiguračnou premennou `searchType` na hodnotu `db`.
 - **Lucene** – vyhľadávanie pomocou knižnice [Lucene](https://lucene.apache.org/), ktorá tvorí základ aj systému Elastic Search.
   - Nastavte konfiguračnú premennú `luceneAsDefaultSearch` na hodnotu `true`, alebo premennú `searchType` na hodnotu `lucene`.
-  - Spustite prvotné indexovanie cez `/components/search/lucene_console.jsp`.
+  - Pred prvým vyhľadávaním [vytvorte index webových stránok](#vytvorenie-indexu-webových-stránok) na každom uzle, ktorý používa Lucene.
 - **Sémantické vyhľadávanie** – vyhľadávanie podľa významu textu.
   - Nastavte premennú `searchType` na hodnotu `semantic`, alebo zvoľte typ priamo v aplikácii. Povoľte sémantické vyhľadávanie nastavením premennej `ragSemanticSearchEnabled` na `true`.
   - Viac sa dočítate v časti [Sémantické vyhľadávanie](../semantic-search/README.md).
@@ -81,11 +81,27 @@ Ak sa pri výmene podu zmení meno uzla, pri nastavení `auto` s externým úlo�
 
 Na trvalom úložisku **zostávajú adresáre zaniknutých uzlov**. WebJET CMS ich automaticky neodstraňuje, takže pri opakovaných nasadeniach môžu zaplniť disk. Pri pravidelnej údržbe porovnajte adresáre v `WEB-INF/lucene_index/` so zoznamom uzlov. Po uplynutí lehoty na návrat k predchádzajúcej verzii odstráňte iba adresáre trvalo vyradených uzlov, ktoré už žiadna inštancia nepoužíva. Samotný vek súborov ani prítomnosť súboru `.webjet-lucene.lock` nestačia na určenie, či sa index používa.
 
+#### Vytvorenie indexu webových stránok
+
+**Na uzle s administráciou** sa prihláste ako administrátor s právom na prístup k webovým stránkam a otvorte `/components/search/lucene_console.jsp` priamo na danom uzle. Vyberte **Stránky**, zvoľte jazyk a kliknite na **Indexovať**. Postup zopakujte pre každý používaný jazyk.
+
+**Na verejných uzloch bez administrácie** nie je konzola dostupná. V klastri môžete indexovanie spustiť z administračného uzla. V časti [Nastavenia → Automatizované úlohy](../../../admin/settings/cronjob/README.md) pridajte úlohu s týmito nastaveniami.
+
+- **Názov úlohy** – napríklad `Indexovanie Lucene`
+- **Úloha** – `sk.iway.iwcm.system.fulltext.jobs.DocumentsIndexing`
+- **Parametre úlohy** – kódy jazykov oddeľte znakom `|`, napríklad `sk|en` pre slovenčinu a angličtinu.
+- **Beží na uzle** – zvoľte `all-public` pre všetky verejné uzly alebo názov konkrétneho uzla. Ak chcete vytvoriť index aj na administračných uzloch, zvoľte `all`.
+- **Povolené** – pri jednorazovom ručnom spustení zrušte začiarknutie, aby plánovač indexovanie neopakoval.
+
+Úlohu uložte, označte ju v zozname a kliknite na tlačidlo s ikonou servera **Spustiť na nastavenom uzle**. Tlačidlo prehrávania spustí úlohu iba na aktuálnom uzle.
+
+Po dokončení indexovania overte na každom cieľovom uzle, že v každom zadanom jazyku nájdete známu stránku.
+
 #### Presun indexu pri aktualizácii
 
 WebJET CMS **nepresúva existujúce indexy automaticky**. Ak sa zmení umiestnenie, na každom uzle vykonajte jeden z nasledujúcich krokov.
 
-- **Vytvorenie nového indexu** – ak používate vlastné slovníky, najprv preneste priečinky `lemmas/` a `synonyms/`. Po spustení uzla vytvorte index pre používané jazyky cez `/components/search/lucene_console.jsp`. V klastri smerujte požiadavku priamo na príslušný uzol.
+- **Vytvorenie nového indexu** – ak používate vlastné slovníky, najprv preneste priečinky `lemmas/` a `synonyms/`. Po spustení uzla [vytvorte index webových stránok](#vytvorenie-indexu-webových-stránok) cez konzolu alebo automatizovanú úlohu podľa typu uzla.
 - **Presun pôvodného indexu** – pri zastavenom uzle preneste obsah jeho pôvodného adresára do nového. Zachovajte jazykové podadresáre aj priečinky `lemmas/` a `synonyms/`, ak ich používate.
 
 Pred zaradením uzla do prevádzky overte výsledky vyhľadávania v každom používanom jazyku.
