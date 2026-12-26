@@ -25,7 +25,6 @@ import java.util.TreeMap;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.FileTools;
-import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
@@ -398,7 +397,7 @@ public class IwcmFsDB
 	public static String getVirtualPath(String realPath)
 	{
 		if (realPath == null) return "/";
-		if (InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"))
+		if (FilePathTools.isExternalDirs())
 		{
 			String domainVirtualPath = FilePathTools.getVirtualPathHellper(realPath);
 			if (domainVirtualPath != null) return domainVirtualPath;
@@ -1306,6 +1305,13 @@ public class IwcmFsDB
 			if (virtualPath.contains("/WEB-INF/imgcache")) return false;
 			if (virtualPath.startsWith("/WEB-INF/tmp/")) return false;
 
+			if (!deleted && FilePathTools.DEFAULT_FILE_HISTORY_DIR.equals(fileHistory) && FilePathTools.isExternalDirs()
+					&& Constants.getBoolean("multiDomainEnabled") && "unknown".equals(CloudToolsForCore.getDomainName()))
+			{
+				Logger.error(IwcmFsDB.class, "Cannot store file history without a domain context: " + virtualPath);
+				return false;
+			}
+
 			if (virtualPath.indexOf(fileHistory) == -1)
 			{ 	// kvoli zacykleniu - do historie neukladam subory zadresara historie
 				FileHistoryBean fhb = new FileHistoryBean();
@@ -1337,8 +1343,6 @@ public class IwcmFsDB
 				{
 					if(!deleted)	//subor kopirujem iba v pripade, ze ide o jeho vytvorenie a editaciu, nie zmazanie
 					{
-						// ulozim kopiu suboru pod /WEB-INF/filehistory/ alebo cestu
-						// urcenu konstantou
 						String historyPath = fhb.getHistoryPath() + fhb.getId();
 						IwcmFile dest = new IwcmFile(Tools.getRealPath(historyPath));
 						boolean copyOk = FileTools.copyFile(file, dest);

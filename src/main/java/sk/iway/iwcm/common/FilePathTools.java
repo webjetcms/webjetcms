@@ -26,6 +26,7 @@ import sk.iway.iwcm.io.IwcmFile;
 public class FilePathTools
 {
 	public static final String DEFAULT_DOMAIN_FOLDER = "defaulthost";
+	public static final String DEFAULT_FILE_HISTORY_DIR = "/WEB-INF/libfilehistory";
 
     private static String[] CLIENT_ABORT_MESSAGES = null;
 
@@ -41,7 +42,7 @@ public class FilePathTools
 	}
 
 	/**
-	 * Checks whether a virtual path uses the configured external storage, including temporary uploads.
+	 * Checks whether a virtual path uses external storage, including temporary uploads and default file history.
 	 * @param virtualPath path relative to the web application
 	 * @return true if the path is mapped to external storage
 	 */
@@ -57,10 +58,17 @@ public class FilePathTools
 					virtualPathLC.startsWith("/shared") ||
 					virtualPath.startsWith(Constants.getString("thumbServletCacheDir")) ||
 					virtualPath.startsWith(FormMailAction.FORM_FILE_DIR) ||
-					virtualPathLC.startsWith("/web-inf/tmp/")
+					virtualPathLC.startsWith("/web-inf/tmp/") ||
+					isDefaultFileHistoryPath(virtualPath)
 				) return true;
 		}
 		return false;
+	}
+
+	private static boolean isDefaultFileHistoryPath(String path) {
+		if (!path.equals(DEFAULT_FILE_HISTORY_DIR) && !path.startsWith(DEFAULT_FILE_HISTORY_DIR + "/")) return false;
+		String history = Constants.getString("fileHistoryPath");
+		return DEFAULT_FILE_HISTORY_DIR.equals(history) || (DEFAULT_FILE_HISTORY_DIR + "/").equals(history);
 	}
 
 	/**

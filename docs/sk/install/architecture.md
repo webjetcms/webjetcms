@@ -95,9 +95,13 @@ Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vl
 │   └── tmp/
 │       └── sync-export/
 ├── example.org/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 ├── example.net/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 └── shared/
@@ -106,6 +110,10 @@ Pri správe viacerých domén (`multiDomainEnabled=true`) má každá doména vl
 ```
 
 Na oboch doménach teda môže byť pod URL `/images/logo.png` iné logo. URL `/shared/cennik.pdf` na oboch doménach sprístupňuje ten istý súbor. Prvé `shared` v ceste na disku označuje spoločný priestor domén, druhé zodpovedá priečinku `/shared` v URL.
+
+Pri zapnutom verziovaní (`iwfs_useVersioning=true`) a predvolenom `fileHistoryPath` má každá doména vlastnú [históriu súborov](../redactor/files/fbrowser/README.md#história-súborov) v `WEB-INF/libfilehistory/`. Pri zálohovaní domény zahrňte aj tento priečinok.
+
+Pri správe viacerých domén musí aj úloha na pozadí pred zápisom súboru určiť doménu. Ak doména chýba, WebJET CMS neuloží historickú verziu do externého úložiska a zapíše chybu do logu.
 
 Pri predvolenom `syncExportStorageDir=auto` používajú všetky uzly aj domény spoločný adresár `WEB-INF/tmp/sync-export/` priamo pod globálnym `cloudStaticFilesDir`. Toto [úložisko importov, exportov a histórie obnovy](../redactor/webpages/import-export.md#úložisko-exportov-a-obnovy) nesprístupňujte cez HTTP.
 

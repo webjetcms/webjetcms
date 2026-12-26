@@ -1,6 +1,7 @@
 package sk.iway.iwcm;
 
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.system.ConfDetails;
 import sk.iway.iwcm.system.ConfigurationModulePath;
 import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
@@ -1272,7 +1273,8 @@ public class Constants {
 		setString("projectSpecificComponentExporterResolverClass", "", MOD_SYNC,
 				"Project specific trieda pre exportovanie custom komponentov do xml v ramci sycnhronizacie WJ, musi implementovat Interface sk.iway.iwcm.sync.export.ComponentExporterResolver");
 
-		setString("fileHistoryPath", "/WEB-INF/libfilehistory/", MOD_FILE_HISTORY, "Cesta k historii suborov");
+		setString("fileHistoryPath", FilePathTools.DEFAULT_FILE_HISTORY_DIR + "/", MOD_FILE_HISTORY,
+				"Virtuálna cesta k histórii súborov. Pri nastavenom cloudStaticFilesDir a predvolenej ceste ukladá WebJET verzie súborov do externého adresára domény.");
 
 		setString("bazarApproveNotificationEmail", "", MOD_BAZAR, "Email adresa notifikacie pre schvalenie inzeratu");
 

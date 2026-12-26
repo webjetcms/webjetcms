@@ -3,12 +3,19 @@ package sk.iway.iwcm.common;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -19,14 +26,20 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.FileHistoryBean;
+import sk.iway.iwcm.io.FileHistoryDB;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.io.IwcmInputStream;
@@ -52,7 +65,7 @@ class FilePathToolsTest extends BaseWebjetTest {
         originalInstallName = Constants.getInstallName();
         originalRequest = SetCharacterEncodingFilter.getCurrentRequestBean();
         for (String name : new String[] {"multiDomainEnabled", "enableStaticFilesExternalDir", "cloudStaticFilesDir",
-                "s3Enabled", "iwfs_useDB", "iwfs_useVersioning"}) {
+                "s3Enabled", "iwfs_useDB", "iwfs_useVersioning", "fileHistoryPath"}) {
             previous.put(name, Constants.getString(name));
         }
         Constants.setBoolean("multiDomainEnabled", true);
@@ -148,6 +161,112 @@ class FilePathToolsTest extends BaseWebjetTest {
         selectDomain("beta.example");
         assertFalse(IwcmFile.fromVirtualPath(path).exists());
         assertEquals(storage.resolve("b/e/t/beta.example/WEB-INF/tmp/upload"), Path.of(Tools.getRealPath("WEB-INF/tmp/upload")));
+    }
+
+    /** The default history directory follows domain storage even without database partitioning. */
+    @ParameterizedTest
+    @CsvSource({
+        "webjet, true, alpha.example",
+        "cloud, true, a/l/p/alpha.example",
+        "webjet, false, defaulthost"
+    })
+    void mapsHistoryInBothDirections(String installName, boolean multiDomain, String folder) throws Exception {
+        Constants.setInstallName(installName);
+        Constants.setBoolean("multiDomainEnabled", multiDomain);
+        Constants.setBoolean("enableStaticFilesExternalDir", false);
+        if (multiDomain) selectDomain("www.alpha.example");
+        else SetCharacterEncodingFilter.setCurrentRequestBean(null);
+        String history = "/WEB-INF/libfilehistory";
+        Constants.setString("cloudStaticFilesDir", "");
+        assertEquals(webroot.resolve("WEB-INF/libfilehistory"), Path.of(Tools.getRealPath(history + "/")));
+
+        Path storage = root.resolve("external");
+        Constants.setString("cloudStaticFilesDir", storage + File.separator);
+        Path directory = storage.resolve(folder).resolve("WEB-INF/libfilehistory");
+        assertEquals(directory, Path.of(Tools.getRealPath(history)));
+        assertEquals(directory, Path.of(Tools.getRealPath(history + "/")));
+        assertEquals(history, IwcmFsDB.getVirtualPath(directory.toString()));
+        write(history + "/images/123", "revision");
+        assertEquals("revision", Files.readString(directory.resolve("images/123")));
+        assertFalse(Files.exists(webroot.resolve("WEB-INF/libfilehistory")));
+        assertFalse(FilePathTools.isExternalDir(history + "-backup/images/123"));
+    }
+
+    /** Custom history paths keep their existing storage mapping, including subdirectories of the default root. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/history/", "/WEB-INF/libfilehistory/custom/"})
+    void preservesCustomHistoryDirectory(String history) {
+        Constants.setString("cloudStaticFilesDir", root.resolve("external") + File.separator);
+        Constants.setString("fileHistoryPath", history);
+        selectDomain("alpha.example");
+        String path = history + "images/123";
+        assertEquals(webroot.resolve(path.substring(1)), Path.of(Tools.getRealPath(path)));
+    }
+
+    /** A background write without a selected domain cannot leave a revision in a shared unknown folder. */
+    @Test
+    void requiresDomainForExternalMultiDomainHistory() throws Exception {
+        Constants.setString("cloudStaticFilesDir", root.resolve("external") + File.separator);
+        selectDomain("alpha.example");
+        IwcmFile file = write("/images/logo.txt", "alpha");
+        SetCharacterEncodingFilter.setCurrentRequestBean(null);
+        Constants.setBoolean("iwfs_useVersioning", true);
+        try (var databases = mockConstruction(FileHistoryDB.class)) {
+            assertFalse(IwcmFsDB.saveFileHistory(file, false));
+            assertTrue(databases.constructed().isEmpty());
+            assertFalse(Files.exists(root.resolve("external/unknown")));
+        }
+    }
+
+    /** Versioning saves one copy per change, restores it only in its domain and leaves legacy files untouched. */
+    @Test
+    void savesAndRestoresHistoryInTheSelectedDomain() throws Exception {
+        Path storage = root.resolve("external");
+        Constants.setString("cloudStaticFilesDir", storage + File.separator);
+        Constants.setBoolean("iwfs_useVersioning", true);
+        String path = "/images/logo.txt";
+        String history = "/WEB-INF/libfilehistory/images/";
+        Path legacy = webroot.resolve("WEB-INF/libfilehistory/images/1");
+        Files.createDirectories(legacy.getParent());
+        Files.writeString(legacy, "legacy");
+        Identity user = new Identity();
+        user.setAdmin(true);
+        user.setWritableFolders("/images/*");
+        var revisions = new ArrayList<FileHistoryBean>();
+        try (var groups = mockStatic(GroupsDB.class);
+             var databases = mockConstruction(FileHistoryDB.class, (db, context) ->
+                 when(db.save(any(FileHistoryBean.class))).thenAnswer(call -> {
+                     FileHistoryBean revision = call.getArgument(0);
+                     revision.setId(revisions.size() + 1);
+                     revisions.add(revision);
+                     return true;
+                 }))) {
+            groups.when(() -> GroupsDB.getDomainId("alpha.example")).thenReturn(11);
+            groups.when(() -> GroupsDB.getDomainId("beta.example")).thenReturn(22);
+            selectDomain("alpha.example");
+            assertFalse(IwcmFile.fromVirtualPath(history + "1").exists());
+            IwcmFile original = write(path, "alpha");
+            assertEquals(1, revisions.size());
+            assertEquals(11, revisions.get(0).getDomainId());
+            assertEquals(history, revisions.get(0).getHistoryPath());
+            assertEquals("alpha", Files.readString(storage.resolve("alpha.example" + history + "1")));
+
+            selectDomain("beta.example");
+            assertFalse(IwcmFile.fromVirtualPath(history + "1").exists());
+            assertNull(FileHistoryDB.getFileHistorySourceFile(path, history, 1, 11, user));
+            write(path, "beta");
+            assertEquals("beta", Files.readString(storage.resolve("beta.example" + history + "2")));
+
+            selectDomain("alpha.example");
+            Files.writeString(Path.of(original.getPath()), "changed");
+            IwcmFile source = FileHistoryDB.getFileHistorySourceFile(path, history, 1, 11, user);
+            assertNotNull(source);
+            assertTrue(FileTools.copyFile(source, original));
+            assertEquals("alpha", Files.readString(Path.of(original.getPath())));
+            assertEquals("beta", Files.readString(storage.resolve("beta.example/images/logo.txt")));
+            assertEquals("legacy", Files.readString(legacy));
+            assertEquals(3, revisions.size());
+        }
     }
 
     private void selectDomain(String domain) {

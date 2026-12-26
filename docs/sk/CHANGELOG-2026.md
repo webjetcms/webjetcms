@@ -6,6 +6,7 @@
 
 ### Prelomové zmeny
 
+- **História súborov** – pri nastavenom `cloudStaticFilesDir` a predvolenom `fileHistoryPath=/WEB-INF/libfilehistory/` ukladá WebJET CMS históriu do externého adresára každej domény. Ak používate `iwfs_useVersioning=true`, pred aktualizáciou zálohujte existujúce verzie a [presuňte ich podľa domény](redactor/files/fbrowser/README.md#presun-histórie-pri-aktualizácii). WebJET ich automaticky nepresúva. Kým súbory zostanú iba v pôvodnom adresári, staršie verzie nebudete môcť zobraziť ani obnoviť.
 - **Import a export** – predvolená hodnota `syncExportStorageDir=auto` ukladá importy, exporty a históriu obnovy do `WEB-INF/tmp/sync-export/` pod globálnym `cloudStaticFilesDir`. Ak sa umiestnenie zmení, pri aktualizácii [presuňte aj históriu obnovy](redactor/webpages/import-export.md#presun-pri-aktualizácii). Vlastná cesta v `syncExportStorageDir` má naďalej prednosť.
 - **Viackrokové formuláre** – ak ste v názvoch alebo hodnotách ručne zadaných možností používali HTML entity, po aktualizácii skontrolujte pole **Povolené možnosti** na karte **Pokročilé**. Namiesto `&#44;` alebo `&euro;` zadajte priamo čiarku `,` alebo znak `€`. Skontrolujte aj nadväzujúce podmienky zobrazenia a povinnosti polí. Staršie zápisy `&#58;` a `&#124;` zostávajú podporované (#466).
 
