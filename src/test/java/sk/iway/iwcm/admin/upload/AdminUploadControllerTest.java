@@ -11,8 +11,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
-class AdminUploadControllerTest {
+class AdminUploadControllerTest extends BaseWebjetTest {
 
     @Test
     void overwriteAndKeepBothRejectDestinationOutsideUploadRoots() {

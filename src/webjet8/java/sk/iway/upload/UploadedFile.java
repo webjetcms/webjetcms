@@ -55,13 +55,14 @@ public class UploadedFile
 
 	public byte[] getFileData() throws FileNotFoundException, IOException
 	{
-		if (localFile!=null && localFile.exists())
+		if (localFile != null)
 		{
-			IOUtils.toByteArray(new IwcmInputStream(localFile));
+			try (InputStream input = getInputStream())
+			{
+				return IOUtils.toByteArray(input);
+			}
 		}
-
 		return diskFileItem.get();
-
 	}
 
 	public String getFileName()
@@ -72,24 +73,22 @@ public class UploadedFile
 
 	public int getFileSize()
 	{
-		if (localFile!=null && localFile.exists())
+		if (localFile != null)
 		{
 			return Tools.safeLongToInt(new File(localFile.getAbsolutePath()).length());
 		}
-
-			return (int)diskFileItem.getSize();
-
+		return (int)diskFileItem.getSize();
 	}
 
 
 	public InputStream getInputStream() throws FileNotFoundException, IOException
 	{
-		if (localFile!=null && localFile.exists())
+		// Once selected, the cleaned copy is the only allowed source, even if it disappears.
+		if (localFile != null)
 		{
 			return new IwcmInputStream(localFile);
 		}
 		return diskFileItem.getInputStream();
-
 	}
 
 	public void destroy()
