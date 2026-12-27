@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.util.FileSystemUtils;
 
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.sync.ExportXmlReader;
@@ -128,12 +129,8 @@ public final class SyncImportStorage {
         Path workspace = createWorkspace(directory);
         try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                Path relative = Path.of(entry.getName()).normalize();
-                if (relative.getRoot() != null || relative.startsWith("..")) {
-                    throw new IOException("Invalid path in ZIP import");
-                }
-                Path target = workspace.resolve(relative);
+            while ((entry = zip.getNextEntryForExtraction()) != null) {
+                Path target = FileTools.resolveArchiveEntry(workspace.toFile(), entry.getNameForExtraction()).toPath();
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
                 } else {
