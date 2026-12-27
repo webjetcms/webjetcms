@@ -20,6 +20,7 @@
 - Cluster - optimalizované zapisovanie zmeny v clustri pri štarte nového uzla (#337).
 - Redis - zlepšený prenos informácie o nahrávanom súbore v session (#342).
 - Aplikácie - opravené rešpektovanie nastavenia `domainName` v súbore `modinfo.properties` pri zobrazení ľavého menu a overovaní prístupu k modulu vrátane REST API. V nastavení práv sa moduly filtrujú podľa domény iba pri oddelení používateľov podľa domén (MultiWeb alebo `usersSplitByDomain=true`), pri spoločných používateľoch sa zobrazujú práva modulov zo všetkých domén.
+- Bezpečnosť - opravená chyba pri spracovaní ZIP archívov (#472).
 - Bezpečnosť - import konfigurácie a archívu súborov overuje oprávnenie príslušného modulu a ukladá dočasné súbory pod názvami pridelenými serverom. Náhľad aj potvrdenie importu konfigurácie používajú iba súbor nahratý v aktuálnej relácii. Čistenie súborov odmieta cesty mimo adresára WebJETu. Voľba Štatistika sa presunula na `/admin/update/cleanup.jsp` s oprávnením `modUpdate`.
 - Bezpečnosť - pri hromadnom nahrávaní súborov sa sprísnila kontrola oprávnení a povolených typov súborov. Ak zlyhá nastavené odstraňovanie metadát, WebJET súbor neuloží a pokračuje v nahrávaní ostatných súborov. Zároveň sa opravilo mazanie dočasných súborov a odstránila zastaraná podpora technológie Flash (#469).
 - Bezpečnosť - aktualizovaná knižnica `FreeMarker` z verzie `2.3.34` na `2.3.35`.

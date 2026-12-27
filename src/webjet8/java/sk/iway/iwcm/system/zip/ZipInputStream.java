@@ -104,6 +104,26 @@ public class ZipInputStream extends sk.iway.iwcm.system.zip.InflaterInputStream 
 	}
 
 	/**
+	 * Returns the next entry to extract, or {@code null} at the end of the archive.
+	 * <p>
+	 * When archiving the current directory, tools such as {@code bsdtar} can add
+	 * {@code ./} as a separate directory entry. It represents the extraction root
+	 * itself, which path validation rejects because targets must be below the root.
+	 * Skip only this marker so entries such as {@code ./docs/report.pdf} still
+	 * undergo normal path validation.
+	 */
+	public ZipEntry getNextEntryForExtraction() throws IOException
+	{
+		ZipEntry next;
+		do
+		{
+			next = getNextEntry();
+		}
+		while (next != null && "./".equals(next.name));
+		return next;
+	}
+
+	/**
 	 * Closes the current ZIP entry and positions the stream for reading the next
 	 * entry.
 	 *
