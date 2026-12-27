@@ -20,25 +20,40 @@ Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo �
 
 Tlačidlo **Kontrola** v hlavičke editora otvorí bočný panel a skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
 
-Panel sa otvorí napravo a zúži editor. Obsah zostáva viditeľný a môžete ho upravovať aj počas zobrazenej kontroly. Po zatvorení panela editor opäť využije celú šírku.
+Panel sa otvorí napravo od editora. Na úzkej obrazovke sa zobrazí pod ním. Stránku môžete ďalej upravovať a výsledky posúvať nezávisle od obsahu.
 
 ![Výsledky kontroly vedľa upravovanej stránky](review-panel.png)
 
-- **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Nájde napríklad chýbajúce textové alternatívy obrázkov, nepomenované odkazy a tlačidlá, formulárové polia bez popisu či nedostatočný kontrast. Nejednoznačné výsledky sú v časti **Vyžaduje overenie**. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG: ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
-- **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta tagoch a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. Zobrazuje tiež ukážku výsledku vyhľadávania, počet slov, obrázkov a odkazov a odporúčania pre čitateľnosť. Voliteľná **Kľúčová fráza** umožní overiť jej výskyt v titulku, popise, hlavnom nadpise a úvode; zostáva len počas práce v otvorenej administrácii. Odporúčané dĺžky sú pomôckou, nie podmienkou hodnotenia vo vyhľadávači.
+### Ako čítať výsledky
 
-Pri konkrétnom prvku panel zobrazí krátku ukážku HTML. V časti **Prístupnosť** ju nájdete po kliknutí na **Zobraziť podrobnosti**.
+Kliknutím na farebnú dlaždicu zobrazíte len vybranú skupinu nálezov. Opätovným kliknutím filter zrušíte. Počty vždy platia pre celú stránku. Filtrovanie nespúšťa novú kontrolu.
 
-Kliknutím na číslo riadka otvoríte celý HTML kód náhľadu z poslednej kontroly. Okno sa posunie na príslušný riadok a zvýrazní ho. Výraznejšia farba označí začiatok konkrétnej značky, aby ste rozlíšili aj viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
+- **Opraviť** zahŕňa porušenia pravidiel prístupnosti a chyby SEO. Najdôležitejší problém je na prvej karte.
+- **Overiť** obsahuje pravidlá prístupnosti, pri ktorých automatická kontrola nedokázala rozhodnúť. Dotknuté prvky skontrolujte ručne.
+- **Vylepšiť** zobrazuje odporúčania pre vyhľadávače a čitateľnosť stránky.
 
-- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor.
-- **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Ak napríklad odkaz v menu obsahuje `href="#"`, podľa textu a triedy odkazu v ukážke ho môžete vyhľadať v šablóne. Číslo riadka v súbore šablóny sa môže líšiť.
+Pri prístupnosti počítame pravidlá, pri SEO jednotlivé nálezy. Ak napríklad dvom tlačidlám chýba prístupný názov, ide o jedno porušené pravidlo s dvomi prvkami v podrobnostiach. Osem odkazov bez adresy sa zobrazí v jednom riadku s počtom 8. Ak obe kontroly zistia chýbajúci titulok, započíta sa raz.
 
-Tlačidlo **Upraviť** s ikonou ceruzky otvorí príslušnú kartu editora a presunie kurzor do poľa, ktoré môžete upraviť. Pri chýbajúcom prvku, napríklad ak stránka nemá žiadny nadpis H1, nie je k dispozícii ukážka ani číslo riadka.
+Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov s ukážkami HTML. Pri kontraste uvidíte aj nameraný a požadovaný pomer, farby a veľkosť písma. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
 
-V časti **Zobraziť podrobnosti** je HTML kód dotknutého prvku z náhľadu a vysvetlenie problému v jazyku administrácie. Pri kontraste sa zobrazí nameraný aj požadovaný pomer, farby a veľkosť písma. HTML kód a technické hodnoty atribútov sa neprekladajú.
+### Ako nájsť a opraviť problém
 
-Po úprave obsahu alebo nastavení panel upozorní na neaktuálne výsledky. Použite **Skontrolovať znova**. Ak kontrola zlyhá, panel nezobrazí úspešný výsledok. Panel zavriete krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape, keď je fokus v paneli.
+- **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Kliknutím na číslo riadka otvoríte celý zdrojový kód z poslednej kontroly. Okno zvýrazní riadok aj konkrétnu značku, aby ste rozlíšili napríklad viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
+- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor. Pri prvkoch zo šablóny alebo aplikácie nemusí byť prechod do obsahu dostupný. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
+
+V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odporúčanú dĺžku textu. Kliknutím na doménu zobrazíte celú adresu, podrobnosti o titulku a popise aj ďalšie dostupné možnosti úpravy. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
+
+Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú kartu editora. Kurzor sa presunie do pôvodného poľa, ktoré sa krátko zvýrazní modrou farbou. Panel ostane otvorený. Dostupné polia závisia od šablóny a vašich oprávnení.
+
+V spodnej časti panela môžete zadať **kľúčovú frázu**. Kontrola overí jej výskyt v titulku, popise, hlavnom nadpise a úvode. Fráza zostáva len počas práce v otvorenej administrácii.
+
+Po zmene obsahu, nastavení alebo frázy panel upozorní na neaktuálne výsledky. Kliknite na **Skontrolovať znova**. Panel zachová filter aj zbalené sekcie. Ak časť kontroly zlyhá, panel označí neoverené výsledky. Panel zatvoríte krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape v zozname výsledkov.
+
+### Čo kontrola zahŕňa
+
+**Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG. Ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
+
+**SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta značkách a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. V prehľade obsahu nájdete aj počet slov, obrázkov a odkazov.
 
 Kontrola v prehliadači vyhodnocuje HTML, ktoré server vygeneroval zo šablóny, obsahu stránky a vložených aplikácií. Počas kontroly sa JavaScript stránky nespúšťa. Obsah doplnený skriptmi a stavy po interakcii, napríklad otvorené menu, overte samostatne.
 

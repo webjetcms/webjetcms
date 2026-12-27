@@ -38,13 +38,20 @@ Scenario('editor', ({ I, DTE, Document }) => {
 }).tag('@editor-docs');
 
 Scenario('Editor review panel', ({ I, DTE, Document }) => {
-    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=16");
+    // This article has findings in all three priority groups.
+    I.resizeWindow(1332, 1098);
+    I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=687");
     DTE.waitForEditor();
     DTE.waitForCkeditor();
     I.clickCss(".wj-editor-review-toggle");
     I.waitForVisible(".wj-editor-review__results:not([aria-busy]) .wj-editor-review__section", 60);
     I.dontSeeElement(".wj-editor-review__failure");
+    // Show the article text alongside the results, below the template's table of contents.
+    I.switchTo("#DTE_Field_data-pageBuilderIframe");
+    I.executeScript(() => document.querySelector('#wjInline-docdata h2')?.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    I.switchTo();
     Document.screenshot("/redactor/webpages/editor/review-panel.png");
+    I.wjSetDefaultWindowSize();
 }).tag('@editor-docs');
 
 Scenario('file-archive-read-only-icon', ({ I, DTE, Document, i18n }) => {

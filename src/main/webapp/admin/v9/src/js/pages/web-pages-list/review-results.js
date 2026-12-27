@@ -1,0 +1,135 @@
+import { REVIEW_MARKER, httpUrl } from './review-seo';
+
+export const reviewText = (key, ...params) => WJ.translate('editor.review.' + key + '.js', ...params);
+const t = reviewText;
+const marker = new RegExp('\\s' + REVIEW_MARKER + '="\\d+"', 'g');
+
+function excerpt(html) {
+    const text = html.replace(marker, '').replace(/\s+/g, ' ').trim();
+    return text.length > 180 ? text.slice(0, 179) + '…' : text;
+}
+
+function isVideo(element) {
+    const url = httpUrl(element?.getAttribute('src'), element?.baseURI);
+    if (!url) return false;
+    return (/(^|\.)youtube(-nocookie)?\.com$/i.test(url.hostname) && url.pathname.startsWith('/embed/')) ||
+        (url.hostname === 'player.vimeo.com' && url.pathname.startsWith('/video/'));
+}
+
+function symbol(id, wcag) {
+    if (/^frame/.test(id)) return 'browser';
+    if (/image|img|area-alt/i.test(id)) return 'photo';
+    if (/^link/.test(id)) return 'link';
+    if (/contrast/.test(id)) return 'contrast';
+    if (/^aria/.test(id)) return 'accessible';
+    if (/button|label|select|input|form|autocomplete/.test(id)) return 'forms';
+    if (/lang/.test(id)) return 'language';
+    if (/list/.test(id)) return 'list';
+    if (/table|^t[hd]-/.test(id)) return 'table';
+    if (/^headingMain/.test(id)) return 'h-1';
+    if (/heading/i.test(id)) return 'heading';
+    if (/title/i.test(id)) return 'letter-case';
+    if (/description/i.test(id)) return 'align-left';
+    if (/^phrase/.test(id)) return 'key';
+    if (/^word|^long/.test(id)) return 'file-text';
+    return wcag ? 'accessible' : 'seo';
+}
+
+function ruleTitle(rule) {
+    const translated = t('axe.' + rule.id);
+    return translated.startsWith('editor.review.') ? rule.help : translated;
+}
+
+/** Keep only display data and exact locations. No event handler should retain the preview document. */
+export function reviewResults(seo, axe, locations, sources, canEdit) {
+    const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
+    function target(element, html, failure) {
+        const source = sources.get(element?.getAttribute(REVIEW_MARKER));
+        return { source, location: locations.get(element), code: excerpt(element?.outerHTML || html || ''), failure };
+    }
+
+    function wcag(rule) {
+        const { id, nodes, impact, description, helpUrl } = rule;
+        const targets = nodes.map(n => target(n.element, n.html, n.failureSummary || description));
+        const name = ruleTitle(rule);
+        const item = { id, impact, wcag: name, helpUrl, title: name, targets, icon: symbol(id, true), count: 1 };
+        if (id === 'frame-title') {
+            const video = nodes.length && nodes.every(n => isVideo(n.element));
+            if (video) {
+                item.title = t('videoTitle');
+                item.icon = 'player-play';
+            }
+            item.hint = t(video ? 'videoHint' : 'frameHint');
+        } else if (id.startsWith('aria-') && nodes.length > 1 && nodes.every(n => n.element?.matches('button') &&
+            n.element.closest('nav,[role="navigation"],[role="menu"],[class*="megamenu"]'))) {
+            const labels = nodes.map(n => n.element.getAttribute('aria-label') || n.element.textContent.trim());
+            item.menuButtons = true;
+            item.title = t('menuButtons');
+            if (labels.length === 2 && labels.every(Boolean)) item.hint = t('ariaPair', ...labels);
+        }
+        return item;
+    }
+
+    if (axe) {
+        error.push(...axe.violations.map(wcag));
+        manual.push(...axe.incomplete.map(wcag));
+    }
+    const grouped = new Map();
+    for (const { id, status, params, elements, field } of seo?.issues || []) {
+        const key = id === 'linkEmptyUnnamed' ? 'linkEmpty' : id;
+        const message = t('seo.' + id, ...params);
+        const targets = elements.map(element => target(element));
+        let item = grouped.get(key);
+        if (!item) {
+            // A missing document title is a single task, even when both engines found it.
+            if (id === 'titleMissing') item = error.find(entry => entry.id === 'document-title');
+            if (!item) {
+                item = { id: key, icon: symbol(key, false), title: message, targets: [], count: 1 };
+                if (status === 'error') error.push(item);
+                else if (status === 'pass') passed.push(item);
+                else if (status === 'info') metrics.push(item);
+                else tips.push(item);
+            }
+            grouped.set(key, item);
+            item.field = field;
+            item.seo = message;
+            item.params = params;
+            if ((field === 'title' || field === 'description') && !id.startsWith('phrase')) metadata.push(item);
+            if (id === 'headingMain' && !params[0]) {
+                item.title = t('missingH1');
+                item.hint = t('h1Hint');
+            }
+        } else item.count++;
+        if (key === 'linkEmpty' || key === 'linkFragment') {
+            item.title = t(key + 'Group');
+            item.hint = item.count === 1 ? (key === 'linkFragment' ? message : params[0]) : undefined;
+        }
+        for (const entry of targets) {
+            entry.message = message;
+            item.targets.push(entry);
+        }
+    }
+
+    const rank = item => {
+        if (item.impact === 'critical') return 0;
+        if (item.impact === 'serious') return 1;
+        return item.seo ? 2 : 3;
+    };
+    for (const item of error) {
+        item.editable = item.targets.some(n => n.source) || (item.field === 'title' && canEdit('title'));
+        item.offset = item.targets.reduce((first, n) => Math.min(first, n.location?.startOffset ?? Infinity), Infinity);
+    }
+    error.sort((a, b) => rank(a) - rank(b) || Number(b.editable) - Number(a.editable) || a.offset - b.offset);
+    const first = error[0];
+    if (first && !first.hint) {
+        const hint = t('hint.' + (first.id === 'titleMissing' ? 'document-title' : first.id));
+        first.hint = hint.startsWith('editor.review.') ? t('findingHint') : hint;
+    }
+    const count = items => items.reduce((total, item) => total + item.count, 0);
+    return {
+        error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata,
+        counts: { error: count(error), manual: count(manual), seo: count(tips) },
+        snippet: seo?.snippet,
+        wcagFailed: !axe, seoFailed: !seo, headersFailed: metrics.some(item => item.id === 'indexUnknown')
+    };
+}

@@ -49,7 +49,10 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     });
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, words, phraseCount}); }`, context);
-    const source = read('pages/web-pages-list/editor-review.js').replace(/^import .*$/gm, '').replace(/^export /gm, '')
+    const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+    vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, t: reviewText}); }`, context);
+    vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
+    const source = moduleSource('editor-review')
         .replace(/import\(\/\* webpackChunkName: "editor-review-parser" \*\/ 'parse5'\)/, 'loadParserForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-engine'\)/, 'loadAxeForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe-(sk|cs)" \*\/ '\.\/review-locales\/\1\.json'\)/g,
@@ -65,6 +68,13 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     t.after(() => { review.dispose(); window.close(); preview.window.close(); });
     const analyze = options => context.analyzeSeo(preview.window.document, { pageUrl: 'https://public.test/page/', ...options });
     return { ...context, editor, review, requests, preview: preview.window.document, analyze, intervals, engine };
+}
+
+function openFinding(f, id) {
+    const row = f.review.results.querySelector('[data-rule="' + id + '"]');
+    assert.ok(row, id);
+    (row.querySelector('.review-title') || row).click();
+    return f.review.sheet;
 }
 
 test('Review resolves relative assets from the page directory and respects explicit template bases', t => {
@@ -84,6 +94,23 @@ test('Review stays hidden in shared editors without preview permission', t => {
     f.review.bindEvents();
     f.window.dispatchEvent(new f.window.CustomEvent('WJ.DTE.opened', { detail: { id: 'pages', action: 'edit' } }));
     assert.equal(f.document.querySelector('.wj-editor-review-toggle'), null);
+});
+
+test('Review translations cover every enabled rule and keep the same parameters in each language', t => {
+    const f = fixture(t);
+    const rules = require(axeRoot).getRules(f.WCAG_TAGS);
+    let expected;
+    for (const language of ['', '_cz', '_en']) {
+        const properties = read('../../../../WEB-INF/classes/text' + language + '-webjet9.properties');
+        const messages = new Map();
+        for (const [, key, value] of properties.matchAll(/^editor\.review\.(.+?)\.js=(.+)$/gm)) {
+            assert.ok(!messages.has(key), 'Duplicate translation ' + key);
+            messages.set(key, value.match(/\{\d+\}/g)?.sort() || []);
+        }
+        for (const rule of rules) assert.ok(messages.has('axe.' + rule.ruleId), 'Missing translation ' + language + ' ' + rule.ruleId);
+        expected ??= messages;
+        assert.deepEqual(messages, expected);
+    }
 });
 
 test('Slovak and Czech diagnostics cover every enabled WCAG check and retain measurement placeholders', async t => {
@@ -221,18 +248,21 @@ test('SEO and WCAG report the actual link, distinguishing content and applicatio
     f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
     f.requests[1].deferred.resolve({}); await run;
     assert.match(f.review.status.textContent, /checked/);
-    for (const section of f.review.results.querySelectorAll('section')) {
+    for (const rule of ['link-name', 'linkEmpty']) {
+        openFinding(f, rule);
+        const section = f.review.sheet;
         const targets = [...section.querySelectorAll('.wj-editor-review__target')];
         assert.equal(targets.length, 2);
         assert.match(targets[0].textContent, /contentLine\.js 2/);
         assert.match(targets[0].querySelector('button[aria-haspopup="dialog"]').textContent, /previewLine\.js 4/);
-        assert.ok(targets[0].querySelector('button.btn'));
+        assert.ok(targets[0].querySelector('.review-focus-source'));
         assert.match(targets[1].textContent, /previewLine\.js 5/);
         assert.match(targets[1].textContent, /template\.js/);
         assert.ok(targets[1].querySelector('button[aria-haspopup="dialog"]'));
-        assert.equal(targets[1].querySelector('button.btn'), null);
+        assert.equal(targets[1].querySelector('.review-focus-source'), null);
         for (const target of targets) assert.equal(target.querySelector('code').textContent, link);
         assert.equal(section.querySelector('a[href="#"]'), null);
+        f.review.hideDetail();
     }
     assert.equal(f.editor.get('data'), draft);
 });
@@ -255,7 +285,8 @@ test('Preview source uses the last checked document and highlights the exact tag
     const run = f.review.run(); await tick();
     f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
     f.requests[1].deferred.resolve({}); await run;
-    const buttons = f.review.results.querySelectorAll('button[aria-haspopup="dialog"]');
+    openFinding(f, 'linkEmpty');
+    const buttons = f.review.sheet.querySelectorAll('button[aria-haspopup="dialog"]');
     assert.equal(buttons.length, 2);
     f.editor.set('data', '<p>Changed after the review</p>');
     f.review.markStale();
@@ -283,23 +314,19 @@ test('Duplicate and invalid metadata have excerpts while missing tags and header
         '<script type="application/ld+json">broken' + 'x'.repeat(300) + '</script>');
     const seo = f.analyze({ robotsHeader: 'noindex' });
     const locations = f.reviewLocations(f.preview, f.preview.documentElement.outerHTML, parser);
-    f.review.sources = new Map();
     f.review.render(seo, null, locations);
-    const row = id => [...f.review.results.querySelectorAll('.wj-editor-review__finding')].find(item => item.textContent.includes('seo.' + id + '.js'));
+    const row = id => openFinding(f, id);
     assert.deepEqual([...row('canonicalDuplicate').querySelectorAll('code')].map(code => code.textContent),
         ['<link rel="canonical" href="/first">', '<link rel="canonical" href="/second">']);
     const script = row('structuredInvalid').querySelector('code').textContent;
     assert.equal(script.length, 180);
     assert.match(script, /^<script type="application\/ld\+json">brokenx+…$/);
     assert.equal(f.review.panel.querySelector('script'), null);
-    for (const id of ['headingMain', 'descriptionMissing', 'noindex']) assert.equal(row(id).querySelector('code'), null);
-    const edit = row('descriptionMissing').querySelector('button');
-    assert.equal(edit.textContent, 'button.edit');
-    assert.ok(edit.querySelector('.ti-pencil'));
-    let field;
-    f.review.focusField = name => { field = name; };
-    edit.click();
-    assert.equal(field, 'description');
+    for (const id of ['headingMain', 'noindex']) assert.equal(row(id).querySelector('code'), null);
+    f.review.results.querySelector('.review-site').click();
+    assert.match(f.review.sheet.textContent, /descriptionMissing/);
+    assert.equal(f.review.sheet.querySelector('[data-field]'), null);
+    assert.match(f.review.sheet.textContent, /unavailable/);
 });
 
 test('Review serializes custom multiselects as strings while retaining collection fields and live values', t => {
@@ -476,8 +503,8 @@ test('SEO and WCAG inspect rendered app output from the preview rather than the 
     f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
     f.requests[1].deferred.resolve({}); await run;
     assert.equal(inspected, f.preview);
-    assert.match(f.review.results.textContent, /seo\.wordCount\.js 7/);
-    assert.match(f.review.results.textContent, /seo\.imagesCount\.js 1, 0/);
+    assert.match(f.review.results.textContent, /metric\.wordCount\.js7/);
+    assert.match(f.review.results.textContent, /metric\.imagesCount\.jseditor\.review\.of\.js 0, 1/);
     assert.match(f.review.results.textContent, /App image needs alternate text/);
     assert.equal(f.editor.get('data'), include);
 });
@@ -505,7 +532,8 @@ test('Edits invalidate results; SEO uses the resolved URL and domain instead of 
     f.requests[1].deferred.resolve({}); await run;
     assert.equal(f.review.stale, true);
     assert.match(f.review.status.textContent, /stale/);
-    assert.equal(f.review.results.querySelector('.wj-editor-review__url').textContent, 'https://moved.test/moved/renamed.html');
+    f.review.results.querySelector('.review-site').click();
+    assert.equal(f.review.sheet.querySelector('.wj-editor-review__url').textContent, 'https://moved.test/moved/renamed.html');
 });
 
 test('Review displays the public path for a wildcard route without exposing domain placeholders', async t => {
@@ -516,7 +544,8 @@ test('Review displays the public path for a wildcard route without exposing doma
     f.requests[0].deferred.resolve({ ...previewResponse, virtualPath: '/news//archive/*', domainName: 'default' });
     await until(() => f.requests.length === 2);
     f.requests[1].deferred.resolve({}); await run;
-    assert.equal(f.review.results.querySelector('.wj-editor-review__url').textContent, 'https://public.test/news/archive/');
+    f.review.results.querySelector('.review-site').click();
+    assert.equal(f.review.sheet.querySelector('.wj-editor-review__url').textContent, 'https://public.test/news/archive/');
 });
 
 test('Changes invalidate results; a failed refresh cannot leave previous findings marked current', async t => {
@@ -535,11 +564,12 @@ test('Changes invalidate results; a failed refresh cannot leave previous finding
 
 test('Finding content is escaped and incomplete WCAG checks remain explicitly unverified', t => {
     const f = fixture(t);
-    f.review.sources = new Map();
     const html = '<img src=x onerror=alert(1)>';
     f.review.render(f.analyze(), { violations: [], incomplete: [{ id: 'image-alt', help: html, nodes: [{ html, target: ['img'], failureSummary: html }] }] }, new WeakMap());
     assert.equal(f.review.panel.querySelectorAll('img').length, 0);
-    assert.equal(f.review.results.querySelector('code').textContent, html);
+    const detail = openFinding(f, 'image-alt');
+    assert.equal(detail.querySelector('code').textContent, html);
+    assert.equal(detail.querySelector('img'), null);
     assert.equal(f.review.results.querySelector('.wj-editor-review__location'), null);
     assert.match(f.review.results.textContent, /manual/);
     assert.ok(f.review.results.querySelector('.is-review'));
@@ -560,4 +590,226 @@ test('Enter in the keyphrase runs review without reaching Editor submit handlers
     assert.equal(f.review.panel.hidden, true);
     assert.ok(f.review.modal.isConnected);
     assert.equal(f.document.activeElement, f.review.toggleButton);
+});
+
+async function check(f, headers = {}) {
+    const index = f.requests.length;
+    const run = f.review.run();
+    await until(() => f.requests.length === index + 1);
+    f.requests[index].deferred.resolve(previewResponse);
+    await until(() => f.requests.length === index + 2);
+    f.requests[index + 1].deferred.resolve(headers);
+    await run;
+}
+
+test('Priority counts use WCAG rules and individual SEO links, with no second metadata row or extra requests', async t => {
+    const f = fixture(t, '<main><nav><button aria-label="Search"></button><button aria-label="Menu"></button></nav>' +
+        '<iframe src="https://www.youtube.com/embed/example"></iframe>' + '<a href="#">Link</a>'.repeat(7) + '<a href="#"></a></main>');
+    f.preview.title = 'A'.repeat(88);
+    f.preview.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="/page/">');
+    f.engine.run = async doc => ({
+        violations: [{ id: 'frame-title', impact: 'serious', help: 'Frame', nodes: [{ element: doc.querySelector('iframe') }] }],
+        passes: [{ id: 'frame-title', help: 'Frame' }],
+        incomplete: [{ id: 'aria-valid-attr-value', help: 'Check buttons', nodes: [...doc.querySelectorAll('button')].map(element => ({ element })) }]
+    });
+    await check(f);
+    const { filters, results } = f.review;
+    const counts = () => [...filters.querySelectorAll('b')].map(b => Number(b.textContent));
+    assert.deepEqual(counts(), [1, 1, 11]);
+    assert.equal(results.querySelector('[data-section=passed] .wj-editor-review__count').textContent, '2');
+    assert.ok(results.querySelector('.wj-editor-review__art[aria-hidden=true] .ti-player-play'));
+    assert.equal(results.querySelectorAll('[data-rule="linkEmpty"]').length, 1);
+    assert.equal(results.querySelector('[data-rule="linkEmpty"] .wj-editor-review__count').textContent, '8');
+    assert.match(results.textContent, /ariaPair.js Search, Menu/);
+    assert.equal(results.querySelectorAll('[data-rule="titleLong"],[data-rule="descriptionMissing"]').length, 0);
+    assert.equal(results.querySelector('.wj-editor-review__snippet-title').textContent, f.preview.title);
+    assert.match(results.querySelector('.review-meter').textContent, /characters.js 88/);
+    const fold = results.querySelector('[data-section=manual] button');
+    assert.equal(fold.getAttribute('aria-expanded'), 'true');
+    fold.click();
+    assert.equal(f.document.getElementById(fold.getAttribute('aria-controls')).hidden, true);
+    for (const tile of filters.children) {
+        tile.click();
+        assert.equal(tile.getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(counts(), [1, 1, 11]);
+        assert.deepEqual([...results.querySelectorAll('section:not([hidden])')].map(s => s.dataset.section), [tile.dataset.filter]);
+        tile.click();
+        assert.equal(tile.getAttribute('aria-pressed'), 'false');
+        assert.equal(results.querySelectorAll('section[hidden]').length, 0);
+        assert.equal(fold.getAttribute('aria-expanded'), 'false');
+    }
+    assert.equal(openFinding(f, 'linkEmpty').querySelectorAll('code').length, 8);
+    assert.equal(f.requests.length, 2);
+});
+
+test('Priority ranks severity, direct access and document order, and chooses one new feature on each check', async t => {
+    const f = fixture(t, '<main><iframe></iframe><img><a href="#missing">Link</a><button></button></main>');
+    f.preview.querySelector('button').setAttribute('data-wj-review-node', '3');
+    const rule = (id, impact, selector) => ({ id, impact, help: id, nodes: [{ element: f.preview.querySelector(selector) }] });
+    const violations = [
+        rule('custom-check', 'moderate', 'main'), rule('image-alt', 'serious', 'img'), rule('frame-title', 'serious', 'iframe'),
+        rule('button-name', 'serious', 'button'), rule('color-contrast', 'critical', 'main')
+    ];
+    f.engine.run = async () => ({ violations, incomplete: [] });
+    await check(f);
+    const rules = () => [...f.review.results.querySelectorAll('[data-section=error] [data-rule]')].map(row => row.dataset.rule);
+    assert.deepEqual(rules(), ['color-contrast', 'button-name', 'frame-title', 'image-alt', 'linkFragment', 'custom-check']);
+    assert.equal(f.review.results.querySelectorAll('.wj-editor-review__feature').length, 1);
+    assert.ok(f.review.results.querySelector('.wj-editor-review__art .ti-contrast'));
+    assert.ok(f.review.results.querySelector('[data-rule="frame-title"] .ti-browser'));
+    f.review.filters.firstChild.click();
+    f.review.results.querySelector('[data-section=error] .review-fold').click();
+    violations.pop();
+    await check(f);
+    assert.equal(rules()[0], 'button-name');
+    assert.ok(f.review.results.querySelector('.wj-editor-review__art .ti-forms'));
+    assert.equal(f.review.results.querySelector('[data-section=error] .review-fold').getAttribute('aria-expanded'), 'false');
+    assert.equal(f.review.filters.firstChild.getAttribute('aria-pressed'), 'true');
+    violations.length = 0;
+    f.preview.querySelector('a').href = '/target';
+    await check(f);
+    assert.equal(rules().length, 0);
+    assert.equal(f.review.filters.firstChild.getAttribute('aria-pressed'), 'true');
+    assert.equal(f.review.empty.hidden, false);
+    f.review.filterNote.querySelector('button').click();
+    assert.equal(f.review.filter, null);
+    assert.equal(f.review.results.querySelector('[data-section=seo]').hidden, false);
+});
+
+function addField(f, name, label, type = 'text') {
+    const tab = f.document.createElement('button');
+    tab.textContent = 'Tab ' + name;
+    tab.setAttribute('aria-controls', 'pane-' + name);
+    const pane = f.document.createElement('div');
+    pane.id = 'pane-' + name;
+    pane.className = 'tab-pane';
+    pane.style.display = 'none';
+    const field = f.editor.field(name).node();
+    field.querySelector('label').textContent = label;
+    if (name === 'fieldR' || name === 'fieldS') {
+        (f.editor.currentJson.editorFields.fieldsDefinition ??= []).push({ key: name.at(-1), label, type });
+    }
+    pane.append(field);
+    f.review.body.append(tab, pane);
+    return { field, tab, pane, control: field.querySelector('input') };
+}
+
+test('A missing title is one task with both diagnostics, help link and edit action under the error filter', async t => {
+    const f = fixture(t);
+    addField(f, 'title', 'Page name');
+    f.preview.querySelector('title').remove();
+    f.engine.run = async () => ({ incomplete: [], violations: [{ id: 'document-title', impact: 'serious', help: 'Title',
+        nodes: [{ element: f.preview.documentElement, failureSummary: 'Missing title' }], helpUrl: 'https://dequeuniversity.com/rules/axe/document-title' }] });
+    await check(f);
+    f.review.filters.firstChild.click();
+    assert.equal(f.review.counts.error, 1);
+    const feature = f.review.results.querySelector('.wj-editor-review__feature');
+    assert.ok(feature.querySelector('.ti-letter-case'));
+    assert.ok(feature.querySelector('[data-field=title]'));
+    const detail = openFinding(f, 'document-title');
+    assert.match(detail.textContent, /Missing title/);
+    assert.match(detail.textContent, /seo.titleMissing/);
+    assert.ok(detail.querySelector('a[rel="noopener noreferrer"]'));
+});
+
+test('SEO navigation checks the live definition, field, tab and control before offering or focusing an action', async t => {
+    const f = fixture(t);
+    f.editor.add([{ name: 'fieldR' }, { name: 'fieldS' }, { name: 'htmlData' }]);
+    const title = addField(f, 'title', 'Page name');
+    const r = addField(f, 'fieldR', 'SEO title (og:title)');
+    const s = addField(f, 'fieldS', 'SEO description (og:description)');
+    addField(f, 'htmlData', 'Introduction');
+    f.preview.title = 'Unsaved title | Site';
+    await check(f);
+    const names = key => Array.from(f.review.actions(key), a => a.name);
+    assert.deepEqual(names('title'), ['title', 'fieldR']);
+    assert.deepEqual(names('description'), ['fieldS', 'htmlData']);
+    const pencil = f.review.results.querySelector('.review-pencil');
+    assert.match(pencil.getAttribute('aria-label'), /Page name, Tab title/);
+    assert.equal(f.editor.get('title'), 'Unsaved title');
+    title.control.readOnly = true;
+    assert.deepEqual(names('title'), ['fieldR']);
+    pencil.click();
+    assert.match(f.review.status.textContent, /unavailable/);
+    r.tab.hidden = true;
+    assert.deepEqual(names('title'), []);
+    s.control.disabled = true;
+    assert.deepEqual(names('description'), ['htmlData']);
+    s.control.disabled = false;
+    s.field.style.display = 'none';
+    assert.deepEqual(names('description'), ['htmlData']);
+    s.field.style.display = '';
+    f.editor.currentJson.editorFields.fieldsDefinition[1].label = 'Product code';
+    s.field.querySelector('label').textContent = 'Product code';
+    assert.deepEqual(names('description'), ['htmlData']);
+    r.tab.hidden = false;
+    f.editor.currentJson.editorFields.fieldsDefinition[0].type = 'number';
+    assert.deepEqual(names('title'), []);
+});
+
+test('Non-text custom fields cannot break the review or receive an SEO pencil', async t => {
+    const f = fixture(t);
+    f.editor.add([{ name: 'fieldR', getFormatter: Number }, { name: 'fieldS', getFormatter: Boolean }]);
+    addField(f, 'title', 'Page name');
+    addField(f, 'fieldR', 'Price', 'number');
+    const s = addField(f, 'fieldS', 'Description (og:description)');
+    s.control.type = 'checkbox';
+    f.editor.set('fieldR', '22');
+    f.editor.set('fieldS', '1');
+    await check(f);
+    assert.match(f.review.status.textContent, /checked/);
+    assert.ok(f.review.results.querySelector('.review-pencil[data-field=title]'));
+    assert.equal(f.review.results.querySelector('[data-field=fieldR],[data-field=fieldS]'), null);
+});
+
+test('Filled custom values keep their original fields, and a delayed tab activation cannot focus after close', async t => {
+    const f = fixture(t);
+    f.editor.add([{ name: 'fieldR' }, { name: 'fieldS' }, { name: 'htmlData' }]);
+    const r = addField(f, 'fieldR', 'SEO title (og:title)');
+    addField(f, 'fieldS', 'SEO description (og:description)');
+    addField(f, 'htmlData', 'Intro');
+    f.editor.set('fieldR', 'Custom'); f.editor.set('fieldS', 'Description'); f.editor.set('htmlData', '<b>Intro</b>');
+    f.preview.title = 'Custom | Site';
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="Description">');
+    await check(f);
+    const panel = f.review.results;
+    assert.equal(panel.querySelectorAll('.review-meter').length, 2);
+    assert.ok(panel.querySelector('.review-pencil[data-field=fieldS]'));
+    panel.querySelector('.review-pencil[data-field=fieldR]').click();
+    assert.equal(f.editor.get('fieldR'), 'Custom');
+    assert.equal(f.editor.get('htmlData'), '<b>Intro</b>');
+    f.window.requestAnimationFrame = () => assert.fail('Late callback');
+    f.review.dispose();
+    f.$(r.tab).trigger('shown.bs.tab');
+});
+
+test('Failed SEO preserves WCAG results and unavailable HTTP headers cannot show an all-clear', async t => {
+    const f = fixture(t);
+    f.engine.run = async () => ({ violations: [], incomplete: [{ id: 'unknown', help: 'Manual check', nodes: [] }] });
+    const query = f.preview.querySelectorAll.bind(f.preview);
+    f.preview.querySelectorAll = selector => {
+        if (selector === 'head > title') throw new Error('SEO failed');
+        return query(selector);
+    };
+    await check(f);
+    assert.match(f.review.results.textContent, /seoFailed/);
+    assert.match(f.review.results.textContent, /Manual check/);
+    assert.equal(f.review.counts.manual, 1);
+    assert.equal(f.review.results.querySelector('.wj-editor-review__snippet'), null);
+    assert.match(f.review.status.textContent, /partial/);
+    f.preview.querySelectorAll = query;
+    f.engine.run = async () => ({ violations: [], incomplete: [] });
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="' + 'A'.repeat(125) + '"><link rel="canonical" href="/page/">');
+    await check(f, null);
+    assert.match(f.review.status.textContent, /partial/);
+    assert.equal(f.review.empty.hidden, true);
+    await check(f);
+    assert.equal(f.review.empty.hidden, false);
+    assert.match(f.review.empty.textContent, /success/);
+    assert.equal(f.review.counts.seo, 0);
+    assert.ok(f.review.results.querySelector('.wj-editor-review__snippet'));
+    f.review.markStale();
+    assert.equal(f.review.empty.hidden, true);
+    f.review.filters.firstChild.click();
+    assert.equal(f.review.empty.hidden, true);
 });

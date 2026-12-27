@@ -28,8 +28,9 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.assertEqual(await I.executeScript(() => window.reviewSandbox), 'allow-same-origin');
     I.dontSeeElement('.wj-editor-review__failure');
     I.see('Obrázok nemá textovú alternatívu', '.wj-editor-review');
-    const imageRule = locate('.wj-editor-review__finding').withText('Obrázok nemá textovú alternatívu');
-    I.click(imageRule.find('summary'));
+    const imageRule = '.wj-editor-review__sheet';
+    I.click('Obrázok nemá textovú alternatívu', '.wj-editor-review__results');
+    I.waitForVisible(imageRule);
     const image = locate('.wj-editor-review__target').withText('favicon-cms.ico').inside(imageRule);
     I.see('HTML obsahu · riadok ' + lineOf('<img '), image);
     I.see('<img ', image.find('code'));
@@ -42,6 +43,9 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.pressKey('Escape');
     I.waitForInvisible(viewer, 5);
     I.seeElement('.wj-editor-review__location:focus');
+    I.pressKey('Escape');
+    I.waitForInvisible(imageRule);
+    I.clickCss('button[data-rule="linkEmpty"]');
     const link = locate('.wj-editor-review__target').withText('Review link autotest');
     I.see('HTML obsahu · riadok ' + lineOf('<a '), link);
     I.see('href="#"', link.find('code'));
@@ -63,7 +67,15 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.seeElement('.wj-editor-review__location:focus');
     I.dontSee('data-wj-review-node', '.wj-editor-review');
     I.dontSeeElementInDOM('.wj-editor-review-frame');
+    I.click(link.find('.review-focus-source'));
+    I.waitForInvisible(imageRule);
+    I.assertTrue(await I.executeScript(() => {
+        const editor = window.ckEditorInstance;
+        const anchor = editor.editable().$.querySelector('a[href="#"]');
+        return anchor.getAnimations().length > 0 && editor.getSelection().getSelectedText() === anchor.textContent;
+    }), 'CKEditor must highlight and select the checked link');
     I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getData()), original);
+    I.clickCss('.review-key');
     I.fillField('.wj-editor-review input', 'Review autotest');
     I.seeElement('.wj-editor-review.is-stale');
     I.pressKey('Enter');
@@ -73,6 +85,38 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.seeElement('.wj-editor-review-toggle:focus');
     I.amAcceptingPopups();
     DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
+});
+
+Scenario('Page Builder highlights only the exact element from the checked draft', async ({ I, DTE, Document, a11y }) => {
+    Document.resetPageBuilderMode();
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.switchTo('#DTE_Field_data-pageBuilderIframe');
+    I.waitForElement('#wjInline-docdata [data-ckeditor-instance]', 10);
+    await I.executeScript(() => new Promise(resolve => {
+        const block = document.querySelector('#wjInline-docdata [data-ckeditor-instance]');
+        const editor = window.CKEDITOR.instances[block.getAttribute('data-ckeditor-instance')];
+        editor.setData('<p><a href="#">Page Builder autotest</a></p>', resolve);
+    }));
+    I.switchTo();
+    I.clickCss('.wj-editor-review-toggle');
+    I.waitForVisible('button[data-rule="linkEmpty"]', 45);
+    await a11y.check('.wj-editor-review');
+    I.clickCss('button[data-rule="linkEmpty"]');
+    const target = locate('.wj-editor-review__target').withText('Page Builder autotest');
+    I.click(target.find('.review-focus-source'));
+    I.waitForInvisible('.wj-editor-review__sheet');
+    I.assertTrue(await I.executeScript(() => {
+        const doc = document.getElementById('DTE_Field_data-pageBuilderIframe').contentDocument;
+        const link = [...doc.querySelectorAll('#wjInline-docdata a')].find(a => a.textContent === 'Page Builder autotest');
+        return link.getAnimations().length > 0 && !doc.querySelector('[data-wj-review-node]');
+    }), 'Highlight the original link without modifying its attributes');
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
 });
 
 Scenario('Review and optional fields scroll independently', async ({ I, DTE, Document }) => {
@@ -88,18 +132,19 @@ Scenario('Review and optional fields scroll independently', async ({ I, DTE, Doc
     const result = await I.executeScript(() => {
         const modal = document.getElementById('datatableInit_modal');
         const panel = modal.querySelector('.wj-editor-review');
+        const results = panel.querySelector('.wj-editor-review__results');
         const lastField = modal.querySelector('.DTE_Field_Name_fieldT');
         const initialTop = lastField.getBoundingClientRect().top;
         lastField.scrollIntoView({ block: 'end', behavior: 'instant' });
         const fieldTop = lastField.getBoundingClientRect().top;
         const { top, bottom } = panel.getBoundingClientRect();
-        const panelAtStart = panel.scrollTop === 0;
-        panel.scrollTop = panel.scrollHeight;
+        const panelAtStart = results.scrollTop === 0;
+        results.scrollTop = results.scrollHeight;
         return {
             formScrolled: fieldTop < initialTop,
             panelVisible: Math.abs(top - modal.querySelector('.modal-header').getBoundingClientRect().bottom) < 1 &&
                 Math.abs(bottom - modal.querySelector('.modal-footer').getBoundingClientRect().top) < 1,
-            panelScrolled: panelAtStart && panel.scrollTop > 0,
+            panelScrolled: panelAtStart && results.scrollTop > 0,
             fieldStayed: lastField.getBoundingClientRect().top === fieldTop
         };
     });
@@ -108,4 +153,57 @@ Scenario('Review and optional fields scroll independently', async ({ I, DTE, Doc
     I.assertTrue(result.panelScrolled, 'Review must scroll independently from its starting position');
     I.assertTrue(result.fieldStayed, 'Scrolling review must keep the last field in place');
     DTE.cancel();
+});
+
+Scenario('Priority filters, keyboard folding and SEO field navigation preserve the unsaved draft', async ({ I, DTE, Document }) => {
+    Document.setEditorMode('standard');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    DTE.waitForEditor();
+    DTE.waitForCkeditor();
+    I.clickCss('#pills-dt-datatableInit-fields-tab');
+    DTE.fillField('fieldR', '');
+    DTE.fillField('fieldS', '');
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    await DTE.fillCkeditor('<h1>Review autotest</h1><p><a href="#">First autotest</a><a href="#">Second autotest</a></p>');
+    I.clickCss('.wj-editor-review-toggle');
+    const snippet = '.wj-editor-review__snippet';
+    I.waitForVisible(snippet, 45);
+    const seo = '.review-tile[data-filter="seo"]';
+    const fold = '[data-section="seo"] .review-fold';
+    const counts = await I.grabTextFromAll('.review-tile b');
+    I.clickCss(seo);
+    I.seeElement(seo + '[aria-pressed="true"]');
+    I.dontSeeElement('[data-section="passed"]');
+    I.assertDeepEqual(await I.grabTextFromAll('.review-tile b'), counts);
+    I.clickCss(fold);
+    I.dontSeeElement(snippet);
+    I.pressKey('Enter');
+    I.waitForVisible(snippet);
+    I.seeElement(fold + '[aria-expanded="true"]:focus');
+    I.clickCss('button[data-rule="linkEmpty"]');
+    I.see('First autotest', '.wj-editor-review__sheet');
+    I.see('Second autotest', '.wj-editor-review__sheet');
+    I.pressKey('Escape');
+    I.seeElement('[data-rule="linkEmpty"]:focus');
+    I.clickCss(snippet + ' .review-pencil[data-field="title"]');
+    I.waitForVisible('.wj-review-highlight #DTE_Field_title:focus', 5);
+    I.seeElement('#pills-dt-datatableInit-basic-tab.active');
+    I.seeElement('.wj-editor-review');
+    I.waitForInvisible('.wj-review-highlight', 5);
+    I.clickCss(snippet + ' [data-field="fieldS"]');
+    I.waitForVisible('.wj-review-highlight #DTE_Field_fieldS:focus', 5);
+    I.seeInField('#DTE_Field_fieldS', '');
+    DTE.fillField('fieldS', 'Review description autotest');
+    I.waitForVisible('.wj-editor-review.is-stale', 5);
+    I.clickCss('.review-refresh');
+    I.waitForInvisible('.wj-editor-review.is-stale', 45);
+    I.seeElement('.review-refresh:focus');
+    I.see('Review description autotest', snippet);
+    I.seeElement(seo + '[aria-pressed="true"]');
+    I.clickCss(seo);
+    I.seeElement('[data-section="passed"]');
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
 });
