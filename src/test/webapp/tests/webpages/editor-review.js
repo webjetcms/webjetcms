@@ -99,7 +99,8 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
     await I.executeScript(() => new Promise(resolve => {
         const block = document.querySelector('#wjInline-docdata [data-ckeditor-instance]');
         const editor = window.CKEDITOR.instances[block.getAttribute('data-ckeditor-instance')];
-        editor.setData('<p><a href="#">Page Builder autotest</a></p>', resolve);
+        editor.setData('<p><a href="#">Page Builder autotest</a></p>' +
+            '<p><a href="/overview-autotest">Overview autotest</a> <a href="/overview-autotest">Overview autotest</a></p>', resolve);
     }));
     I.switchTo();
     I.clickCss('.wj-editor-review-toggle');
@@ -114,9 +115,83 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
         const link = [...doc.querySelectorAll('#wjInline-docdata a')].find(a => a.textContent === 'Page Builder autotest');
         return link.getAnimations().length > 0 && !doc.querySelector('[data-wj-review-node]');
     }), 'Highlight the original link without modifying its attributes');
+    I.clickCss('button[data-metric="internal"]');
+    const duplicates = locate('.wj-editor-review__entry').withText('Overview autotest');
+    I.seeNumberOfElements(duplicates, 2);
+    I.click(duplicates.last().find('.review-focus-source'));
+    I.assertTrue(await I.executeScript(() => {
+        const doc = document.getElementById('DTE_Field_data-pageBuilderIframe').contentDocument;
+        const [first, second] = doc.querySelectorAll('#wjInline-docdata a[href="/overview-autotest"]');
+        return first.getAnimations().length === 0 && second.getAnimations().length > 0;
+    }), 'The second occurrence must highlight only the second matching link');
+    I.seeElement('.wj-editor-review__overview');
+    I.pressKey('Escape');
+    I.seeElement('[data-metric="internal"]:focus');
     I.amAcceptingPopups();
     DTE.cancel();
     I.acceptPopup();
+});
+
+Scenario('Content overview opens the checked HTML and highlights images and sentences in CKEditor', async ({ I, DTE, Document, a11y }) => {
+    Document.setEditorMode('standard');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=25');
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    const sentence = 'Overview autotest ' + 'word '.repeat(24) + 'end.';
+    await DTE.fillCkeditor('<h1>Overview autotest</h1><p><a href="https://example.org/overview-autotest">External autotest</a></p>' +
+        '<p><img src="/admin/v9/dist/images/favicon-cms.ico" alt="Image autotest"></p><p>' + sentence + '</p>');
+    const original = await I.executeScript(() => window.ckEditorInstance.getData());
+    I.clickCss('.wj-editor-review-toggle');
+    const entry = '.wj-editor-review__entry';
+    const overview = '.wj-editor-review__overview';
+    const external = 'button[data-metric="external"]';
+    I.waitForVisible(external, 45);
+    I.seeElement('div[data-metric="wordCount"]');
+    I.dontSeeElement('[data-metric="wordCount"] .ti-chevron-right');
+    I.clickCss(external);
+    I.assertTrue(await I.executeScript(() => {
+        const modal = document.querySelector('#datatableInit_modal .modal-content');
+        return modal.scrollTop === 0 && modal.scrollHeight <= modal.clientHeight + 1;
+    }), 'A long list must scroll inside the panel without pushing the editor header out of view');
+    const link = locate(entry).withText('External autotest');
+    I.see('https://example.org/overview-autotest', link);
+    I.click(link.find('.wj-editor-review__location'));
+    I.waitForVisible('dialog.wj-editor-review__source mark');
+    I.see('https://example.org/overview-autotest', 'dialog.wj-editor-review__source mark');
+    I.pressKey('Escape');
+    I.waitForInvisible('dialog.wj-editor-review__source');
+    I.seeElement(overview + ' .wj-editor-review__location:focus');
+    I.pressKey('Escape');
+    I.seeElement(external + ':focus');
+    I.clickCss('button[data-metric="imagesCount"]');
+    const image = locate(entry).withText('Image autotest');
+    I.seeElement(image.find('img'));
+    await a11y.check('.wj-editor-review');
+    I.click(image.find('.review-focus-source'));
+    I.assertTrue(await I.executeScript(() => {
+        const editor = window.ckEditorInstance;
+        const img = editor.editable().$.querySelector('img[alt="Image autotest"]');
+        return img.getAnimations().length > 0 && editor.getSelection().getSelectedElement()?.$ === img;
+    }), 'CKEditor must select the checked image');
+    I.clickCss('.wj-editor-review__sheet .review-square');
+    I.clickCss('button[data-metric="longSentences"]');
+    const long = locate(entry).withText(sentence);
+    I.see('Počet slov · 27', long);
+    I.click(long.find('.review-focus-source'));
+    I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getSelection().getSelectedText()), sentence);
+    I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getData()), original);
+    I.seeElement(overview);
+    await DTE.fillCkeditor('<h1>Updated overview autotest</h1>');
+    I.waitForVisible('.wj-editor-review__outdated', 5);
+    I.seeElement(overview + ' .review-focus-source:disabled');
+    I.clickCss('.wj-editor-review__sheet .review-square');
+    I.clickCss('.review-refresh');
+    I.waitForInvisible('.wj-editor-review.is-stale', 45);
+    I.dontSee('External autotest', '.wj-editor-review');
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
 });
 
 Scenario('Review and optional fields scroll independently', async ({ I, DTE, Document }) => {

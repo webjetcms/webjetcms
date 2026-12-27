@@ -49,6 +49,18 @@ V spodnej časti panela môžete zadať **kľúčovú frázu**. Kontrola overí 
 
 Po zmene obsahu, nastavení alebo frázy panel upozorní na neaktuálne výsledky. Kliknite na **Skontrolovať znova**. Panel zachová filter aj zbalené sekcie. Ak časť kontroly zlyhá, panel označí neoverené výsledky. Panel zatvoríte krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape v zozname výsledkov.
 
+### Prehľad obsahu
+
+V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknutím na riadok so šípkou zobrazíte jednotlivé výskyty v poradí, v akom sú na stránke.
+
+- **Interné odkazy** a **Externé odkazy** zobrazia text a cieľovú adresu každého odkazu. Aj opakovaný odkaz má vlastný riadok. Interné odkazy smerujú na rovnakú doménu ako kontrolovaná stránka bez ohľadu na protokol (HTTP alebo HTTPS) a port. Odkazy na inú subdoménu sú externé. Kontrola neoveruje dostupnosť cieľov.
+- **Obrázky s atribútom alt** zobrazia miniatúry, názvy súborov a alternatívne texty všetkých obrázkov. Panel rozlíši chýbajúci atribút od prázdneho `alt=""`, ktorý sa používa pri dekoratívnych obrázkoch. Prázdny atribút sa započíta ako prítomný.
+- **Vety nad 25 slov** zobrazia celé vety s počtom slov. Kontrola posudzuje každý odsek, nadpis a položku zoznamu samostatne. Počet je orientačný.
+
+Číslom riadka otvoríte HTML náhľadu. Ak je prvok priamo v editore, tlačidlo **Ukázať v obsahu** zvýrazní odkaz, obrázok alebo blok s danou vetou. Zoznam zostane otvorený, takže môžete pokračovať ďalším výskytom. Pri prvkoch zo šablóny alebo aplikácie panel uvedie ich pôvod.
+
+Počet slov, počet výskytov kľúčovej frázy a hodnoty bez výskytov sú iba informatívne.
+
 ### Čo kontrola zahŕňa
 
 **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG. Ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.

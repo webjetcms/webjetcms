@@ -24,12 +24,26 @@ export function phraseCount(text, phrase) {
     return haystack.reduce((count, word, index) => count + Number(needle.every((part, offset) => haystack[index + offset] === part)), 0);
 }
 
+/** Keep inline formatting within a sentence, but never join a heading to the next paragraph. */
+function readableBlocks(root) {
+    const blocks = [];
+    function visit(node, block) {
+        if (node.nodeType === 3) {
+            if (blocks.at(-1)?.element !== block) blocks.push({ element: block, text: '' });
+            blocks.at(-1).text += node.nodeValue;
+            return;
+        }
+        if (node.nodeType !== 1 || node.matches('script,style,noscript,template,[hidden],[aria-hidden="true"]')) return;
+        if (node.matches('p,div,section,article,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption,dt,dd')) block = node;
+        if (node.matches('br') && blocks.length) blocks.at(-1).text += ' ';
+        for (const child of node.childNodes) visit(child, block);
+    }
+    visit(root, root);
+    return blocks;
+}
+
 function readableText(element) {
-    if (!element) return '';
-    const copy = element.cloneNode(true);
-    copy.querySelectorAll('script,style,noscript,template,[hidden],[aria-hidden="true"]').forEach(node => node.remove());
-    copy.querySelectorAll('p,div,section,article,li,td,th,h1,h2,h3,h4,h5,h6,br').forEach(node => node.append(' '));
-    return clean(copy.textContent);
+    return clean(readableBlocks(element).map(block => block.text).join(' '));
 }
 
 /**
@@ -52,7 +66,8 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     const firstSource = doc.querySelector(`[${REVIEW_MARKER}]`);
     const contentSelector = 'article,.ly-content,#content,#doc_data,#wjInline-docdata';
     const main = doc.querySelector('main,[role="main"]') || firstSource?.closest(contentSelector) || doc.querySelector(contentSelector) || doc.body;
-    const text = readableText(main);
+    const blocks = readableBlocks(main);
+    const text = clean(blocks.map(block => block.text).join(' '));
     const headings = [...main.querySelectorAll('h1,h2,h3,h4,h5,h6')];
     const h1 = headings.filter(node => node.tagName === 'H1');
     const images = [...main.querySelectorAll('img')];
@@ -97,18 +112,19 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     else add('indexUnknown', 'info');
     if (nofollow.length || /\b(nofollow|none)\b/i.test(robotsHeader)) add('nofollow', 'review', [], nofollow, 'followLinks');
 
-    let internal = 0, external = 0;
-    const origin = httpUrl(base)?.origin;
+    const overview = { internal: [], external: [], imagesCount: [], longSentences: [] };
+    const pageHostname = httpUrl(base)?.hostname;
     for (const link of links) {
         const href = clean(link.getAttribute('href'));
+        const label = clean(link.textContent) || clean(link.getAttribute('aria-label')) || clean(link.querySelector('img[alt]')?.alt);
         if (!href || href === '#' || /^javascript:/i.test(href)) {
-            const label = (clean(link.textContent) || clean(link.getAttribute('aria-label')) || clean(link.querySelector('img[alt]')?.alt)).slice(0, 60);
-            add(label ? 'linkEmpty' : 'linkEmptyUnnamed', 'review', [label], [link]);
+            add(label ? 'linkEmpty' : 'linkEmptyUnnamed', 'review', [label.slice(0, 60)], [link]);
             continue;
         }
         const url = httpUrl(href, base);
         if (!url) continue; // Telephone, email and other non-web links are not outbound pages.
-        if (url.origin === origin) internal++; else external++;
+        const group = url.hostname === pageHostname ? overview.internal : overview.external;
+        group.push({ element: link, label, url: url.href });
         if (href.startsWith('#')) {
             let id;
             try { id = decodeURIComponent(url.hash.slice(1)); } catch (error) { id = url.hash.slice(1); }
@@ -117,16 +133,25 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
             }
         }
     }
+    const internal = overview.internal.length, external = overview.external.length;
     add('linksCount', 'info', [internal, external]);
+    // Load local thumbnails from the same preview host, even when the public URL uses a different domain.
+    overview.imagesCount = images.map(element => ({
+        element, alt: element.getAttribute('alt'), src: httpUrl(element.getAttribute('src'), doc.baseURI)?.href
+    }));
     add('imagesCount', 'info', [images.length, images.filter(image => image.hasAttribute('alt')).length]);
     add('wordCount', totalWords ? 'info' : 'review', [totalWords], totalWords ? [] : [main]);
 
     const paragraphs = [...main.querySelectorAll('p')];
     const longParagraphs = paragraphs.filter(node => words(readableText(node)).length > 150);
     if (longParagraphs.length) add('longParagraphs', 'review', [longParagraphs.length], longParagraphs);
-    const sentences = text.split(/[.!?]+(?:\s|$)/u).filter(value => words(value).length);
-    const longSentences = sentences.filter(value => words(value).length > 25).length;
-    if (longSentences) add('longSentences', 'info', [longSentences]);
+    for (const block of blocks) {
+        for (const sentence of clean(block.text).split(/(?<=[.!?])\s+/u)) {
+            const count = words(sentence).length;
+            if (count > 25) overview.longSentences.push({ element: block.element, sentence, count });
+        }
+    }
+    if (overview.longSentences.length) add('longSentences', 'info', [overview.longSentences.length]);
 
     if (clean(keyphrase)) {
         const occurrences = phraseCount(text, keyphrase);
@@ -146,5 +171,5 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
         try { JSON.parse(node.textContent); }
         catch (error) { add('structuredInvalid', 'error', [], [node], 'template'); }
     }
-    return { issues, snippet: { title, description, url: base }, metrics: { words: totalWords, images: images.length, internal, external } };
+    return { issues, snippet: { title, description, url: base }, metrics: { words: totalWords, images: images.length, internal, external }, overview };
 }

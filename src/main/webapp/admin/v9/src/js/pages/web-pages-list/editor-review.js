@@ -281,12 +281,17 @@ export class EditorReview {
         this.status.classList.toggle('is-warning', ['failed', 'stale', 'partial', 'unavailable'].includes(key));
     }
 
-    showDetail(trigger, title, content) {
+    showDetail(trigger, title, content, count) {
         this.detailTrigger = trigger;
         const back = button('', () => this.hideDetail(), 'arrow-left', 'review-square');
         back.setAttribute('aria-label', t('back'));
         const heading = part('heading');
         heading.append(back, node('h3', '', title));
+        if (count != null) {
+            const stale = part('outdated', 'p', t('stale'));
+            stale.setAttribute('role', 'status');
+            heading.append(part('count', 'span', count), stale);
+        }
         this.sheet.replaceChildren(heading, content);
         this.sheet.hidden = false;
         this.header.inert = this.results.inert = this.footer.inert = true;
@@ -298,6 +303,8 @@ export class EditorReview {
         this.sheet.hidden = true;
         this.sheet.replaceChildren();
         this.header.inert = this.results.inert = this.footer.inert = false;
+        // A resize while reading a list may have moved its trigger outside the visible results.
+        this.detailTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
         this.detailTrigger?.focus({ preventScroll: true });
         this.detailTrigger = null;
     }
@@ -629,24 +636,70 @@ export class EditorReview {
             }
             if (accessibility?.violations.length === 0) bucket.append(part('hint', 'p', t('noViolations')));
         }
-        const stats = metrics.filter(item => item.id !== 'indexUnknown');
-        if (stats.length) {
+        if (metrics.length) {
             const bucket = this.section('metrics', null, 'file-text');
-            for (const item of stats) {
-                const values = item.params;
-                const pairs = item.id === 'linksCount' ? [['internal', values[0]], ['external', values[1]]] :
-                    [[item.id, item.id === 'imagesCount' ? t('of', values[1], values[0]) : values[0]]];
-                for (const [label, value] of pairs) {
-                    const row = button('', () => this.showFinding(row, item, 'info'), null, 'review-metric');
-                    row.append(node('span', '', t('metric.' + label)), node('b', '', value));
-                    bucket.append(row);
-                }
+            for (const metric of metrics) {
+                const row = metric.entries.length ? button('', () => this.showMetric(row, metric), null, 'review-metric') :
+                    node('div', 'review-metric');
+                row.dataset.metric = metric.id;
+                row.append(node('span', '', metric.title), node('b', '', metric.value));
+                if (metric.entries.length) row.append(icon('ti-chevron-right'));
+                bucket.append(row);
             }
         }
         const hint = part('hint', 'p', t('manualHint'));
         hint.dataset.section = 'hint';
         this.results.append(hint);
         this.applyFilter(this.filter);
+    }
+
+    /** Build the list only on demand. Entries refer to the same snapshot as the counters. */
+    showMetric(trigger, metric) {
+        const content = part('overview');
+        const list = node('ol');
+        for (const entry of metric.entries) {
+            const item = part('entry', 'li');
+            if (metric.id === 'imagesCount') {
+                item.append(this.imageSummary(entry));
+            } else if (metric.id === 'longSentences') {
+                item.append(part('count', 'span', t('metric.words', entry.count)), node('p', '', entry.sentence));
+            } else {
+                item.append(node('strong', '', entry.label || t('metric.noLabel')), part('address', 'p', entry.url));
+            }
+            const actions = part('actions');
+            if (entry.location) actions.append(this.locationButton(entry.location, true));
+            if (entry.source) actions.append(this.sourceButton(entry.source, true));
+            else actions.append(node('span', '', t('generated')));
+            item.append(actions);
+            list.append(item);
+        }
+        content.append(part('hint', 'p', metric.hint), list);
+        this.showDetail(trigger, metric.title, content, metric.entries.length);
+    }
+
+    imageSummary({ src, alt }) {
+        const summary = part('image');
+        const thumb = part('thumbnail', 'span');
+        thumb.append(icon('ti-photo-off'));
+        const description = node('div');
+        const name = src && new URL(src).pathname.split('/').pop();
+        const title = node('strong', '', name || t('metric.image'));
+        if (src) title.title = src;
+        const caption = node('p', '', alt?.trim() || t(alt == null ? 'metric.altMissing' : 'metric.altEmpty'));
+        if (alt == null) caption.classList.add('is-missing');
+        description.append(title, caption);
+        const unavailable = () => description.append(part('hint', 'p', t('metric.noPreview')));
+        if (src) {
+            const image = node('img');
+            image.alt = '';
+            image.loading = 'lazy';
+            image.referrerPolicy = 'no-referrer';
+            image.addEventListener('error', () => { image.remove(); unavailable(); }, { once: true });
+            image.src = src;
+            thumb.append(image);
+        } else unavailable();
+        summary.append(thumb, description);
+        return summary;
     }
 
     row(item, status) {
@@ -744,10 +797,10 @@ export class EditorReview {
         return open;
     }
 
-    sourceButton(source) {
+    sourceButton(source, keepDetail = false) {
         const show = button(t('showElement'), () => {
-            if (!this.sheet.hidden) this.hideDetail();
-            this.focusSource(source);
+            if (!keepDetail && !this.sheet.hidden) this.hideDetail();
+            if (!this.focusSource(source) && keepDetail) this.hideDetail();
         }, 'focus-2', 'review-action review-focus-source');
         show.disabled = this.stale;
         return show;
@@ -865,7 +918,8 @@ export class EditorReview {
             if (this.stale || JSON.stringify(reviewSnapshot(this.editor)) !== this.lastSnapshot) {
                 this.markStale(); this.refresh.focus(); return;
             }
-            this.modal.querySelector(`[id$="-${this.table.DATA.id}-content-tab"]`)?.click();
+            const tab = this.modal.querySelector(`[id$="-${this.table.DATA.id}-content-tab"]`);
+            if (tab && !tab.classList.contains('active')) tab.click();
             const wjeditor = this.editor.field('data').s.opts.wjeditor;
             const pb = wjeditor.editingMode === 'pageBuilder';
             const frame = document.getElementById(`${wjeditor.options.fieldid}-pageBuilderIframe`);
@@ -877,7 +931,7 @@ export class EditorReview {
             const matches = [...root.querySelectorAll(source.tag)].filter(element => signature(element) === source.signature);
             const element = matches[source.occurrence];
             if (!element) { this.status.textContent = t('elementUnavailable'); return; }
-            element.scrollIntoView({ block: 'center' });
+            element.scrollIntoView({ block: 'center', behavior: 'instant' });
             if (!pb) {
                 const ck = wjeditor.ckEditorInstance;
                 ck.focus();
@@ -890,9 +944,14 @@ export class EditorReview {
                 }
             }
             // Web Animations highlight is visual only: no attributes enter the document or undo history.
-            const highlight = { outline: '3px solid #FABD00', outlineOffset: '3px' };
-            element.animate?.([highlight, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? highlight :
-                { outline: '3px solid transparent', outlineOffset: '3px' }], { duration: 1800 });
+            // A broken image with alt="" can have a zero-sized box in both editors.
+            const placeholder = element.matches('img') && !element.offsetWidth ?
+                { minWidth: '48px', minHeight: '32px', backgroundColor: '#fff5df' } : {};
+            const highlight = { ...placeholder, outline: '3px solid #FABD00', outlineOffset: '3px' };
+            const end = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? highlight :
+                { ...highlight, outline: '3px solid transparent' };
+            element.animate?.([highlight, end], { duration: 1800 });
+            return true;
         } catch (error) { this.status.textContent = t('elementUnavailable'); }
     }
 

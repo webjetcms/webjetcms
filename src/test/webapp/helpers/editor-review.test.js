@@ -413,6 +413,19 @@ test('Links distinguish internal/external URLs and validate local fragments with
     assert.equal(result.issues.find(x => x.id === 'linkFragment').params[0], 'missing');
 });
 
+test('Overview compares the public hostname regardless of HTTP scheme and port', t => {
+    const f = fixture(t, '<main><a href="/contact">Relative</a>' +
+        '<a href="https://WWW.example.test/shop">HTTPS</a><a href="//www.example.test:9080/news">Other port</a>' +
+        '<a href="https://shop.example.test/">Subdomain</a><a href="http://www.example.test.other.test/">Other domain</a></main>');
+    const { metrics, overview } = f.analyze({ pageUrl: 'http://www.example.test/article' });
+    assert.equal(metrics.internal, 3);
+    assert.equal(metrics.external, 2);
+    assert.deepEqual(Array.from(overview.internal, link => link.url), [
+        'http://www.example.test/contact', 'https://www.example.test/shop', 'http://www.example.test:9080/news'
+    ]);
+    assert.deepEqual(Array.from(overview.external, link => link.label), ['Subdomain', 'Other domain']);
+});
+
 test('Icon links on the same line use their labels and image alternatives to distinguish findings', t => {
     const f = fixture(t, '<main><a href="#" aria-label="App Store"><img alt=""></a><a href="#"><img alt="Google Play"></a><a href="#"></a></main>');
     const issues = f.analyze().issues.filter(issue => issue.id.startsWith('linkEmpty'));
@@ -426,6 +439,99 @@ test('Decorative images count as having alt; invalid JSON-LD and heading jumps a
     assert.equal(result.issues.find(x => x.id === 'imagesCount').params.join(','), '2,1');
     assert.ok(result.issues.some(x => x.id === 'headingOrder'));
     assert.ok(result.issues.some(x => x.id === 'structuredInvalid'));
+});
+
+test('Overview separates link destinations and retains each source occurrence without retaining preview nodes', async t => {
+    const f = fixture(t, '<main><p><a href="relative.html">Local</a><a href="relative.html">Local</a></p>' +
+        '<a href="//other.test/path" aria-label="External"></a><a href="mailto:test@example.org">Mail</a>' +
+        '<a href="tel:123">Phone</a><a href="#">Empty</a><a href="javascript:void(0)">Empty</a>' +
+        '<a href="/icons"><img alt="Alt label"></a><a href="/unlabelled"></a></main>');
+    const marked = f.markReviewSource(f.editor.get('data'), parser);
+    f.preview.body.innerHTML = marked.html;
+    f.preview.querySelector('a[aria-label]').removeAttribute(f.REVIEW_MARKER);
+    const result = f.reviewResults(f.analyze(), null, new WeakMap(), marked.sources, () => false);
+    const local = result.metrics.find(metric => metric.id === 'internal');
+    assert.equal(local.value, 4);
+    assert.equal(local.entries.length, 4);
+    assert.equal(local.entries[0].url, 'https://public.test/page/relative.html');
+    assert.deepEqual(Array.from(local.entries.slice(0, 2), e => e.source.occurrence), [0, 1]);
+    assert.equal(local.entries[2].label, 'Alt label');
+    assert.ok(result.metrics.every(metric => metric.entries.every(entry => !('element' in entry))));
+    await check(f);
+    const { results, sheet } = f.review;
+    results.querySelector('[data-metric="external"]').click();
+    assert.equal(sheet.querySelectorAll('li').length, 1);
+    assert.equal(sheet.querySelector('strong').textContent, 'External');
+    assert.equal(sheet.querySelector('.wj-editor-review__address').textContent, 'https://other.test/path');
+    assert.ok(sheet.querySelector('.wj-editor-review__location'));
+    assert.equal(sheet.querySelector('.review-focus-source'), null);
+    f.review.hideDetail();
+    results.querySelector('[data-metric="internal"]').click();
+    assert.equal(sheet.querySelectorAll('li').length, 4);
+    assert.match(sheet.textContent, /metric.noLabel/);
+    assert.equal(sheet.querySelectorAll('.review-focus-source').length, 4);
+    assert.equal(f.requests.length, 2);
+    f.review.markStale();
+    assert.equal(sheet.querySelectorAll('.review-focus-source:enabled').length, 0);
+    assert.ok(sheet.querySelector('[role=status]'));
+});
+
+test('Overview displays actual image alternatives and gracefully handles missing, unsafe and unavailable thumbnails', async t => {
+    const f = fixture(t, '<main><img src="local.jpg" alt="&lt;em&gt;Tree&lt;/em&gt;"><img src="/icon.svg" alt="">' +
+        '<img src="javascript:invalid"><img alt="No source"></main>');
+    await check(f);
+    const row = f.review.results.querySelector('[data-metric=imagesCount]');
+    assert.match(row.textContent, /of.js 3, 4/);
+    row.click();
+    const items = f.review.sheet.querySelectorAll('li');
+    assert.equal(items.length, 4);
+    const image = items[0].querySelector('img');
+    assert.equal(image.src, 'https://public.test/page/local.jpg');
+    assert.equal(items[0].querySelector('em'), null);
+    assert.match(items[0].textContent, /<em>Tree<\/em>/);
+    assert.match(items[1].textContent, /metric.altEmpty/);
+    assert.match(items[2].textContent, /metric.altMissing/);
+    assert.equal(items[2].querySelector('img'), null);
+    assert.equal(items[3].querySelector('img'), null);
+    image.dispatchEvent(new f.window.Event('error'));
+    assert.equal(items[0].querySelector('img'), null);
+    assert.match(items[0].textContent, /metric.noPreview/);
+});
+
+test('Long sentences include inline text, keep punctuation and never join separate blocks or hidden content', async t => {
+    const f = fixture(t, '<main><h1>Heading</h1><p>' + 'word '.repeat(24) + 'end</p><p>Short.</p>' +
+        '<p><strong>Start</strong> ' + 'word '.repeat(24) + 'end! Another ' + 'word '.repeat(25) + 'end?</p>' +
+        '<p aria-hidden="true">' + 'hidden '.repeat(27) + '</p><p>' + 'word '.repeat(25) + '</p></main>');
+    f.preview.body.innerHTML = f.markReviewSource(f.editor.get('data'), parser).html;
+    const seo = f.analyze();
+    assert.deepEqual(Array.from(seo.overview.longSentences, entry => entry.count), [26, 27]);
+    assert.equal(seo.overview.longSentences[0].element, f.preview.querySelector('strong').parentElement);
+    await check(f);
+    const row = f.review.results.querySelector('button[data-metric=longSentences]');
+    assert.equal(row.querySelector('b').textContent, '2');
+    row.click();
+    const items = f.review.sheet.querySelectorAll('li');
+    assert.equal(items.length, 2);
+    assert.match(items[0].textContent, /metric.words.js 26Start .*end!/);
+    assert.match(items[1].textContent, /metric.words.js 27Another .*end\?/);
+    assert.equal(f.review.sheet.querySelectorAll('.review-focus-source').length, 2);
+});
+
+test('Counts without occurrences have no button, chevron or empty sheet, including after a recheck', async t => {
+    const f = fixture(t, '<main><p>Review <a href="/one">one</a></p></main>');
+    f.review.phrase.value = 'Review';
+    await check(f);
+    const metrics = f.review.results.querySelector('[data-section=metrics]');
+    for (const id of ['wordCount', 'phraseCount', 'external', 'imagesCount']) {
+        const row = metrics.querySelector('[data-metric="' + id + '"]');
+        assert.equal(row.tagName, 'DIV');
+        assert.equal(row.querySelector('i'), null);
+    }
+    assert.equal(metrics.querySelectorAll('button.review-metric').length, 1);
+    f.preview.querySelector('a').remove();
+    await check(f);
+    assert.equal(f.review.results.querySelector('button.review-metric'), null);
+    assert.equal(f.review.sheet.hidden, true);
 });
 
 test('A complete review posts only preview/header requests and does not change editor HTML', async t => {

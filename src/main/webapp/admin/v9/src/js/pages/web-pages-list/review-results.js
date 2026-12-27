@@ -43,9 +43,18 @@ function ruleTitle(rule) {
 /** Keep only display data and exact locations. No event handler should retain the preview document. */
 export function reviewResults(seo, axe, locations, sources, canEdit) {
     const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
-    function target(element, html, failure) {
+    function position(element) {
         const source = sources.get(element?.getAttribute(REVIEW_MARKER));
-        return { source, location: locations.get(element), code: excerpt(element?.outerHTML || html || ''), failure };
+        return { source, location: locations.get(element) };
+    }
+
+    function target(element, html, failure) {
+        return { ...position(element), code: excerpt(element?.outerHTML || html || ''), failure };
+    }
+
+    function metric(id, value, hint) {
+        const entries = (seo.overview?.[id] || []).map(({ element, ...data }) => ({ ...data, ...position(element) }));
+        metrics.push({ id, title: t('metric.' + id), value, hint, entries });
     }
 
     function wcag(rule) {
@@ -76,6 +85,15 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
     }
     const grouped = new Map();
     for (const { id, status, params, elements, field } of seo?.issues || []) {
+        if (status === 'info') {
+            if (id === 'linksCount') {
+                metric('internal', params[0], t('metric.linksHint'));
+                metric('external', params[1], t('metric.linksHint'));
+            } else if (id !== 'indexUnknown') {
+                metric(id, id === 'imagesCount' ? t('of', params[1], params[0]) : params[0], t('seo.' + id, ...params));
+            }
+            continue;
+        }
         const key = id === 'linkEmptyUnnamed' ? 'linkEmpty' : id;
         const message = t('seo.' + id, ...params);
         const targets = elements.map(element => target(element));
@@ -87,7 +105,6 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
                 item = { id: key, icon: symbol(key, false), title: message, targets: [], count: 1 };
                 if (status === 'error') error.push(item);
                 else if (status === 'pass') passed.push(item);
-                else if (status === 'info') metrics.push(item);
                 else tips.push(item);
             }
             grouped.set(key, item);
@@ -130,6 +147,6 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
         error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata,
         counts: { error: count(error), manual: count(manual), seo: count(tips) },
         snippet: seo?.snippet,
-        wcagFailed: !axe, seoFailed: !seo, headersFailed: metrics.some(item => item.id === 'indexUnknown')
+        wcagFailed: !axe, seoFailed: !seo, headersFailed: seo?.issues.some(item => item.id === 'indexUnknown')
     };
 }
