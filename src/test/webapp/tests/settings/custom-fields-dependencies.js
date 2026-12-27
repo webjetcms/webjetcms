@@ -100,8 +100,11 @@ Scenario('Template group and installation dependencies', async ({ I, DT, DTE }) 
     DTE.waitForEditor(table);
     I.clickCss('#pills-dt-customFieldsDataTable-bonus-tab');
     DTE.fillField('installName', installName.toUpperCase());
+    // Duplicate errors are attached to the entity fields on the basic tab.
+    I.clickCss('#pills-dt-customFieldsDataTable-basic-tab');
     DTE.save();
-    I.see('Kombinácia entity, voliteľného poľa a všetkých obmedzení na karte Závislé od musí byť jedinečná.');
+    I.waitForText('Kombinácia entity, voliteľného poľa a všetkých obmedzení na karte Závislé od musí byť jedinečná.',
+        10, '#customFieldsDataTable_modal .DTE_Field_Name_className');
     DTE.cancel(table);
 
     const download = marker + '.xlsx';

@@ -80,10 +80,14 @@ Scenario("adds realistic demo clicks on investment page", async ({ I }) => {
 
     const candidates = await I.executeScript(selector => {
         const typeWeights = {A: 8, H1: 6, H2: 3, H3: 2, IMG: 1};
+        // The template can restrict tracking to a subset of the page's containers.
+        const containerSelector = document.getElementById("wj-heatmap-tracker").dataset.containerSelector.trim();
         return [...document.querySelectorAll(selector)].flatMap((element, index) => {
+            const container = containerSelector ? element.closest(containerSelector) : document.documentElement;
+            if (!container) return [];
             const rect = element.getBoundingClientRect();
             const style = getComputedStyle(element);
-            const container = element.closest(".container").getBoundingClientRect();
+            const bounds = container.getBoundingClientRect();
             if (rect.width < 16 || rect.height < 16 || style.visibility !== "visible"
                     || (element.tagName === "IMG" && element.closest("a, button, [onclick]"))) return [];
             let anchor = rect;
@@ -94,9 +98,9 @@ Scenario("adds realistic demo clicks on investment page", async ({ I }) => {
             }
             const x = anchor.left + anchor.width / 2;
             const y = anchor.top + anchor.height / 2;
-            if (x < container.left || x >= container.right || y < container.top || y >= container.bottom) return [];
+            if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) return [];
             const top = y + scrollY;
-            const relativeX = Math.max(0, Math.min(1, (x - container.left) / container.width));
+            const relativeX = Math.max(0, Math.min(1, (x - bounds.left) / bounds.width));
             // These are illustrative demo weights, not measurements of real visitor behavior.
             const weight = typeWeights[element.tagName] * (1.5 - relativeX) / Math.pow(1 + top / innerHeight, 2);
             const borderX = parseFloat(style.borderLeftWidth);
