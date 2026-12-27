@@ -6,8 +6,6 @@
 <%@ page import="sk.iway.iwcm.stripes.SyncDirAction" %>
 <%@ page import="sk.iway.iwcm.sync.WarningListener" %>
 <%@ page import="sk.iway.iwcm.system.ConfDB" %>
-<%@ page import="sk.iway.iwcm.system.zip.ZipEntry" %>
-<%@ page import="sk.iway.iwcm.system.zip.ZipInputStream" %>
 <%@ page import="sk.iway.iwcm.users.UsersDB" %>
 <%@ page import="java.beans.XMLDecoder" %>
 <%@ page import="java.util.*" %>
@@ -31,84 +29,10 @@
     request.setAttribute("dialogDescKey", "components.file_archiv.import_main_files_desc");
 %>
 <%!
-    private static final int  BUFFER_SIZE = 4096;
-
     public static class SortByName implements Comparator<FileArchivatorBean> {
         public int compare(FileArchivatorBean fab1, FileArchivatorBean fab2) {
             return (fab1.getFilePath()+fab1.getFileName()).compareTo(fab2.getFilePath()+fab2.getFileName());
         }
-    }
-    private static void extractFile(ZipInputStream in, IwcmFile outdir, String name) throws IOException
-    {
-        //System.out.println("extractFile");
-        byte[] buffer = new byte[BUFFER_SIZE];
-        IwcmFile iwcmFile = new IwcmFile(outdir,name);
-        //System.out.println(iwcmFile.getParentFile().getVirtualPath());
-        if(!iwcmFile.getParentFile().exists())
-            iwcmFile.getParentFile().mkdir();
-        BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(iwcmFile.getPath()));
-        int count;
-        while ((count = in.read(buffer)) != -1)
-            out.write(buffer, 0, count);
-        out.close();
-    }
-
-    private static void mkdirs(IwcmFile outdir,String path)
-    {
-        //System.out.println("mkdirs");
-        IwcmFile d = new IwcmFile(outdir, path);
-        if( !d.exists() )
-            d.mkdirs();
-    }
-
-    private static String dirpart(String name)
-    {
-        //System.out.println("dirpart");
-        int s = name.lastIndexOf( File.separatorChar );
-        return s == -1 ? null : name.substring( 0, s );
-    }
-
-    /***
-     * Extract zipfile to outdir with complete directory structure
-     * @param zipfile Input .zip file
-     * @param outdir Output directory
-     */
-    public static boolean extract(IwcmFile zipfile, IwcmFile outdir)
-    {
-        //System.out.println("extractFile");
-        try
-        {
-            ZipInputStream zin = new ZipInputStream(new FileInputStream(zipfile.getPath()));
-            ZipEntry entry;
-            String name, dir;
-            while ((entry = zin.getNextEntry()) != null)
-            {
-                name = entry.getName();
-                if( entry.isDirectory() )
-                {
-                    mkdirs(outdir,name);
-                    continue;
-                }
-        /* this part is necessary because file entry can come before
-         * directory entry where is file located
-         * i.e.:
-         *   /foo/foo.txt
-         *   /foo/
-         */
-                dir = dirpart(name);
-                if( dir != null )
-                    mkdirs(outdir,dir);
-
-                extractFile(zin, outdir, name);
-            }
-            zin.close();
-        }
-        catch (IOException e)
-        {
-            sk.iway.iwcm.Logger.error(e);
-            return false;
-        }
-        return true;
     }
 
     public static  Object getXmlFileArchiv(String tmpArchivPath, String dirUnpack, String XML_FILE_ENCODED_FILE_NAME ) throws IOException
@@ -354,7 +278,13 @@
     {
         //out.print("Rozbalujem<br>");
         IwcmFile zipFile = new IwcmFile(Tools.getRealPath(tmpArchivPath+request.getAttribute("file_name")));
-        extract(zipFile,outDir);
+        try {
+            UnzipUtility.unzip(new File(zipFile.getPath()), new File(outDir.getPath()));
+        } catch (IOException e) {
+            Logger.error(e);
+            out.print(prop.getText("components.file_archiv.upload.file_upload_error"));
+            return;
+        }
         Logger.debug(null,"import_archiv.jsp unzipping "+zipFile.getVirtualPath());
         //out.print("rozbalene<br>");
 

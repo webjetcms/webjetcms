@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringTokenizer;
 
-import javax.servlet.ServletContext;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -488,7 +487,7 @@ public class OfflineService {
 		String makeZipArchive = request.getParameter("makeZipArchive");
 		if (Tools.isNotEmpty(archiveDirs) && Tools.isNotEmpty(makeZipArchive) && "yes".equals(makeZipArchive))
 		{
-			makeZipArchive(Constants.getServletContext(), out, archiveDirs, basePath);
+			makeZipArchive(out, archiveDirs, basePath);
 		}
 
 		out.println("</body></html>");
@@ -863,13 +862,8 @@ public class OfflineService {
 
 
 
-	/**
-	 * Vytvori ZIP-archiv Webroot adresara, ak su
-	 * @param servletContext
-	 * @param mainDirs - korenove adresare, ktore sa maju zalohovat
-	 * @param printWriter
-	 */
-	private void makeZipArchive(ServletContext servletContext, PrintWriter printWriter, String mainDirs, String basePath)
+	/** Packages the selected top-level directories and the generated HTML for offline use. */
+	void makeZipArchive(PrintWriter printWriter, String mainDirs, String basePath)
 	{
 		if ((","+mainDirs+",").indexOf(",html,")==-1)
 		{
@@ -884,22 +878,11 @@ public class OfflineService {
 		String outFilename;
 		String zipFilePath;
 		String[] archiveDirs = {"css", "files", "images", "jscripts","html"};
-		File f;
 		String zipDirPath;
 
 	   try
 		{
-
-			f = new File(Tools.getRealPath("/"));
 			zipDirPath = Tools.getRealPath("/");
-
-			/*if (Tools.isNotEmpty(PathFilter.getCustomPath()))
-			{
-				f = new File(PathFilter.getCustomPath() + File.separatorChar + Constants.getInstallName() + File.separatorChar);
-				zipDirPath = PathFilter.getCustomPath() + File.separatorChar + Constants.getInstallName() + File.separatorChar;
-			}*/
-
-			//Logger.println(OfflineAction.class,"zipDirPath: "+zipDirPath);
 
 	   	SimpleDateFormat dateFormat = new SimpleDateFormat(Constants.getString("dateFormat"));
 	   	SimpleDateFormat timeFormat = new SimpleDateFormat(Constants.getString("timeFormat"));
@@ -931,17 +914,13 @@ public class OfflineService {
 		   	archiveDirs = RelatedPagesDB.getTokens(mainDirs, ",");
 	   	}
 
-	       //iterujeme po adresaroch a pridavame subory do ZIP-archivu
-	       for (int i=0; i<archiveDirs.length; i++)
-	       {
-	       	getFilesFromDir(Tools.getRealPath("/"+archiveDirs[i]), basePath, servletContext, zipOut, printWriter);
-	       }
+			for (String archiveDir : archiveDirs)
+			{
+				File directory = new File(Tools.getRealPath("/" + archiveDir));
+				getFilesFromDir(directory, directory.getName(), basePath, zipOut, printWriter);
+			}
 
-	      //pridavam index.html pre offline verziu
-         String data;
-
-         	fileName = "index-offline.htm";
-				data = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Frameset//EN\">"+
+			String data = "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Frameset//EN\">"+
 						"<HTML><HEAD><TITLE>WebJet</TITLE>"+
 						"<META http-equiv=Content-Type content=\"text/html; charset=windows-1250\"></HEAD>"+
 						"<FRAMESET frameSpacing=0 frameBorder=0 cols=0,*><FRAME src=\"html/blank.htm\" noResize>"+
@@ -949,35 +928,13 @@ public class OfflineService {
 						"<NOFRAMES><a href='html/" +getFileName("showdoc.do?docid=4")+ "'>WebJet</a>"+
 						"</NOFRAMES></FRAMESET></HTML>";
 
-				//uloz stranku
-				f = new File(Tools.getRealPath("/" + fileName)); //NOSONAR
-				if (Tools.isNotEmpty(PathFilter.getCustomPath()))
-				{
-					f = new File(PathFilter.getCustomPath() + File.separatorChar + Constants.getInstallName() + File.separatorChar + f.getName());
-				}
+			zipOut.putNextEntry(new ZipEntry("index-offline.htm"));
+			zipOut.write(data.getBytes());
+			zipOut.closeEntry();
 
-				 //Add ZIP entry to output stream.
-				 zipOut.putNextEntry(new ZipEntry(f.getAbsolutePath()));
-		     	 zipOut.write(data.getBytes());
-
-	          // Complete the entry
-	          zipOut.closeEntry();
-
-
-			//pridavam blank.html pre offline verziu
-			data = "<html><body></body></html>";
-				fileName = "blank.htm";
-				f = new File(Tools.getRealPath("/html/" + fileName));
-				if (Tools.isNotEmpty(PathFilter.getCustomPath()))
-				{
-					f = new File(PathFilter.getCustomPath() + File.separatorChar + Constants.getInstallName() + File.separatorChar+ "html" + File.separatorChar + f.getName());
-				}
-				 //Add ZIP entry to output stream.
-				 zipOut.putNextEntry(new ZipEntry(f.getAbsolutePath()));
-		     	 zipOut.write(data.getBytes());
-
-	          // Complete the entry
-	          zipOut.closeEntry();
+			zipOut.putNextEntry(new ZipEntry("html/blank.htm"));
+			zipOut.write("<html><body></body></html>".getBytes());
+			zipOut.closeEntry();
 
 	       // uzavretie ZIP suboru
 	       zipOut.close();
@@ -992,41 +949,29 @@ public class OfflineService {
 	}
 
 
-	private void getFilesFromDir(String mainDir, String basePath, ServletContext servletContext, ZipOutputStream zipOut, PrintWriter printWriter)
+	private void getFilesFromDir(File directory, String zipDir, String basePath, ZipOutputStream zipOut, PrintWriter printWriter)
 	{
 		byte[] buf = new byte[BUFFER];
 		FileInputStream in;
 		int scrollIndex = 0;
 
-		if (mainDir.endsWith("/"))
+		if (directory.isDirectory())
 		{
-			mainDir = mainDir.substring(0, mainDir.length()-1);
-		}
-		//Logger.println(OfflineAction.class,"mainDir: "+mainDir);
-
-		String realPath = mainDir;
-		if (realPath != null)
-		{
-			File file = new File(realPath);
-			int size;
-			int i;
-
 			try
 			{
-				Logger.println(OfflineAction.class,"file name: "+file.getAbsolutePath());
-				if (file.isDirectory())
+				Logger.println(OfflineAction.class,"file name: "+directory.getAbsolutePath());
+				File[] files = directory.listFiles();
+				if (files != null)
 				{
-					File[] files = file.listFiles();
-					size = files.length;
-					for (i=0; i<size; i++)
+					for (File file : files)
 					{
-						file = files[i];
+						String entryName = zipDir + "/" + file.getName();
 
 						if (file.isDirectory())
 						{
 							if (!file.getName().equalsIgnoreCase("cvs"))
 							{
-								getFilesFromDir(mainDir+"/"+file.getName(), basePath, servletContext, zipOut, printWriter);
+								getFilesFromDir(file, entryName, basePath, zipOut, printWriter);
 							}
 						}
 						else
@@ -1068,7 +1013,7 @@ public class OfflineService {
 									data = fixPath(data, basePath);
 
 									//Add ZIP entry to output stream.
-									zipOut.putNextEntry(new ZipEntry(file.getAbsolutePath()));
+									zipOut.putNextEntry(new ZipEntry(entryName));
 
 					            // Transfer bytes from the file to the ZIP file
 									zipOut.write(data.getBytes());
@@ -1076,10 +1021,10 @@ public class OfflineService {
 								}
 								else
 								{
-									in = new FileInputStream(realPath + File.separatorChar + file.getName());
+									in = new FileInputStream(file);
 
 									//Add ZIP entry to output stream.
-									zipOut.putNextEntry(new ZipEntry(file.getAbsolutePath()));
+									zipOut.putNextEntry(new ZipEntry(entryName));
 
 					            // Transfer bytes from the file to the ZIP file
 					            int len;
