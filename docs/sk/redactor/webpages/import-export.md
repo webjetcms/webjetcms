@@ -104,13 +104,21 @@ Predvolená hodnota **`syncExportStorageDir=auto`** používa globálne nastaven
 | `auto` | prázdne | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
 | `auto` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
 | `auto` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
-| `/var/lib/webjet/exports/` | ľubovoľné | `/var/lib/webjet/exports/` |
+| `/var/lib/webjet/sync-export/` | ľubovoľné | `/var/lib/webjet/sync-export/` |
 
 **Vlastná cesta má prednosť.** V `syncExportStorageDir` môžete zadať absolútnu cestu alebo použiť makro `{ROOT_PATH}` pre koreňový adresár aplikácie. Ak ste pôvodnú cestu `{ROOT_PATH}WEB-INF/tmp/sync-export/` uložili do konfigurácie a chcete prejsť na automatický výber, zmeňte ju na `auto`.
 
 Pri použití externého úložiska musí základný adresár `cloudStaticFilesDir` existovať. WebJET v ňom pri prvom zápise vytvorí podadresáre. Ak úložisko nie je dostupné alebo doň nemožno zapisovať, zápis skončí chybou bez presmerovania do webovej aplikácie. V klastri použite rovnaké úložisko na všetkých uzloch.
 
-Úložisko nesprístupňujte cez HTTP. Pri `{FILE_ROOT}static-files/` zostanú súbory v adresári aplikácie. Pre [webovú aplikáciu iba na čítanie](../../sysadmin/pentests/README.md#webová-aplikácia-iba-na-čítanie) zvoľte cestu mimo nej.
+#### Bezpečné nastavenie úložiska
+
+Ak nastavujete vlastnú hodnotu `syncExportStorageDir`, zadajte **fyzickú cestu k neverejnému adresáru**, nie URL ani cestu k verejným súborom CMS. Najbezpečnejšia je absolútna cesta mimo webového koreňa, napríklad `/var/lib/webjet/sync-export/`. Nepoužívajte verejne sprístupnené priečinky ako `/components/`, `/apps/`, `/files/` alebo `/templates/`: úložisko obsahuje aj rozbalené súbory z nahraných archívov vrátane súborov JSP. WebJET kontroluje, či je vlastná cesta absolútna, ale nekontroluje, či ju webový server alebo proxy sprístupňuje cez HTTP.
+
+Pri `auto` musí byť výsledný adresár `WEB-INF/tmp/sync-export/` neverejný aj v prípade, že je `cloudStaticFilesDir` mapovaný na statické súbory cez proxy. Pri `cloudStaticFilesDir={FILE_ROOT}static-files/` zostanú súbory v adresári aplikácie; overte, že pravidlá webového servera nesprístupňujú jeho `WEB-INF/`. Ak to neviete zaručiť, nastavte vlastnú absolútnu cestu mimo webového koreňa. Pre [webovú aplikáciu iba na čítanie](../../sysadmin/pentests/README.md#webová-aplikácia-iba-na-čítanie) zvoľte cestu mimo nej.
+
+Účet, pod ktorým beží WebJET, musí mať v úložisku právo vytvárať, čítať a mazať súbory aj podadresáre. Prístup na úrovni operačného systému obmedzte na tento účet a účty potrebné na správu úložiska. V klastri pripojte ten istý zdieľaný adresár na všetky uzly a overte tieto práva na každom z nich.
+
+Po nastavení skontrolujte výslednú fyzickú cestu a pravidlá Tomcatu, webového servera aj reverznej proxy. Priama HTTP požiadavka na súbor v úložisku nesmie vrátiť jeho obsah; predvolená cesta pod `WEB-INF/` má byť pri priamom prístupe nedostupná. Následne skúste import a autorizované stiahnutie exportu v administrácii.
 
 #### Presun pri aktualizácii
 
