@@ -95,6 +95,8 @@ Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplán
 
 Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Pri importe rozbalí ZIP do adresára `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Pri porovnaní a potvrdení importu server nájde tento adresár podľa parametra `importId` v požiadavke.
 
+Rovnaké úložisko používa aj [synchronizácia súborov v Prieskumníkovi](../files/fbrowser/README.md#karta-export---import). Zálohy súborov pre jednotlivé domény sú v priečinkoch `rollback/files-d<ID domény>/`. Naplánovaná úloha ich nikdy neodstraňuje.
+
 Predvolená hodnota **`syncExportStorageDir=auto`** používa globálne nastavenie `cloudStaticFilesDir`. Ak už máte nastavené externé úložisko, ďalšiu cestu zadávať nemusíte. WebJET vynechá názov domény aj jej prípadný alias, aby plánovaná úloha čistila rovnaký adresár, do ktorého zapisuje administrácia.
 
 | `syncExportStorageDir` | Globálne `cloudStaticFilesDir` | Výsledný adresár |

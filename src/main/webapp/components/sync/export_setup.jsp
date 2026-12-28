@@ -1,7 +1,5 @@
-<%@page import="java.text.SimpleDateFormat"%>
-<%@page import="java.text.DateFormat"%>
-<%@page import="java.util.Comparator"%>
-<%@page import="java.util.Collections"%>
+<%@page import="sk.iway.iwcm.sync.export.SyncFileRollback"%>
+<%@page import="sk.iway.iwcm.system.stripes.CSRF"%>
 <%@page import="java.util.ArrayList"%>
 <%@page import="sk.iway.iwcm.io.IwcmFile"%>
 <%@page import="java.util.List"%>
@@ -170,7 +168,7 @@ label { display:block; padding:2px 0; }
 		<li class="first openFirst"><a href="#" onclick="showHideTab('1');" id="tabLink1"><iwcm:text key="components.sync.export-import.export"/></a></li>
 		<li class="first"><a href="#" onclick="showHideTab('2');" id="tabLink2"><iwcm:text key="components.sync.export-import.import"/></a></li>
 		<%//rollback, iba ak ma povolene vsetky adresare
-			if(Tools.isEmpty(user.getWritableFolders())){%>
+			if(SyncFileRollback.canRestore(user)){%>
 			<li class="first"><a href="#" onclick="showHideTab('3');" id="tabLink3"><iwcm:text key="components.sync.export-import.rollback"/></a></li>
 		<%}%>
 		<li class="first"><a href="#" onclick="showHideTab('4');" id="tabLink4"><iwcm:text key="components.sync.export-import.log"/></a></li>
@@ -339,52 +337,26 @@ label { display:block; padding:2px 0; }
 
 	<div class="tab-page" id="tabMenu3">
 		<%
-		IwcmFile rollbackDir = IwcmFile.fromVirtualPath(Constants.getString("rollbackArchivePath"));
-		IwcmFile[] rollbackVersionsArray = null;
-		//ziskani vsetkych suborov v rollback adresari
-		if(rollbackDir.exists())
-			rollbackVersionsArray = rollbackDir.listFiles();
-		if(rollbackVersionsArray != null && rollbackVersionsArray.length>0)
+		if (SyncFileRollback.canRestore(user))
 		{
-			//vyfiltrovanie iba adresarov a uloznie do listu
-			List<IwcmFile> rollbackVersions = new ArrayList<IwcmFile>();
-			for(int i=0; i<rollbackVersionsArray.length; i++)
-			{
-				if(rollbackVersionsArray[i].isDirectory())
-					rollbackVersions.add(rollbackVersionsArray[i]);
-			}
-
-			//zosortovanie listu podla datumu
-			Collections.sort(rollbackVersions, new Comparator<IwcmFile>()
-			{
-				DateFormat f = new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss");
-				@Override
-				public int compare(IwcmFile o1, IwcmFile o2)
-				{
-				    try
-				    {
-				    	return f.parse(o1.getName()).compareTo(f.parse(o2.getName()));
-				    }
-				    catch (Exception e)
-				    {
-				   		sk.iway.iwcm.Logger.error(e);
-				   		return -1;
-				    }
-				}
-		  	});%>
-
-			<form class="sync-export-setup" action="/components/sync/rollback_result.jsp" name="rollbackFilesForm" target="log_iframe">
-				<%for(int i=0; i<rollbackVersions.size(); i++)
-				{
-				//rollback-nut sa da iba najnovsi import (po rollbacku sa zaloha vymaze a bude sa dat zvolit predchadzajuci)
-				%>
-						<input class="form-check-input" type="radio" name="rollback" <%if(i!=rollbackVersions.size()-1) out.print("disabled=\"disabled\"");%> value="<%=Tools.escapeHtml(rollbackVersions.get(i).getVirtualPath())%>"><%=Tools.escapeHtml(rollbackVersions.get(i).getName())%><br>
-				<%}%>
-				<input name="rollbackSubmit" style="display: none;" type="submit" class="button50" value="Rollback" />
-			</form>
-		<%}
-		else {
-			%><iwcm:text key="components.sync.export-import.backupNotFound" param1='<%=Constants.getString("rollbackArchivePath")%>' /><%
+			List<SyncFileRollback.Version> versions = SyncFileRollback.versions(user);
+			if (!versions.isEmpty())
+			{%>
+				<form class="sync-export-setup" action="/components/sync/rollback_result.jsp" method="post" name="rollbackFilesForm" target="log_iframe">
+					<%CSRF.writeCsrfTokenInputFiled(session, out);
+					for (int i = 0; i < versions.size(); i++)
+					{
+						SyncFileRollback.Version version = versions.get(i);
+					%>
+						<input class="form-check-input" type="radio" name="rollback" <%if (i != versions.size()-1) out.print("disabled=\"disabled\"");%> value="<%=version.id()%>"><%=version.label()%><br>
+					<%}%>
+					<input name="rollbackSubmit" style="display: none;" type="submit" class="button50" value="Rollback" />
+				</form>
+			<%}
+			else
+			{%>
+				<iwcm:text key="components.sync.export-import.backupNotFound"/>
+			<%}
 		}
 		%>
 	</div>

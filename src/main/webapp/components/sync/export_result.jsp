@@ -4,19 +4,18 @@
 <%@page import="java.nio.charset.Charset"%>
 <%@page import="org.apache.commons.io.IOUtils"%>
 <%@page import="java.io.StringWriter"%>
-<%@page import="java.io.BufferedInputStream"%>
 <%@page import="org.json.JSONArray"%>
 <%@page import="org.apache.commons.fileupload2.core.FileItem"%>
 <%@page import="java.util.Map"%>
 <%@page import="java.util.HashMap"%>
-<%@page import="java.text.SimpleDateFormat"%>
 <%@page import="java.util.Arrays"%>
 <%@page import="java.util.Date"%>
-<%@page import="sk.iway.iwcm.components.ImportExport"%>
-<%@page import="sk.iway.iwcm.io.IwcmFile"%>
 <%@page import="java.util.List"%>
 <%@page import="java.util.ArrayList"%>
-<%@ page import="sk.iway.iwcm.users.UsersDB" %>
+<%@page import="sk.iway.iwcm.sync.export.SyncFileExport"%>
+<%@page import="sk.iway.iwcm.sync.export.SyncExportStorage"%>
+<%@page import="java.nio.file.Files"%>
+<%@page import="java.io.IOException"%>
 <%@ page import="sk.iway.iwcm.*" %>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8"%>
@@ -92,68 +91,43 @@ if(filter.equals("snapshot"))
 	}
 }
 
-List<IwcmFile> files = new ArrayList<IwcmFile>();
 List<String> doNotExport = null;
-
 if(path.equals("all"))
-	doNotExport = new ArrayList<String>(Arrays.asList(Constants.getString("doNotExport").split("\\?")));
+	doNotExport = Arrays.asList(Constants.getString("doNotExport").split("\\?"));
 
-for(String s : filePaths)
+SyncExportStorage.Archive archive;
+try
 {
-	IwcmFile file = IwcmFile.fromVirtualPath(s);
-	//kontrola prav na adresare
-	if(file.exists() && UsersDB.isFolderWritable(user.getWritableFolders(), file.getVirtualPath()))
-	{
-		if(file.isDirectory())
-			files.addAll(ImportExport.getFiles(file, fromDate, snapshotMap, doNotExport));
-		else if(file.isFile())
-			files.add(file);
-	}
+	archive = SyncFileExport.create(user, format, filePaths, fromDate, snapshotMap, doNotExport, out);
 }
-
-String archivePath = Constants.getString("exportArchivePath");
-String archiveName = new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss").format(new Date());
-
-if(files.size()>0)
+catch (IOException e)
 {
-	if(format.equals("zip"))
-	{
-		archiveName = archiveName+".zip";
-		ImportExport.createZip(archivePath, archiveName, files, out);
-	}
-	else if(format.equals("tgz"))
-	{
-		archiveName = archiveName+".tgz";
-		ImportExport.createTarGz(archivePath, archiveName, files, out);
-	}
-	else if(format.equals("snapshot"))
-	{
-		archiveName = archiveName+".json";
-		ImportExport.createJson(archivePath, archiveName, files);
-	}
-}
-else
-	out.print("Ziadne subory<br>");
-
-if(IwcmFile.fromVirtualPath(archivePath, archiveName).exists())
-{
-	out.print("Vytvoreny archív: <a href=\""+archivePath+"/"+archiveName+"\">"+archivePath+"/"+archiveName+"</a><br>");
-	out.print("Veľkosť archívu: "+Math.round((double)(IwcmFile.fromVirtualPath(archivePath, archiveName).length())/1024.0/1024.0 * 100d) / 100d+" MB<br>");
-	out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
-
-	if(sendEmail)
-	{
-		if(Tools.isEmail(emailAddress))
-		{
-			if(SendMail.send(Tools.getBaseHref(request), emailAddress, emailAddress, null, null, "Vygenerovany nový archív", "Archív "+ archiveName +" v prílohe.", archivePath+"/"+archiveName+";"+archiveName))
-				out.print("<br>Email úspešne odoslaný.");
-			else
-				out.print("<br>Email sa nepodarilo odoslať. Maximálna dovolená veľkosť príloh je: "+Constants.getString("maxSizeOfAttachments"));
-		}
-		else
-			out.print("Neplatná emailová adresa.");
-	}
-}
-else
+	sk.iway.iwcm.Logger.error(e);
 	out.print("Archiv sa nevytvoril");
+	return;
+}
+if (archive == null)
+{
+	out.print("Ziadne subory<br>");
+	return;
+}
+
+String archiveName = archive.downloadName();
+String downloadUrl = request.getContextPath() + "/export.sync?fileExportId=" + archive.id();
+out.print("Vytvoreny archív: <a href=\"" + Tools.escapeHtml(downloadUrl) + "\">" + archiveName + "</a><br>");
+out.print("Veľkosť archívu: "+Math.round(Files.size(archive.path())/1024.0/1024.0 * 100d) / 100d+" MB<br>");
+out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
+
+if(sendEmail)
+{
+	if(Tools.isEmail(emailAddress))
+	{
+		if(SendMail.send(Tools.getBaseHref(request), emailAddress, emailAddress, null, null, "Vygenerovany nový archív", "Archív "+ archiveName +" v prílohe.", archive.path() + ";" + archiveName))
+			out.print("<br>Email úspešne odoslaný.");
+		else
+			out.print("<br>Email sa nepodarilo odoslať. Maximálna dovolená veľkosť príloh je: "+Constants.getString("maxSizeOfAttachments"));
+	}
+	else
+		out.print("Neplatná emailová adresa.");
+}
 %>

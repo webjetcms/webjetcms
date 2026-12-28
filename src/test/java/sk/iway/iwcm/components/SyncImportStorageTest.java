@@ -3,6 +3,7 @@ package sk.iway.iwcm.components;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -12,17 +13,29 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.descriptor.JspConfigDescriptor;
+import jakarta.servlet.jsp.JspFactory;
 
 import org.apache.commons.compress.archivers.ArchiveEntry;
 import org.apache.commons.compress.archivers.ArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.fileupload2.core.FileItem;
+import org.apache.jasper.runtime.JspFactoryImpl;
+import org.apache.jasper.servlet.JasperInitializer;
+import org.apache.jasper.servlet.JspServlet;
+import org.apache.tomcat.SimpleInstanceManager;
+import org.apache.tomcat.util.scan.StandardJarScanner;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,138 +43,263 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 
 import sk.iway.iwcm.Constants;
-import sk.iway.iwcm.FileTools;
-import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.sync.export.SyncExportStorage;
+import sk.iway.iwcm.sync.export.SyncFileRollback;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
 @Isolated
-class SyncImportStorageTest {
-    private static final Path IMPORT_JSP = Path.of("src/main/webapp/components/sync/import_result.jsp");
+class SyncImportStorageTest extends BaseWebjetTest {
+    private static final String IMPORT_JSP = "/components/sync/import_result.jsp";
+    private static final String COMPARE_JSP = "/components/sync/file_compare.jsp";
 
     @TempDir
-    Path webRoot;
+    Path temp;
 
+    private Path webRoot;
+    private Path storage;
     private ServletContext previousContext;
-    private String previousImportArchivePath;
+    private String previousStorage;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
+        webRoot = Files.createDirectory(temp.resolve("web"));
+        storage = temp.resolve("private sync");
         previousContext = Constants.getServletContext();
-        previousImportArchivePath = Constants.getString("importArchivePath");
+        previousStorage = Constants.getString("syncExportStorageDir");
         Constants.setServletContext(new MockServletContext(webRoot.toUri().toString()));
-        Constants.setString("importArchivePath", "/import");
+        Constants.setString("syncExportStorageDir", storage.toString());
     }
 
     @AfterEach
     void restoreConstants() {
-        Constants.setString("importArchivePath", previousImportArchivePath);
+        Constants.setString("syncExportStorageDir", previousStorage);
         Constants.setServletContext(previousContext);
-    }
-
-    @Test
-    void jspKeepsUploadAndConfirmationBoundToTheServerDirectory() throws IOException {
-        String jsp = Files.readString(IMPORT_JSP);
-        assertTrue(jsp.contains("UUID importId = SyncImportStorage.start(session)"));
-        assertTrue(jsp.contains("String tmpDir = SyncImportStorage.directory(importId)"));
-        assertTrue(jsp.contains("name=\"importId\" value=\"<%=importId%>\""));
-        assertTrue(jsp.contains("UUID importId = SyncImportStorage.confirm(session, Tools.getParameter(request, \"importId\"))"));
-        assertTrue(jsp.contains("SyncImportStorage.source(importId, selectedFiles[i])"));
-        assertTrue(jsp.contains("SyncImportStorage.clear(importId)"));
-        assertFalse(jsp.contains("\"tmpDir\""), "The JSP must not accept a client-supplied tmpDir");
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "zip", "tgz" })
-    void encodedTraversalInUploadNameDoesNotChooseExtractionDirectory(String format) throws IOException {
-        MockHttpSession session = new MockHttpSession();
+    void extractsOutsideWebRootRegardlessOfUploadName(String format) throws IOException {
+        var session = new MockHttpSession();
         Path victim = Files.createDirectory(webRoot.resolve("victim_" + format));
         Path marker = Files.writeString(victim.resolve("marker.txt"), "keep");
+        FileItem<?> archive = archive("%2e%2e%2fvictim." + format, format, "content",
+                "../unexpected.txt", "%2e%2e/unexpected.txt", "docs/file.txt");
+        var upload = SyncImportStorage.start(session, archive, null);
+        Path file = storage.resolve("import-files-" + upload.id()).resolve("docs/file.txt");
 
-        FileItem<?> archive = archive("%2e%2e%2fvictim." + format, format, "content");
-        String directory = SyncImportStorage.directory(SyncImportStorage.start(session));
-        List<IwcmFile> files = "zip".equals(format)
-                ? ImportExport.importFromZip(archive, directory, null)
-                : ImportExport.importFromTgz(archive, directory, null);
-
-        assertTrue(directory.matches("/import/[0-9a-f-]{36}"));
-        assertEquals(List.of(directory + "/docs/file.txt"),
-                files.stream().map(IwcmFile::getVirtualPath).toList());
+        assertEquals(1, upload.files().size());
+        assertEquals("/docs/file.txt", upload.files().get(0).path());
+        assertEquals("content", Files.readString(file));
+        assertEquals(Files.getLastModifiedTime(file).toMillis(), upload.files().get(0).lastModified());
         assertEquals("keep", Files.readString(marker));
-        assertEquals("content", Files.readString(webRoot.resolve(directory.substring(1)).resolve("docs/file.txt")));
+        assertFalse(Files.exists(storage.resolve("unexpected.txt")));
+        assertFalse(Files.exists(webRoot.resolve("docs")));
+        assertFalse(Files.exists(webRoot.resolve("files")));
+        assertThrows(IOException.class, () -> SyncImportStorage.source(upload.id(), "/../victim_" + format + "/marker.txt"));
+        assertThrows(IOException.class, () -> SyncImportStorage.source(upload.id(), "/%2e%2e/marker.txt"));
     }
 
     @Test
-    void forgedTmpDirCannotChangeConfirmationSourceOrCleanup() throws IOException {
-        MockHttpSession session = new MockHttpSession();
-        Path forged = Files.createDirectory(webRoot.resolve("forged"));
-        Path marker = Files.writeString(forged.resolve("marker.txt"), "keep");
+    void failedExtractionDiscardsPartialWorkspaceAndPreservesCurrentImport() throws IOException {
+        var session = new MockHttpSession();
+        var active = SyncImportStorage.start(session, archive("ok.zip", "zip", "original"), null);
+        FileItem<?> broken = archive("broken.zip", "zip", "partial", "docs/file.txt", "docs/file.txt/child");
 
-        UUID importId = SyncImportStorage.start(session);
-        String directory = SyncImportStorage.directory(importId);
-        ImportExport.importFromZip(archive("normal.zip", "zip", "content"), directory, null);
+        assertThrows(IOException.class, () -> SyncImportStorage.start(session, broken, null));
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setSession(session);
-        request.setParameter("tmpDir", "/forged");
-        request.setParameter("importId", importId.toString());
-        request.setParameter("selectedFiles", "/docs/file.txt");
-        UUID confirmed = SyncImportStorage.confirm(request.getSession(), request.getParameter("importId"));
-        assertEquals(importId, confirmed);
-        IwcmFile imported = SyncImportStorage.source(confirmed, request.getParameter("selectedFiles"));
-        assertEquals(directory + "/docs/file.txt", imported.getVirtualPath());
-        assertTrue(FileTools.copyFile(imported, IwcmFile.fromVirtualPath("/docs/file.txt")));
-        assertEquals("content", Files.readString(webRoot.resolve("docs/file.txt")));
-        assertTrue(SyncImportStorage.clear(confirmed));
-        assertEquals("keep", Files.readString(marker));
-        assertFalse(Files.exists(webRoot.resolve(directory.substring(1))));
-        assertNull(SyncImportStorage.confirm(session, importId.toString()));
+        try (var workspaces = Files.list(storage)) {
+            assertEquals(1, workspaces.count());
+        }
+        Path file = SyncImportStorage.preview(session, active.id().toString(), "/docs/file.txt");
+        assertEquals("original", Files.readString(file));
     }
 
     @Test
     void staleConfirmationLeavesNewerImportAvailable() throws IOException {
-        MockHttpSession session = new MockHttpSession();
-
-        UUID first = SyncImportStorage.start(session);
-        ImportExport.importFromZip(archive("first.zip", "zip", "first"), SyncImportStorage.directory(first), null);
-        Path firstFile = webRoot.resolve("import").resolve(first.toString()).resolve("docs/file.txt");
+        var session = new MockHttpSession();
+        UUID first = SyncImportStorage.start(session, archive("first.zip", "zip", "first"), null).id();
+        Path firstFile = SyncImportStorage.source(first, "/docs/file.txt");
         assertEquals("first", Files.readString(firstFile));
 
-        UUID second = SyncImportStorage.start(session);
-        ImportExport.importFromZip(archive("second.zip", "zip", "second"), SyncImportStorage.directory(second), null);
+        UUID second = SyncImportStorage.start(session, archive("second.zip", "zip", "second"), null).id();
         assertFalse(Files.exists(firstFile));
-
         assertNull(SyncImportStorage.confirm(session, first.toString()));
         assertNull(SyncImportStorage.confirm(session, null));
         assertNull(SyncImportStorage.confirm(session, "invalid"));
+        assertThrows(IOException.class, () -> SyncImportStorage.preview(session, first.toString(), "/docs/file.txt"));
         assertFalse(Files.exists(webRoot.resolve("docs/file.txt")));
 
         UUID confirmed = SyncImportStorage.confirm(session, second.toString());
         assertEquals(second, confirmed);
-        IwcmFile source = SyncImportStorage.source(confirmed, "/docs/file.txt");
-        assertTrue(FileTools.copyFile(source, IwcmFile.fromVirtualPath("/docs/file.txt")));
-        assertEquals("second", Files.readString(webRoot.resolve("docs/file.txt")));
+        assertEquals("second", Files.readString(SyncImportStorage.source(confirmed, "/docs/file.txt")));
         assertTrue(SyncImportStorage.clear(confirmed));
+        assertNull(SyncImportStorage.confirm(session, second.toString()));
     }
 
-    private FileItem<?> archive(String uploadName, String format, String content) throws IOException {
-        Path source = Files.writeString(webRoot.resolve("source.txt"), content);
+    @Test
+    void cleanupExpiresOnlyAbandonedFileImports() throws IOException {
+        var session = new MockHttpSession();
+        UUID expired = SyncImportStorage.start(session, archive("old.zip", "zip", "old"), null).id();
+        UUID recent = SyncImportStorage.start(new MockHttpSession(), archive("new.tgz", "tgz", "new"), null).id();
+        Path workspace = storage.resolve("import-files-" + expired);
+        Path unrelated = Files.createDirectory(storage.resolve("import-files-manual"));
+        FileTime old = FileTime.from(Instant.now().minus(25, ChronoUnit.HOURS));
+        Files.setLastModifiedTime(workspace, old);
+        Files.setLastModifiedTime(unrelated, old);
+        Files.setLastModifiedTime(SyncImportStorage.source(recent, "/docs/file.txt"), old);
+
+        SyncExportStorage.removeOldExports(24);
+
+        assertFalse(Files.exists(workspace));
+        assertTrue(Files.isDirectory(unrelated));
+        assertEquals("new", Files.readString(SyncImportStorage.source(recent, "/docs/file.txt")));
+        assertNull(SyncImportStorage.confirm(session, expired.toString()));
+    }
+
+    @Test
+    void jspPreviewsComparesAndConfirmsOnlyTheCurrentSessionUpload() throws Exception {
+        Path existing = Files.writeString(Files.createDirectory(webRoot.resolve("docs")).resolve("file.txt"), "original");
+        Path marker = Files.writeString(Files.createDirectory(temp.resolve("forged")).resolve("marker.txt"), "keep");
+        Identity user = mock(Identity.class);
+        when(user.isAdmin()).thenReturn(true);
+        when(user.getUserId()).thenReturn(41);
+        when(user.isValid()).thenReturn(true);
+        when(user.isEnabledItem("cmp_sync")).thenReturn(true);
+        when(user.getWritableFolders()).thenReturn("/docs/*");
+
+        var web = new MockServletContext(Path.of("src/main/webapp").toUri().toString(), new DefaultResourceLoader()) {
+            @Override public JspConfigDescriptor getJspConfigDescriptor() { return null; }
+        };
+        var session = new MockHttpSession(web);
+        session.setAttribute(Constants.USER_KEY, user);
+        JspFactory previousFactory = JspFactory.getDefaultFactory();
+        JspServlet jsp = new JspServlet();
+        try {
+            JspFactory.setDefaultFactory(new JspFactoryImpl());
+            web.setAttribute(ServletContext.TEMPDIR, Files.createDirectory(temp.resolve("jasper")).toFile());
+            web.setAttribute("org.apache.tomcat.InstanceManager", new SimpleInstanceManager());
+            StandardJarScanner scanner = new StandardJarScanner();
+            scanner.setScanManifest(false);
+            web.setAttribute("org.apache.tomcat.JarScanner", scanner);
+            new JasperInitializer().onStartup(Set.of(), web);
+            jsp.init(new MockServletConfig(web, "jsp"));
+
+            var export = request(session, "/components/sync/export_result.jsp");
+            export.setParameter("path", "manual");
+            export.setParameter("manualPath", "/docs");
+            export.setParameter("format", "zip");
+            export.setParameter("filter", "none");
+            export.setParameter("nodeType", "admin");
+            String exported = render(jsp, export).getContentAsString();
+            assertTrue(exported.contains("/export.sync?fileExportId="), exported);
+            assertFalse(exported.contains(storage.toString()));
+
+            var upload = request(session, IMPORT_JSP);
+            upload.setAttribute("MultipartWrapper.files", Map.of("archive", archive("normal.zip", "zip", "replacement")));
+            var result = render(jsp, upload);
+            assertEquals(200, result.getStatus(), result.getRedirectedUrl());
+            assertNull(result.getForwardedUrl());
+            String html = result.getContentAsString();
+            var form = Jsoup.parse(html);
+            String id = form.select("input[name=importId]").val();
+            assertFalse(id.isEmpty(), html);
+            Path workspace = storage.resolve("import-files-" + UUID.fromString(id));
+            assertTrue(Files.isRegularFile(workspace.resolve("docs/file.txt")));
+            assertEquals("/docs/file.txt", form.select("input[name=selectedFiles]").val());
+            assertTrue(form.select("input[name=tmpDir]").isEmpty());
+            assertEquals(COMPARE_JSP + "?importId=" + id + "&file=%2Fdocs%2Ffile.txt&compare=true",
+                    form.select("a:contains(Porovnaj)").attr("href"));
+            assertFalse(html.contains(storage.toString()));
+            assertFalse(html.contains("import-files-"));
+            assertEquals("original", Files.readString(existing));
+
+            var preview = request(session, COMPARE_JSP);
+            preview.setParameter("importId", id);
+            preview.setParameter("file", "/docs/file.txt");
+            assertEquals("replacement", render(jsp, preview).getContentAsString());
+            var other = new MockHttpSession(web);
+            other.setAttribute(Constants.USER_KEY, user);
+            preview.setSession(other);
+            assertEquals(404, render(jsp, preview).getStatus());
+            preview.setSession(session);
+            when(user.getWritableFolders()).thenReturn("/images/*");
+            assertEquals(403, render(jsp, preview).getStatus());
+            when(user.getWritableFolders()).thenReturn("/docs/*");
+            preview.setParameter("compare", "true");
+            String comparison = render(jsp, preview).getContentAsString();
+            assertTrue(comparison.contains("original"));
+            assertTrue(comparison.contains("replacement"));
+
+            var confirm = request(session, IMPORT_JSP);
+            confirm.setParameter("import", "y");
+            confirm.setParameter("importId", id);
+            confirm.setParameter("backup", "y");
+            confirm.setParameter("tmpDir", marker.getParent().toString());
+            confirm.setParameter("selectedFiles", "/docs/file.txt");
+            assertTrue(render(jsp, confirm).getContentAsString().contains("Successfully imported"));
+            assertEquals("replacement", Files.readString(existing));
+            assertEquals("keep", Files.readString(marker));
+            assertFalse(Files.exists(workspace));
+            assertEquals(404, render(jsp, preview).getStatus());
+
+            when(user.getWritableFolders()).thenReturn("");
+            String version = SyncFileRollback.versions(user).get(0).id();
+            var setup = request(session, "/components/sync/export_setup.jsp");
+            setup.setParameter("inIframe", "1");
+            var rollback = Jsoup.parse(render(jsp, setup).getContentAsString()).select("form[name=rollbackFilesForm]");
+            assertEquals(version, rollback.select("input[name=rollback]").val());
+            var restore = request(session, "/components/sync/rollback_result.jsp");
+            restore.setParameter("rollback", version);
+            restore.setParameter("__token", rollback.select("input[name=__token]").val());
+            assertEquals(200, render(jsp, restore).getStatus());
+            assertEquals("original", Files.readString(existing));
+            assertTrue(SyncFileRollback.versions(user).isEmpty());
+        } finally {
+            jsp.destroy();
+            JspFactory.setDefaultFactory(previousFactory);
+        }
+    }
+
+    private MockHttpServletRequest request(MockHttpSession session, String path) {
+        String method = path.endsWith("_result.jsp") ? "POST" : "GET";
+        var request = new MockHttpServletRequest(session.getServletContext(), method, path);
+        request.setServletPath(path);
+        request.setSession(session);
+        return request;
+    }
+
+    private MockHttpServletResponse render(JspServlet jsp, MockHttpServletRequest request) throws Exception {
+        var response = new MockHttpServletResponse();
+        jsp.service(request, response);
+        return response;
+    }
+
+    private FileItem<?> archive(String uploadName, String format, String content, String... names) throws IOException {
+        Path source = Files.writeString(temp.resolve("source.txt"), content);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ArchiveOutputStream<?> output = "zip".equals(format) ? new ZipArchiveOutputStream(bytes)
                 : new TarArchiveOutputStream(new GZIPOutputStream(bytes))) {
-            writeEntry(output, source);
+            if (names.length == 0) names = new String[] { "docs/file.txt" };
+            for (String name : names) writeEntry(output, source, name);
         }
         FileItem<?> item = mock(FileItem.class);
         when(item.getName()).thenReturn(uploadName);
+        when(item.getSize()).thenReturn((long) bytes.size());
         when(item.getInputStream()).thenReturn(new ByteArrayInputStream(bytes.toByteArray()));
         return item;
     }
 
-    private <E extends ArchiveEntry> void writeEntry(ArchiveOutputStream<E> output, Path source) throws IOException {
-        output.putArchiveEntry(output.createArchiveEntry(source, "docs/file.txt"));
+    private <E extends ArchiveEntry> void writeEntry(ArchiveOutputStream<E> output, Path source, String name) throws IOException {
+        output.putArchiveEntry(output.createArchiveEntry(source, name));
         Files.copy(source, output);
         output.closeArchiveEntry();
     }
