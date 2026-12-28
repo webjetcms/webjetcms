@@ -16,31 +16,40 @@ public final class SyncImportStorage {
     private SyncImportStorage() {
     }
 
-    public static String start(HttpSession session) {
-        clear(session);
-        session.setAttribute(SESSION_KEY, UUID.randomUUID());
-        return get(session);
+    public static UUID start(HttpSession session) {
+        UUID importId = UUID.randomUUID();
+        UUID previous;
+        synchronized (session) {
+            previous = (UUID) session.getAttribute(SESSION_KEY);
+            session.setAttribute(SESSION_KEY, importId);
+        }
+        if (previous != null) clear(previous);
+        return importId;
     }
 
-    public static String get(HttpSession session) {
-        UUID directoryName = (UUID) session.getAttribute(SESSION_KEY);
-        return directoryName == null ? null : Constants.getString("importArchivePath") + "/" + directoryName;
+    /** Claim the matching import once so a later upload cannot replace its source or cleanup target. */
+    public static UUID confirm(HttpSession session, String submittedId) {
+        synchronized (session) {
+            UUID current = (UUID) session.getAttribute(SESSION_KEY);
+            if (current == null || !current.toString().equals(submittedId)) return null;
+            session.removeAttribute(SESSION_KEY);
+            return current;
+        }
     }
 
-    public static IwcmFile source(HttpSession session, String path) throws IOException {
-        String directory = get(session);
-        if (directory == null || path == null || !path.startsWith("/"))
+    public static String directory(UUID importId) {
+        return Constants.getString("importArchivePath") + "/" + importId;
+    }
+
+    public static IwcmFile source(UUID importId, String path) throws IOException {
+        if (importId == null || path == null || !path.startsWith("/"))
             throw new IOException("No sync import for this file");
-        IwcmFile file = IwcmFile.fromVirtualPath(FileTools.resolveArchiveEntry(directory, path.substring(1)));
+        IwcmFile file = IwcmFile.fromVirtualPath(FileTools.resolveArchiveEntry(directory(importId), path.substring(1)));
         if (!file.isFile()) throw new IOException("Missing sync import file");
         return file;
     }
 
-    public static boolean clear(HttpSession session) {
-        String directory = get(session);
-        if (directory == null) return true;
-        boolean deleted = FileTools.deleteDirTree(IwcmFile.fromVirtualPath(directory));
-        if (deleted) session.removeAttribute(SESSION_KEY);
-        return deleted;
+    public static boolean clear(UUID importId) {
+        return importId != null && FileTools.deleteDirTree(IwcmFile.fromVirtualPath(directory(importId)));
     }
 }

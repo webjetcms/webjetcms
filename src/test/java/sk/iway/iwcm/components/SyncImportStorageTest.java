@@ -13,7 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 
 import javax.servlet.ServletContext;
@@ -46,12 +46,12 @@ class SyncImportStorageTest {
     @Test
     void jspKeepsUploadAndConfirmationBoundToTheServerDirectory() throws IOException {
         String jsp = Files.readString(IMPORT_JSP);
-        var directories = Pattern.compile("\\bString\\s+tmpDir\\s*=\\s*([^;]+);").matcher(jsp);
-
-        assertEquals(List.of("SyncImportStorage.start(session)", "SyncImportStorage.get(session)"),
-                directories.results().map(match -> match.group(1).trim()).toList());
-        assertTrue(jsp.contains("SyncImportStorage.source(session, selectedFiles[i])"));
-        assertTrue(jsp.contains("SyncImportStorage.clear(session)"));
+        assertTrue(jsp.contains("UUID importId = SyncImportStorage.start(session)"));
+        assertTrue(jsp.contains("String tmpDir = SyncImportStorage.directory(importId)"));
+        assertTrue(jsp.contains("name=\"importId\" value=\"<%=importId%>\""));
+        assertTrue(jsp.contains("UUID importId = SyncImportStorage.confirm(session, Tools.getParameter(request, \"importId\"))"));
+        assertTrue(jsp.contains("SyncImportStorage.source(importId, selectedFiles[i])"));
+        assertTrue(jsp.contains("SyncImportStorage.clear(importId)"));
         assertFalse(jsp.contains("\"tmpDir\""), "The JSP must not accept a client-supplied tmpDir");
     }
 
@@ -66,8 +66,8 @@ class SyncImportStorageTest {
         try {
             Constants.setServletContext(new MockServletContext(webRoot.toUri().toString()));
             Constants.setString("importArchivePath", "/import");
-            FileItem archive = archive("%2e%2e%2fvictim." + format, format);
-            String directory = SyncImportStorage.start(session);
+            FileItem archive = archive("%2e%2e%2fvictim." + format, format, "content");
+            String directory = SyncImportStorage.directory(SyncImportStorage.start(session));
             List<IwcmFile> files = "zip".equals(format)
                     ? ImportExport.importFromZip(archive, directory, null)
                     : ImportExport.importFromTgz(archive, directory, null);
@@ -78,7 +78,6 @@ class SyncImportStorageTest {
             assertEquals("keep", Files.readString(marker));
             assertEquals("content", Files.readString(webRoot.resolve(directory.substring(1)).resolve("docs/file.txt")));
         } finally {
-            SyncImportStorage.clear(session);
             Constants.setString("importArchivePath", previousPath);
             Constants.setServletContext(previousContext);
         }
@@ -94,30 +93,67 @@ class SyncImportStorageTest {
         try {
             Constants.setServletContext(new MockServletContext(webRoot.toUri().toString()));
             Constants.setString("importArchivePath", "/import");
-            String directory = SyncImportStorage.start(session);
-            ImportExport.importFromZip(archive("normal.zip", "zip"), directory, null);
+            UUID importId = SyncImportStorage.start(session);
+            String directory = SyncImportStorage.directory(importId);
+            ImportExport.importFromZip(archive("normal.zip", "zip", "content"), directory, null);
 
             MockHttpServletRequest request = new MockHttpServletRequest();
             request.setSession(session);
             request.setParameter("tmpDir", "/forged");
+            request.setParameter("importId", importId.toString());
             request.setParameter("selectedFiles", "/docs/file.txt");
-            IwcmFile imported = SyncImportStorage.source(request.getSession(), request.getParameter("selectedFiles"));
+            UUID confirmed = SyncImportStorage.confirm(request.getSession(), request.getParameter("importId"));
+            assertEquals(importId, confirmed);
+            IwcmFile imported = SyncImportStorage.source(confirmed, request.getParameter("selectedFiles"));
             assertEquals(directory + "/docs/file.txt", imported.getVirtualPath());
             assertTrue(FileTools.copyFile(imported, IwcmFile.fromVirtualPath("/docs/file.txt")));
             assertEquals("content", Files.readString(webRoot.resolve("docs/file.txt")));
-            assertTrue(SyncImportStorage.clear(request.getSession()));
+            assertTrue(SyncImportStorage.clear(confirmed));
             assertEquals("keep", Files.readString(marker));
             assertFalse(Files.exists(webRoot.resolve(directory.substring(1))));
-            assertNull(SyncImportStorage.get(session));
+            assertNull(SyncImportStorage.confirm(session, importId.toString()));
         } finally {
-            SyncImportStorage.clear(session);
             Constants.setString("importArchivePath", previousPath);
             Constants.setServletContext(previousContext);
         }
     }
 
-    private FileItem archive(String uploadName, String format) throws IOException {
-        Path source = Files.writeString(webRoot.resolve("source.txt"), "content");
+    @Test
+    void staleConfirmationLeavesNewerImportAvailable() throws IOException {
+        ServletContext previousContext = Constants.getServletContext();
+        String previousPath = Constants.getString("importArchivePath");
+        MockHttpSession session = new MockHttpSession();
+        try {
+            Constants.setServletContext(new MockServletContext(webRoot.toUri().toString()));
+            Constants.setString("importArchivePath", "/import");
+            UUID first = SyncImportStorage.start(session);
+            ImportExport.importFromZip(archive("first.zip", "zip", "first"), SyncImportStorage.directory(first), null);
+            Path firstFile = webRoot.resolve("import").resolve(first.toString()).resolve("docs/file.txt");
+            assertEquals("first", Files.readString(firstFile));
+
+            UUID second = SyncImportStorage.start(session);
+            ImportExport.importFromZip(archive("second.zip", "zip", "second"), SyncImportStorage.directory(second), null);
+            assertFalse(Files.exists(firstFile));
+
+            assertNull(SyncImportStorage.confirm(session, first.toString()));
+            assertNull(SyncImportStorage.confirm(session, null));
+            assertNull(SyncImportStorage.confirm(session, "invalid"));
+            assertFalse(Files.exists(webRoot.resolve("docs/file.txt")));
+
+            UUID confirmed = SyncImportStorage.confirm(session, second.toString());
+            assertEquals(second, confirmed);
+            IwcmFile source = SyncImportStorage.source(confirmed, "/docs/file.txt");
+            assertTrue(FileTools.copyFile(source, IwcmFile.fromVirtualPath("/docs/file.txt")));
+            assertEquals("second", Files.readString(webRoot.resolve("docs/file.txt")));
+            assertTrue(SyncImportStorage.clear(confirmed));
+        } finally {
+            Constants.setString("importArchivePath", previousPath);
+            Constants.setServletContext(previousContext);
+        }
+    }
+
+    private FileItem archive(String uploadName, String format, String content) throws IOException {
+        Path source = Files.writeString(webRoot.resolve("source.txt"), content);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ArchiveOutputStream<?> output = "zip".equals(format) ? new ZipArchiveOutputStream(bytes)
                 : new TarArchiveOutputStream(new GZIPOutputStream(bytes))) {

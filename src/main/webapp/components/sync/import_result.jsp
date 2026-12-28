@@ -9,8 +9,10 @@
 <%@page import="java.util.ArrayList"%>
 <%@page import="sk.iway.iwcm.io.IwcmFile"%>
 <%@page import="java.util.List"%>
+<%@page import="java.util.UUID"%>
 <%@page import="sk.iway.iwcm.components.ImportExport"%>
 <%@page import="sk.iway.iwcm.components.SyncImportStorage"%>
+<%@page import="sk.iway.iwcm.i18n.Prop"%>
 <%@page import="java.nio.charset.Charset"%>
 <%@page import="java.io.StringWriter"%>
 <%@page import="org.apache.commons.fileupload.FileItem"%>
@@ -66,7 +68,8 @@ if(archive!=null)
 	if (archiveFile != null && archiveFile.getSize()>0 && (archiveFile.getName().endsWith(".zip") || archiveFile.getName().endsWith(".tgz")))
 	{
 		List<IwcmFile> importedFiles = null;
-		String tmpDir = SyncImportStorage.start(session);
+		UUID importId = SyncImportStorage.start(session);
+		String tmpDir = SyncImportStorage.directory(importId);
 
 		if(archiveFile.getName().endsWith(".zip"))
 		{
@@ -123,6 +126,7 @@ if(archive!=null)
 				{%>
 					<input type="hidden" name="backup" value="y">
 				<%}%>
+				<input type="hidden" name="importId" value="<%=importId%>">
 				<input type="hidden" name="import" value="y">
 				<input type="submit" class="button50" value="Importuj" />
 			</form>
@@ -135,18 +139,21 @@ if(archive!=null)
 }
 else if(Tools.getParameter(request, "import")!=null)
 {
-	boolean makeBackup = false;
-	if(!Tools.isEmpty(Tools.getParameter(request, "backup")))
-		makeBackup = true;
+	UUID importId = SyncImportStorage.confirm(session, Tools.getParameter(request, "importId"));
+	if(importId == null)
+	{
+		out.print(Prop.getInstance(request).getText("components.sync.export-import.staleImport"));
+		return;
+	}
 	try
 	{
+		boolean makeBackup = !Tools.isEmpty(Tools.getParameter(request, "backup"));
 		String rollbackDir = Constants.getString("rollbackArchivePath");
 		String rollbackDate = new SimpleDateFormat("dd-MM-yyyy_HH-mm-ss").format(new Date());
 		String rollbackPath = rollbackDir + "/" + rollbackDate;
 
 		String[] selectedFiles = Tools.getRequestParameterValues(request, "selectedFiles");
-		String tmpDir = SyncImportStorage.get(session);
-		if(selectedFiles!=null && selectedFiles.length>0 && tmpDir!=null)
+		if(selectedFiles!=null && selectedFiles.length>0)
 		{
 			List<String> nonExisting = new ArrayList<String>();
 			int failed = 0;
@@ -156,7 +163,7 @@ else if(Tools.getParameter(request, "import")!=null)
 				IwcmFile imported;
 				try
 				{
-					imported = SyncImportStorage.source(session, selectedFiles[i]);
+					imported = SyncImportStorage.source(importId, selectedFiles[i]);
 				}
 				catch(Exception e)
 				{
@@ -225,16 +232,18 @@ else if(Tools.getParameter(request, "import")!=null)
 		}
 		else
 			out.print("Žiadne súbory na import.<br>");
-
-		if(tmpDir!=null && SyncImportStorage.clear(session))
-			out.print("Dočasné súbory vymazané.");
-		else
-			out.print("Dočasné súbory sa nepodarilo vymazať.");
-		out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
 	}
 	catch(Exception e)
 	{
 		sk.iway.iwcm.Logger.error(e);
+	}
+	finally
+	{
+		if(SyncImportStorage.clear(importId))
+			out.print("Dočasné súbory vymazané.");
+		else
+			out.print("Dočasné súbory sa nepodarilo vymazať.");
+		out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
 	}
 }%>
 
