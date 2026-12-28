@@ -38,12 +38,13 @@ if ("fix".equals(request.getParameter("act"))==false) {
 		return;
 	}
 
-	List<UserDetails> allUsers = new ComplexQuery().setSql("SELECT user_id, password FROM users").
+	List<UserDetails> allUsers = new ComplexQuery().setSql("SELECT user_id, password, login FROM users").
 		list(new Mapper<UserDetails>(){
 			public UserDetails map(ResultSet rs) throws SQLException{
 				UserDetails user = new UserDetails();
 				user.setUserId(rs.getInt("user_id"));
 				user.setPassword(rs.getString("password"));
+				user.setLogin(rs.getString("login"));
 				return user;
 			}
 		}
@@ -53,12 +54,17 @@ if ("fix".equals(request.getParameter("act"))==false) {
 	Password decryptor = new Password();
 	for(UserDetails user : allUsers)
 	{
-		String salt = PasswordSecurity.generateSalt();
-		String password = decryptor.decrypt(user.getPassword());
-		String hash = PasswordSecurity.calculateHash(password, salt);
-		new SimpleQuery().execute("UPDATE users SET password = ?, password_salt = ? WHERE user_id = ?", hash, salt, user.getUserId());
-		out.println("Secured password for user_id: "+user.getUserId()+"<br />");
-		out.flush();
+		try {
+			String salt = PasswordSecurity.generateSalt();
+			String password = decryptor.decrypt(user.getPassword());
+			String hash = PasswordSecurity.calculateHash(password, salt);
+			new SimpleQuery().execute("UPDATE users SET password = ?, password_salt = ? WHERE user_id = ?", hash, salt, user.getUserId());
+			out.println("Secured password for user_id: "+user.getUserId()+"<br />");
+			out.flush();
+		} catch (Exception ex) {
+			out.println("Error securing password for user: "+user.getUserId()+" - " + user.getLogin() + " - " + ex.getMessage()+"<br />");
+			out.flush();
+		}
 	}
 
 	ConfDB.setName("passwordUseHash", "true");
