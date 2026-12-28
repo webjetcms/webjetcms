@@ -10,6 +10,7 @@
 <%@page import="sk.iway.iwcm.io.IwcmFile"%>
 <%@page import="java.util.List"%>
 <%@page import="sk.iway.iwcm.components.ImportExport"%>
+<%@page import="sk.iway.iwcm.components.SyncImportStorage"%>
 <%@page import="java.nio.charset.Charset"%>
 <%@page import="java.io.StringWriter"%>
 <%@page import="org.apache.commons.fileupload.FileItem"%>
@@ -65,8 +66,7 @@ if(archive!=null)
 	if (archiveFile != null && archiveFile.getSize()>0 && (archiveFile.getName().endsWith(".zip") || archiveFile.getName().endsWith(".tgz")))
 	{
 		List<IwcmFile> importedFiles = null;
-		String tmpDir = Constants.getString("importArchivePath") + "/" + archiveFile.getName().replace('.', '_');
-		FileTools.deleteDirTree(IwcmFile.fromVirtualPath(tmpDir));
+		String tmpDir = SyncImportStorage.start(session);
 
 		if(archiveFile.getName().endsWith(".zip"))
 		{
@@ -123,7 +123,6 @@ if(archive!=null)
 				{%>
 					<input type="hidden" name="backup" value="y">
 				<%}%>
-				<input type="hidden" name="tmpDir" value="<%=tmpDir%>">
 				<input type="hidden" name="import" value="y">
 				<input type="submit" class="button50" value="Importuj" />
 			</form>
@@ -146,7 +145,7 @@ else if(Tools.getParameter(request, "import")!=null)
 		String rollbackPath = rollbackDir + "/" + rollbackDate;
 
 		String[] selectedFiles = Tools.getRequestParameterValues(request, "selectedFiles");
-		String tmpDir = Tools.getParameter(request, "tmpDir");
+		String tmpDir = SyncImportStorage.get(session);
 		if(selectedFiles!=null && selectedFiles.length>0 && tmpDir!=null)
 		{
 			List<String> nonExisting = new ArrayList<String>();
@@ -154,6 +153,17 @@ else if(Tools.getParameter(request, "import")!=null)
 			int failedRollback = 0;
 			for(int i=0; i<selectedFiles.length;i++)
 			{
+				IwcmFile imported;
+				try
+				{
+					imported = SyncImportStorage.source(session, selectedFiles[i]);
+				}
+				catch(Exception e)
+				{
+					failed++;
+					out.print("<font color=\"red\">Failed to import: </font>"+ Tools.escapeHtml(selectedFiles[i]) + "<br>");
+					continue;
+				}
 				IwcmFile existing = IwcmFile.fromVirtualPath(selectedFiles[i]);
 
 				//kontrola prav na adresare
@@ -162,8 +172,6 @@ else if(Tools.getParameter(request, "import")!=null)
 					out.print("<font color=\"red\">Failed to import: </font>"+ selectedFiles[i] + "<br>");
 					continue;
 				}
-
-				IwcmFile imported = IwcmFile.fromVirtualPath(tmpDir+selectedFiles[i]);
 
 				//zalohovanie starych suborov a vytvorenie listu suborov, ktore pred importom neexistovali
 				if(makeBackup)
@@ -218,7 +226,7 @@ else if(Tools.getParameter(request, "import")!=null)
 		else
 			out.print("Žiadne súbory na import.<br>");
 
-		if(FileTools.deleteDirTree(IwcmFile.fromVirtualPath(tmpDir)))
+		if(tmpDir!=null && SyncImportStorage.clear(session))
 			out.print("Dočasné súbory vymazané.");
 		else
 			out.print("Dočasné súbory sa nepodarilo vymazať.");
