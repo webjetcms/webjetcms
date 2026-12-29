@@ -254,6 +254,9 @@ class SyncImportStorageTest extends BaseWebjetTest {
             assertTrue(exported.contains("/export.sync?fileExportId="), exported);
             assertFalse(exported.contains(storage.toString()));
             assertEquals(403, render(jsp, export).getStatus());
+            export.setParameter("__token", Jsoup.parse(exported).select("input[name=__token]").val());
+            export.setParameter("format", "tgz");
+            assertTrue(render(jsp, export).getContentAsString().contains("/export.sync?fileExportId="));
 
             var upload = request(session, IMPORT_JSP);
             upload.setAttribute("MultipartWrapper.files", Map.of("archive", archive("normal.zip", "zip", "replacement")));
@@ -310,8 +313,11 @@ class SyncImportStorageTest extends BaseWebjetTest {
             var rollback = Jsoup.parse(render(jsp, setup).getContentAsString()).select("form[name=rollbackFilesForm]");
             assertEquals(version, rollback.select("input[name=rollback]").val());
             var restore = request(session, "/components/sync/rollback_result.jsp");
-            restore.setParameter("rollback", version);
             restore.setParameter("__token", rollback.select("input[name=__token]").val());
+            String noSelection = render(jsp, restore).getContentAsString();
+            restore.setParameter("rollback", version);
+            assertEquals(403, render(jsp, restore).getStatus());
+            restore.setParameter("__token", Jsoup.parse(noSelection).select("input[name=__token]").val());
             assertEquals(200, render(jsp, restore).getStatus());
             assertEquals("original", Files.readString(existing));
             assertTrue(SyncFileRollback.versions(user).isEmpty());

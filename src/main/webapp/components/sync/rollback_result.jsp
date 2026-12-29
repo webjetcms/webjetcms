@@ -15,6 +15,14 @@ if (!SyncFileRollback.canRestore(user) || !"POST".equals(request.getMethod()) ||
 	response.sendError(403);
 	return;
 }
+CSRF.writeCsrfTokenInputFiled(session, out);
+%>
+<script>
+	if (window.frameElement?.name === "log_iframe") {
+		parent.document.forms.rollbackFilesForm.elements.__token.value = document.querySelector("input[name=__token]").value;
+	}
+</script>
+<%
 
 String version = Tools.getParameter(request, "rollback");
 Prop prop = Prop.getInstance(request);
