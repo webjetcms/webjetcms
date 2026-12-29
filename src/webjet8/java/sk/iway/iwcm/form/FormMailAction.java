@@ -4,6 +4,8 @@ import cvu.html.HTMLTokenizer;
 import cvu.html.TagToken;
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.validation.SimpleError;
+import org.apache.http.NameValuePair;
+import org.apache.http.client.utils.URLEncodedUtils;
 import sk.iway.Password;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.common.CloudToolsForCore;
@@ -46,6 +48,7 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.lang.reflect.Method;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.*;
 
@@ -74,6 +77,8 @@ public class FormMailAction extends HttpServlet
 	public static final String FORM_HTML_DIR = "/WEB-INF/formhtml/";
 
 	private static final String NOBODY_EMAIL = "nobody@nowhere.com";
+	private static final Set<String> FORWARD_CONTROL_PARAMS = Set.of("docid", "groupid", "historyid", "formsend", "formfail",
+			"forward", "forwardtype", "forumiframe", "forwarddoccompare", "doshowdocaction", "wjforward");
 
 	/**
 	 *  Zaslanie formularu z www stranky, nastavuje sa to cez:<br>
@@ -169,9 +174,14 @@ public class FormMailAction extends HttpServlet
 		//zmaz temp subory z uploadu
 		if (multipartHandler != null) multipartHandler.rollback();
 
+		sendFormResult(forward, request, response);
+	}
+
+	static void sendFormResult(String forward, HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException
+	{
 		String forwardType=request.getParameter("forwardType");
 
-		if (forward.indexOf("formfail=")!=-1)
+		if (request.getAttribute("FormMailAction.failStatus") != null)
 		{
 			//musime nastavit na redirect, inak sa nespracuje failstatus
 			forwardType = null;
@@ -179,16 +189,19 @@ public class FormMailAction extends HttpServlet
 
 		if ("forward".equals(forwardType))
 		{
-			//ziskaj si URL
-			String url = forward;
-			if (forward.indexOf("showdoc.do")==-1)
+			String url = getSafeFormForwardUrl(forward, request);
+			if (url == null)
 			{
-				if (forward.indexOf('?')!=-1) url = forward.substring(0, forward.indexOf('?'));
-
-				DocDB docDB = DocDB.getInstance();
-				int docId = docDB.getVirtualPathDocId(url, DocDB.getDomain(request));
-				if (docId > 0) url = Tools.addParametersToUrlNoAmp("/showdoc.do?docid="+docId, forward.substring(forward.indexOf('?')+1));
+				// The form was already saved. Never redirect to a rejected client target.
+				Object lastDocId = request.getSession().getAttribute("last_doc_id");
+				if (!(lastDocId instanceof Integer id) || id < 1)
+				{
+					response.sendRedirect("/?" + getFormSendStatus(request));
+					return;
+				}
+				url = "/showdoc.do?docid=" + id + "&" + getFormSendStatus(request);
 			}
+			request.setAttribute(ShowDoc.DISABLE_REQUEST_FORWARD_OVERRIDES, true);
 			request.getRequestDispatcher(url).forward(request, response);
 			return;
 		}
@@ -209,6 +222,57 @@ public class FormMailAction extends HttpServlet
 		}
 
 		response.sendRedirect(forward);
+	}
+
+	private static String getFormSendStatus(HttpServletRequest request)
+	{
+		return "true".equals(request.getParameter("doubleOptIn")) ? "formsend=trueDoubleOptIn" : "formsend=true";
+	}
+
+	static String getSafeFormForwardUrl(String forward, HttpServletRequest request)
+	{
+		if (Tools.isEmpty(forward) || !forward.startsWith("/") || forward.startsWith("//")) return null;
+
+		int queryIndex = forward.indexOf('?');
+		String path = queryIndex < 0 ? forward : forward.substring(0, queryIndex);
+		String lowerPath = path.toLowerCase(Locale.ROOT);
+		if (path.contains("\\") || path.contains("..") || path.contains(";") || path.contains("#")
+				|| lowerPath.contains("/web-inf/") || lowerPath.contains("/meta-inf/") || lowerPath.startsWith("/admin/")
+				|| path.chars().anyMatch(Character::isISOControl)) return null;
+
+		String query = queryIndex < 0 ? "" : forward.substring(queryIndex + 1).replace("&amp;", "&");
+		List<NameValuePair> params = URLEncodedUtils.parse(query, StandardCharsets.UTF_8, '&');
+		int docId = -1;
+		if ("/showdoc.do".equals(path))
+		{
+			for (NameValuePair parameter : params)
+			{
+				if (!"docid".equals(parameter.getName())) continue;
+				String value = parameter.getValue();
+				if (docId != -1 || value == null || !value.matches("[1-9][0-9]*")) return null;
+				docId = Tools.getIntValue(value, -1);
+				if (docId < 1) return null;
+			}
+			if (docId < 1) return null;
+		}
+		else
+		{
+			docId = DocDB.getInstance().getVirtualPathDocId(path, DocDB.getDomain(request));
+		}
+
+		String url;
+		if (docId > 0) url = "/showdoc.do?docid=" + docId + "&";
+		else
+		{
+			if (!path.matches("/[A-Za-z0-9_./-]+") || path.contains("//") || path.contains("/./")
+					|| !Tools.containsOneItem(Constants.getArray("formMailAllowedForwardPaths"), path)) return null;
+			url = path + "?";
+		}
+
+		// Keep application and interceptor parameters, but rebuild routing and status on the server.
+		params.removeIf(param -> FORWARD_CONTROL_PARAMS.contains(param.getName().toLowerCase(Locale.ROOT)));
+		url += getFormSendStatus(request);
+		return params.isEmpty() ? url : url + "&" + URLEncodedUtils.format(params, StandardCharsets.UTF_8);
 	}
 
 	public static HttpServletRequest fillRequestWithDatabaseOptions(String formName, HttpServletRequest request, List<UploadedFile> excelFile)
@@ -1705,12 +1769,12 @@ public class FormMailAction extends HttpServlet
 			}
 		} //else isSpam
 
-		String param = "formsend=true";
-		if ("true".equals(request.getParameter("doubleOptIn"))) param = "formsend=trueDoubleOptIn";
+		String param = getFormSendStatus(request);
 
 		StringBuilder forward = new StringBuilder(forwardDefault);
 		if (failStatus!=null)
 		{
+			request.setAttribute("FormMailAction.failStatus", failStatus);
 			param = "formfail="+failStatus;
 			if (Tools.isNotEmpty(forwardFail)) forward = new StringBuilder(forwardFail);
 		}
