@@ -43,6 +43,8 @@ With type `ProxyByHttpClient4`, the visitor can select a path in that directory 
 
 Redirects within a mapping are translated by WebJET to a local address and passed to the browser. If the remote server sets a valid cookie during the redirect, WebJET completes the redirect with this cookie on the server. The cookie is valid only while the current request is being processed. At each step, WebJET verifies the protocol, server, port, and path in the mapping. If the destination is not allowed or if ten redirects are exceeded, it returns an error `502`. It rejects an invalid path in the visitor's original request with an error `400`.
 
+When inserting output via `ProxyByHttpClient4`, the `wjforward` parameter can only select JSPs from the `proxyAllowedForwardPaths` list. The default value is `/components/search/ajax.jsp`. Enter the exact paths under `/components/` without parameters, separated by a comma. WebJET will automatically look up the customer and language version of the JSP for the allowed path. With any other value, the output will be displayed on the WebJET page according to the proxy mapping.
+
 In the security tab, you can activate authorization against a remote server. When calling a REST service, the login name of the currently logged in user (if logged in) is sent in the HTTP header `AUTH_USER_CMS`.
 
 For the Basic authorization method, you need to enter a name and password, and for NTLM authorization, you need to enter a Host and Domain.

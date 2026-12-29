@@ -1348,6 +1348,12 @@ public class Constants {
 				"Ak sa nastavi na true spomali sa upload pre jeho simulaciu");
 		setString("showDocActionAllowedDocids", "*", mods(MOD_SECURITY, MOD_WEBPAGES),
 				" Nastavene na \"*\" nerobi ziadnu akciu, nastavene na \" \" (medzeru) blokuje vsetky volania showdoc.do a nastavne na cisla (docId) oddelene ciarkami, povoluje iba konkretne docId ");
+		setString("doShowdocActionAllowedPaths", "/usrlogon.do", MOD_SECURITY,
+				"Comma-separated local .do action paths allowed through the doShowdocAction parameter.");
+		setString("formMailAllowedForwardPaths", "", "form;security",
+				"Additional local paths for internal form forwards, comma-separated without query strings.");
+		setString("proxyAllowedForwardPaths", "/components/search/ajax.jsp", MOD_SECURITY,
+				"Comma-separated component JSP paths allowed for wjforward before custom page resolution.");
 
 		setString("amazonEmailServiceHost", "", mods(MOD_SYSTEM_EMAIL),
 				"V pripade ze je zapnute posielanie dmailu cez Amazon SES tak sa tymto specifikuje konkretny region pre odosielanie, inak sa region urcuje dynamicky");

@@ -7,6 +7,10 @@ sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 <%
 
 String afterLogonRedirect = (String)request.getAttribute("afterLogonRedirect");
+if (afterLogonRedirect == null) {
+    afterLogonRedirect = (String)session.getAttribute("logonDownloadUrl");
+    session.removeAttribute("logonDownloadUrl");
+}
 String docRedirect = "/";
 
 try

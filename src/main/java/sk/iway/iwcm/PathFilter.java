@@ -2010,6 +2010,9 @@ public class PathFilter implements Filter
 
 		if (isAccesible) return false;
 
+		// A protected file can already have an attachment header when the login page is rendered.
+		if (res.containsHeader("Content-Disposition")) res.setHeader("Content-Disposition", "inline");
+
 		String pathQS = originalPath;
 		if (Tools.isNotEmpty(req.getQueryString())) pathQS = originalPath + "?" + req.getQueryString();
 

@@ -1,5 +1,8 @@
 Feature('apps.user.usrlogon');
 
+const customerZoneUrl = '/apps/prihlaseny-pouzivatel/zakaznicka-zona/';
+const bankariFileUrl = '/files/protected/bankari/test-forward.txt';
+
 var randomText = null;
 let userName = "autotestApproveUser_";
 let password;
@@ -97,7 +100,7 @@ Scenario('odhlasenie 2 @singlethread', ({ I }) => {
 });
 
 Scenario('uspesne prihlasenie @singlethread', ({ I }) => {
-    I.amOnPage('/apps/prihlaseny-pouzivatel/zakaznicka-zona/');
+    I.amOnPage(customerZoneUrl);
 
     I.dontSee("Môj profil", "#menu");
     I.dontSee("Odhlásenie", "#menu");
@@ -107,6 +110,7 @@ Scenario('uspesne prihlasenie @singlethread', ({ I }) => {
     I.click(".login-submit");
 
     I.see("tento text sa zobrazí len prihlásenému používateľovi.");
+    I.seeCurrentUrlEquals(customerZoneUrl);
 
     //menu polozky
     I.see("Zákaznícka zóna", "#menu");
@@ -147,8 +151,17 @@ Scenario('odhlasenie 3 @singlethread', ({ I }) => {
     I.amOnPage('/logoff.do');
 });
 
+Scenario('redirect after login by user group @singlethread', ({ I }) => {
+    I.amOnPage(`${customerZoneUrl}?afterLogonRedirectGroup_4=${encodeURIComponent(bankariFileUrl)}`);
+    loginIN(I, defaultPassword, true, false);
+
+    I.waitForText("This is test file for fileforward after logon", 10);
+    I.seeCurrentUrlEquals(bankariFileUrl);
+    I.amOnPage('/logoff.do');
+});
+
 Scenario('protected file @singlethread', ({ I }) => {
-    I.amOnPage("/files/protected/bankari/test-forward.txt");
+    I.amOnPage(bankariFileUrl);
 
     I.see("Zadajte vaše prihlasovacie údaje");
     loginIN(I, defaultPassword, true, false);
@@ -157,7 +170,7 @@ Scenario('protected file @singlethread', ({ I }) => {
 
     I.amOnPage('/logoff.do');
 
-    I.amOnPage("/files/protected/bankari/test-forward.txt");
+    I.amOnPage(bankariFileUrl);
     I.see("Zadajte vaše prihlasovacie údaje");
     loginIN(I, defaultPassword, false, false);
     I.see("Zadané meno alebo heslo je nesprávne.");

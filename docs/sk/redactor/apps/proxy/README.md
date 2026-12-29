@@ -43,6 +43,8 @@ Pri type `ProxyByHttpClient4` môže návštevník cez mapovanie adresára vybra
 
 Presmerovanie v rámci mapovania WebJET preloží na lokálnu adresu a odovzdá ho prehliadaču. Ak vzdialený server pri presmerovaní nastaví platnú cookie, WebJET dokončí presmerovanie s touto cookie na serveri. Cookie platí iba počas vybavovania aktuálnej požiadavky. WebJET pri každom kroku overí protokol, server, port a cestu v mapovaní. Pri nepovolenom cieli alebo po prekročení desiatich presmerovaní vráti chybu `502`. Neplatnú cestu v pôvodnej požiadavke návštevníka odmietne s chybou `400`.
 
+Pri vkladaní výstupu cez `ProxyByHttpClient4` môže parameter `wjforward` vybrať iba JSP zo zoznamu `proxyAllowedForwardPaths`. Predvolená hodnota je `/components/search/ajax.jsp`. Zadajte presné cesty pod `/components/` bez parametrov, oddelené čiarkou. WebJET pre povolenú cestu automaticky vyhľadá zákaznícku a jazykovú verziu JSP. Pri inej hodnote sa výstup zobrazí na stránke WebJETu podľa mapovania proxy.
+
 V karte zabezpečenie je možné aktivovať autorizáciu voči vzdialenému serveru. Pri volaní REST služby sa v HTTP hlavičke `AUTH_USER_CMS` posiela prihlasovacie meno aktuálne prihláseného používateľa (ak je prihlásený).
 
 Pri spôsobe autorizácie Basic je potrebné zadať meno a heslo, pre autorizáciu typu NTLM aj Host a Doména.

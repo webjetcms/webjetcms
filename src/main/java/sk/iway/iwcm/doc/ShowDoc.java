@@ -70,6 +70,7 @@ public class ShowDoc extends HttpServlet {
 
     public static final String REMAP_STRING_START = "!REMAP_PAGE(";
     public static final String REMAP_STRING_END = ")!";
+    public static final String DISABLE_REQUEST_FORWARD_OVERRIDES = "ShowDoc.disableRequestForwardOverrides";
 
     /**
      * sem sa uklada hash o aktualnom userovi, kontroluje to ShowDocAction
@@ -441,7 +442,8 @@ private static String combineCss(String cssStyle)
         }
 
         String doShowdocAction = request.getParameter("doShowdocAction");
-        if (isDoShowdocActionAllowed(doShowdocAction))
+        if (!Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && isDoShowdocActionAllowed(doShowdocAction))
         {
             //submitujeme sa akoze na /showdoc.do, ale chceme vykonat nejaku akciu
             Logger.println(this,"doShowdocAction: " + doShowdocAction);
@@ -1385,24 +1387,9 @@ private static String combineCss(String cssStyle)
             PathFilter.setXRobotsTagValue("NOT_SEARCHABLE_PAGE", response, doc);
         }
 
-        String forward = temp.getForward();
-        boolean allowAdminForward = false;
-
-        if (request.getParameter("forumiframe") != null)
-        {
-            forward = "/components/forum/iframe.jsp";
-            allowAdminForward = true;
-        }
-        if (request.getParameter("forwarddoccompare") != null)
-        {
-            forward = "/admin/tmp_compare_blank.jsp";
-            allowAdminForward = true; //NOSONAR
-        }
-
-        if (request.getParameter("forward") != null && request.getParameter("forward").endsWith(".jsp"))
-        {
-            forward = request.getParameter("forward");
-        }
+        String forward = getRequestedForward(temp.getForward(), request);
+        boolean allowAdminForward = !Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && (request.getParameter("forumiframe") != null || request.getParameter("forwarddoccompare") != null);
 
         if (Constants.getBoolean("springEnableShowdoc"))
         {
@@ -1447,7 +1434,7 @@ private static String combineCss(String cssStyle)
                     Logger.debug(this,"forward="+forward);
                 }
 
-                if (forward.startsWith("/templates")==false) {
+                if (forward.startsWith("/templates/")==false) {
                     forward = "/templates/"+forward;
                 }
             }
@@ -1729,17 +1716,37 @@ private static String combineCss(String cssStyle)
         return Tools.getBaseHref(request) + externalLink;
     }
 
+    static String getRequestedForward(String templateForward, HttpServletRequest request)
+    {
+        if (Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))) return templateForward;
+        if (request.getParameter("forwarddoccompare") != null) return "/admin/tmp_compare_blank.jsp";
+        if (request.getParameter("forumiframe") != null) return "/components/forum/iframe.jsp";
+
+        String requestedForward = request.getParameter("forward");
+        if (requestedForward == null || !requestedForward.endsWith(".jsp")
+                || (requestedForward.startsWith("/") && !requestedForward.startsWith("/templates/"))
+                || requestedForward.contains("\\") || FileBrowserTools.hasForbiddenSymbol(requestedForward)) return templateForward;
+        return requestedForward;
+    }
+
     public static void setActualUserHash(String hash) {
         ShowDoc.ACTUAL_USER_HASH = hash;
     }
 
     /**
-     * Allows the public login form to select its handler for an internal forward.
+     * Checks the requested action against the configured local paths.
      * @param doShowdocAction requested action from the form
-     * @return whether the action exactly matches the public login route
+     * @return whether the action is allowed for an internal forward
      */
     public static boolean isDoShowdocActionAllowed(String doShowdocAction) {
-        return "/usrlogon.do".equals(doShowdocAction);
+        if (doShowdocAction == null || !doShowdocAction.matches("/[A-Za-z0-9_./-]+\\.do")
+                || doShowdocAction.contains("//") || doShowdocAction.contains("..")
+                || doShowdocAction.contains("/./")) return false;
+
+        String path = doShowdocAction.toLowerCase(java.util.Locale.ROOT);
+        if (path.contains("/admin/") || path.contains("/web-inf/")) return false;
+
+        return Tools.containsOneItem(Constants.getArray("doShowdocActionAllowedPaths"), doShowdocAction);
     }
 
     /**
