@@ -97,6 +97,10 @@ public class ImportExport
 		try (ArchiveOutputStream<?> archive = "zip".equals(format) ? new ZipArchiveOutputStream(output)
 				: new TarArchiveOutputStream(new GzipCompressorOutputStream(output)))
 		{
+			if (archive instanceof TarArchiveOutputStream tar) {
+				tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+			}
+
 			int count = 0;
 			for (IwcmFile file : files)
 			{

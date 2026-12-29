@@ -121,6 +121,20 @@ class SyncFileStorageTest extends BaseWebjetTest {
         assertEquals(404, download(archive.id()).getStatus());
     }
 
+    @Test
+    void tgzExportPreservesPathsLongerThan100Bytes() throws IOException {
+        String path = "docs/" + "report-".repeat(15) + "2026.txt";
+        Files.writeString(web.resolve(path), "long path content");
+
+        var archive = SyncFileExport.create(admin, "tgz", List.of("/" + path), null, null, null, null);
+        try (var input = Files.newInputStream(archive.path());
+             var entries = new TarArchiveInputStream(new GZIPInputStream(input))) {
+            assertEquals(path, entries.getNextEntry().getName());
+            assertEquals("long path content", new String(entries.readAllBytes(), StandardCharsets.UTF_8));
+            assertNull(entries.getNextEntry());
+        }
+    }
+
     private MockHttpServletResponse download(String id) throws IOException {
         var request = new MockHttpServletRequest();
         request.getSession().setAttribute(Constants.USER_KEY, admin);
