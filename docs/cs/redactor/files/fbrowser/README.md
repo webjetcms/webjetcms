@@ -107,7 +107,7 @@ Klikem na kartu Export - Import se otevře dialogové okno k exportu/importu/rol
 
 ![](import-export.png)
 
-Exporty, rozbalené importy i zálohy se ukládají do [neveřejného úložiště `syncExportStorageDir`](../../webpages/import-export.md#úložiště-exportů-a-obnovy). Úložiště může být mimo webový kořen Tomcatu.
+Exporty, rozbalené importy i zálohy se ukládají do [neveřejného úložiště `syncExportStorageDir`](../../webpages/import-export.md#Úložiště-exportů-a-obnovy). Úložiště může být mimo webový kořen Tomcatu.
 
 - **Export** vytvoří archiv ZIP, TGZ nebo výpis JSON. Odkaz ke stažení může použít autor exportu s právem na synchronizaci v původní doméně.
 - **Import** rozbalí ZIP nebo TGZ do složky `import-files-<UUID>/`. Soubory můžete prohlížet, porovnat a importovat pouze ve stejném pořadu a na doméně, na které jste archiv nahráli. Pokud přepnete doménu, vraťte se před pokračováním na původní doménu. Po potvrzení importu nebo úspěšném nahrání dalšího archivu na téže doméně WebJET odstraní předchozí pracovní složku.

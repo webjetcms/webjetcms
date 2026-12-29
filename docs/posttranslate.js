@@ -50,8 +50,8 @@ const englishStorageLinks = [
   { from: /#move-history-on-(?:update|upgrade)\)/g, to: '#moving-history-when-updating)' },
   { from: /#move-on-update\)/g, to: '#move-when-updating)' },
   { from: /#pod-(?:exchange|swapping)-in-kubernetes\)/g, to: '#replacing-pods-in-kubernetes)' },
-  { from: /#(?:export-and-restore-(?:repository|storage)|úlojisko-exportov-a-obnovy)\)/gi, to: '#export-and-recovery-repository)' },
-  { from: /#export---import[ -]tab\)/g, to: '#export-import-tab)' },
+  { from: /#(?:export-and-restore-(?:repository|storage)|úlo[žj]isko-exportov-(?:a-)?obnovy)\)/gi, to: '#export-and-recovery-repository)' },
+  { from: /#(?:karta-export-+import|export---import[ -]tab|export-import tab)\)/gi, to: '#export-import-tab)' },
   { from: /#secure-storage-settings\)/g, to: '#secure-storage-setup)' },
   { from: /#(?:[Ll]ucene-index-storage|Lucene-index-repository)\)/g, to: '#lucene-index-repository)' },
   { from: /#create-(?:a-web-page|website)-index\)/g, to: '#creating-a-website-index)' },
@@ -61,6 +61,10 @@ const englishStorageLinks = [
 ];
 
 const czechStorageLinks = [
+  { from: /#karta-export---import\)/g, to: '#karta-export-import)' },
+  // Docsify preserves uppercase Ú in heading IDs.
+  { from: /#úložiště-(indexu-lucene|exportů-a-obnovy)\)/g, to: '#Úložiště-$1)' },
+  { from: /#úložisko-exportov-a-obnovy\)/gi, to: '#Úložiště-exportů-a-obnovy)' },
   { from: /#presun-(indexu|historie)-při-aktualizaci\)/g, to: '#přesun-$1-při-aktualizaci)' },
   { from: /#výměna-pod-v-kubernetes\)/g, to: '#výměna-podů-v-kubernetes)' },
   { from: /#(?:webová-aplikace-pouze pro čtení|web-aplikace-pouze-ke-čtení)\)/g, to: '#webová-aplikace-pouze-ke-čtení)' },
@@ -103,7 +107,7 @@ const fixes = [
     files: [
       'en/CHANGELOG-2026.md', 'en/ROADMAP.md', 'en/install/architecture.md',
       'en/install/config/README.md', 'en/sysadmin/pentests/README.md', 'en/redactor/apps/search/README.md',
-      'en/redactor/files/fbrowser/README.md', 'en/redactor/webpages/import-export.md',
+      'en/admin/setup/configuration/README.md', 'en/redactor/files/fbrowser/README.md', 'en/redactor/webpages/import-export.md',
     ],
     from: englishStorageLinks.map(fix => fix.from),
     to: englishStorageLinks.map(fix => fix.to),
@@ -123,17 +127,12 @@ const fixes = [
   {
     comment: 'Czech external storage section links',
     files: [
-      'cs/CHANGELOG-2026.md', 'cs/ROADMAP.md', 'cs/install/config/README.md',
-      'cs/sysadmin/pentests/README.md', 'cs/redactor/webpages/import-export.md',
+      'cs/CHANGELOG-2026.md', 'cs/ROADMAP.md', 'cs/install/architecture.md', 'cs/install/config/README.md',
+      'cs/sysadmin/pentests/README.md', 'cs/admin/setup/configuration/README.md',
+      'cs/redactor/files/fbrowser/README.md', 'cs/redactor/webpages/import-export.md',
     ],
     from: czechStorageLinks.map(fix => fix.from),
     to: czechStorageLinks.map(fix => fix.to),
-  },
-  {
-    comment: 'Czech storage headings (Docsify preserves uppercase Ú)',
-    files: ['cs/install/architecture.md', 'cs/install/config/README.md', 'cs/sysadmin/pentests/README.md'],
-    from: /#úložiště-(indexu-lucene|exportů-a-obnovy)\)/g,
-    to: '#Úložiště-$1)',
   },
   {
     comment: 'Czech domain management link',

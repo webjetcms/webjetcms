@@ -95,7 +95,7 @@ Pokud se stahování přeruší, můžete jej zopakovat přes tentýž odkaz. Na
 
 Konfigurační proměnná `syncExportStorageDir` určuje společný fyzický adresář pro všechny domény. WebJET uloží každý export do vlastního adresáře `<UUID>/` a historii obnovy do `rollback/`. Při importu rozbalí ZIP do adresáře `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Při porovnání a potvrzení importu server najde tento adresář podle parametru `importId` v požadavku.
 
-Stejné úložiště používá i [synchronizace souborů v Průzkumníku](../files/fbrowser/README.md#karta-export---import). Zálohy souborů pro jednotlivé domény jsou ve složkách `rollback/files-d<ID domény>/`. Naplánovaný úkol je nikdy neodstraňuje.
+Stejné úložiště používá i [synchronizace souborů v Průzkumníku](../files/fbrowser/README.md#karta-export-import). Zálohy souborů pro jednotlivé domény jsou ve složkách `rollback/files-d<ID domény>/`. Naplánovaný úkol je nikdy neodstraňuje.
 
 Výchozí hodnota **`syncExportStorageDir=auto`** používá globální nastavení `cloudStaticFilesDir`. Pokud již máte nastaveno externí úložiště, další cestu zadávat nemusíte. WebJET vynechá název domény i její případný alias, aby plánovaná úloha čistila stejný adresář, do kterého zapisuje administrace.
 
