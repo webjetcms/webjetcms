@@ -5,6 +5,7 @@ import static sk.iway.iwcm.sync.export.SyncImportStorage.fileImportDirectory;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -25,12 +26,15 @@ import org.springframework.util.FileSystemUtils;
 import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.common.FileBrowserTools;
+import sk.iway.iwcm.sync.export.SyncExportStorage;
 
-/** Keeps the active file synchronization import bound to the administrator's session. */
+/** Keeps one pending file import per domain in the administrator's session. */
 public final class SyncImportStorage {
-    private static final String SESSION_KEY = SyncImportStorage.class.getName();
-
     private SyncImportStorage() {}
+
+    private static String sessionKey() throws AccessDeniedException {
+        return SyncImportStorage.class.getName() + "." + SyncExportStorage.fileDomainId();
+    }
 
     /** Only CMS destination paths and timestamps are needed to render the selection form. */
     public record ImportedFile(String path, long lastModified) {}
@@ -38,6 +42,7 @@ public final class SyncImportStorage {
 
     /** Publish the new import only after extraction, so a failed upload cannot replace a pending one. */
     public static Upload start(HttpSession session, FileItem<?> archive, JspWriter output) throws IOException {
+        String key = sessionKey();
         UUID importId = UUID.randomUUID();
         Path workspace = createFileImport(importId);
         try {
@@ -50,8 +55,8 @@ public final class SyncImportStorage {
             Files.setLastModifiedTime(workspace, FileTime.from(Instant.now()));
             UUID previous;
             synchronized (session) {
-                previous = (UUID) session.getAttribute(SESSION_KEY);
-                session.setAttribute(SESSION_KEY, importId);
+                previous = (UUID) session.getAttribute(key);
+                session.setAttribute(key, importId);
             }
             if (previous != null) clear(previous);
             return new Upload(importId, files);
@@ -79,25 +84,26 @@ public final class SyncImportStorage {
         return new ImportedFile("/" + name, modified);
     }
 
-    private static UUID matchingId(HttpSession session, String submittedId) {
-        UUID current = (UUID) session.getAttribute(SESSION_KEY);
+    private static UUID matchingId(HttpSession session, String key, String submittedId) {
+        UUID current = (UUID) session.getAttribute(key);
         return current != null && current.toString().equals(submittedId) ? current : null;
     }
 
     /** Claim the matching import once so a later upload cannot replace its source or cleanup target. */
     public static UUID confirm(HttpSession session, String submittedId) throws IOException {
+        String key = sessionKey();
         UUID current;
         synchronized (session) {
-            current = matchingId(session, submittedId);
+            current = matchingId(session, key, submittedId);
             if (current == null) return null;
-            session.removeAttribute(SESSION_KEY);
+            session.removeAttribute(key);
         }
         return Files.isDirectory(fileImportDirectory(current), LinkOption.NOFOLLOW_LINKS) ? current : null;
     }
 
     /** A preview must not consume the pending confirmation. */
     public static Path preview(HttpSession session, String submittedId, String path) throws IOException {
-        return source(matchingId(session, submittedId), path);
+        return source(matchingId(session, sessionKey(), submittedId), path);
     }
 
     private static Path resolve(Path workspace, String name) throws IOException {

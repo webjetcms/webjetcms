@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -52,9 +54,12 @@ import org.springframework.mock.web.MockServletContext;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.sync.export.SyncExportStorage;
 import sk.iway.iwcm.sync.export.SyncFileRollback;
+import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
 import sk.iway.iwcm.test.BaseWebjetTest;
+import sk.iway.iwcm.test.SerializingMockHttpSession;
 
 @Isolated
 class SyncImportStorageTest extends BaseWebjetTest {
@@ -143,6 +148,34 @@ class SyncImportStorageTest extends BaseWebjetTest {
         assertEquals("second", Files.readString(SyncImportStorage.source(confirmed, "/docs/file.txt")));
         assertTrue(SyncImportStorage.clear(confirmed));
         assertNull(SyncImportStorage.confirm(session, second.toString()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void switchingDomainsKeepsPendingImportsSeparateInOneSession(boolean serialized) throws IOException {
+        MockHttpSession session = serialized ? new SerializingMockHttpSession() : new MockHttpSession();
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var groups = mockStatic(GroupsDB.class);
+             var firstDomain = DomainRequestBeanScope.open("first.example")) {
+            constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
+            groups.when(() -> GroupsDB.getDomainId("first.example")).thenReturn(11);
+            groups.when(() -> GroupsDB.getDomainId("second.example")).thenReturn(22);
+
+            UUID first = SyncImportStorage.start(session, archive("first.zip", "zip", "first"), null).id();
+            UUID second;
+            try (var secondDomain = DomainRequestBeanScope.open("second.example")) {
+                assertThrows(IOException.class, () -> SyncImportStorage.preview(session, first.toString(), "/docs/file.txt"));
+                assertNull(SyncImportStorage.confirm(session, first.toString()));
+                second = SyncImportStorage.start(session, archive("second.zip", "zip", "second"), null).id();
+            }
+
+            assertEquals("first", Files.readString(SyncImportStorage.preview(session, first.toString(), "/docs/file.txt")));
+            assertEquals(first, SyncImportStorage.confirm(session, first.toString()));
+            assertNull(SyncImportStorage.confirm(session, first.toString()));
+            try (var secondDomain = DomainRequestBeanScope.open("second.example")) {
+                assertEquals(second, SyncImportStorage.confirm(session, second.toString()));
+            }
+        }
     }
 
     @Test

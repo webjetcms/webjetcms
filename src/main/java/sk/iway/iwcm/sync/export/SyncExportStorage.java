@@ -133,7 +133,7 @@ public final class SyncExportStorage {
     }
 
     /** Identifies the current domain for File Archive and file synchronization operations. */
-    static int fileDomainId() throws AccessDeniedException {
+    public static int fileDomainId() throws AccessDeniedException {
         int domainId = Constants.getBoolean("multiDomainEnabled")
                 ? GroupsDB.getDomainId(CloudToolsForCore.getDomainName()) : CloudToolsForCore.getDomainId();
         if (domainId < 1) throw new AccessDeniedException("Unknown file storage domain");
