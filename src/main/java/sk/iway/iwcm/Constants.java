@@ -1419,12 +1419,6 @@ public class Constants {
 		// import, export suborov
 		setString("doNotExport", "/images?/files?/jscripts?/templates", MOD_SYNC,
 				"Zoznam ciest, ktoré sa nemajú zahrnúť do synchronizačného exportu");
-		setString("exportArchivePath", "/files/protected/dataexport", MOD_SYNC,
-				"Adresár pre archívy vytvorené synchronizačným exportom");
-		setString("importArchivePath", "/files/protected/dataimport", MOD_SYNC,
-				"Adresár pre archívy určené na synchronizačný import");
-		setString("rollbackArchivePath", "/files/protected/datarollback", MOD_SYNC,
-				"Adresár pre zálohy používané pri vrátení synchronizačného importu");
 		setString("exportStandardDirs",
 				"/components/INSTALL_NAME?/WEB-INF/classes/sk/iway/INSTALL_NAME?/WEB-INF/sql/autoupdate-INSTALL_NAME.xml?/WEB-INF/classes/text-INSTALL_NAME.properties",
 				MOD_SYNC, "Zoznam štandardných ciest zahrnutých do synchronizačného exportu");

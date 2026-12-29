@@ -29,6 +29,8 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Stores completed page exports under individual UUIDs in the installation's private directory.
@@ -39,18 +41,22 @@ public final class SyncExportStorage {
     static final Pattern UUID_PATTERN = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final Pattern ARCHIVE_NAME = Pattern.compile("(?<scope>d[0-9]+-g(?<groupId>[0-9]+))-(?<filename>[a-zA-Z0-9._-]+\\.zip)");
     private static final Pattern CONFIG_MACRO = Pattern.compile("\\{[A-Z_]+\\}");
-    private static final DateTimeFormatter ROLLBACK_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss");
+    static final DateTimeFormatter FILE_TIMESTAMP = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss");
 
     private SyncExportStorage() {}
 
     /**
      * A completed export and its original filename as presented to the administrator.
-     * @param path physical ZIP file under the export's UUID
+     * @param path physical file under the export's UUID
      * @param downloadName attachment filename without the internal domain and folder prefix
      */
-    record Archive(Path path, String downloadName) {}
+    public record Archive(Path path, String downloadName) {
+        public String id() {
+            return path.getParent().getFileName().toString();
+        }
+    }
 
-    private static boolean hasSyncPermission(Identity user) {
+    static boolean hasSyncPermission(Identity user) {
         return user != null && user.isAdmin() && user.isEnabledItem("cmp_sync");
     }
 
@@ -108,11 +114,30 @@ public final class SyncExportStorage {
         }
     }
 
-    /** Identifies the current File Archive domain for both export and import workspaces. */
-    static int fileArchiveDomainId() throws AccessDeniedException {
+    static boolean isStorageFile(IwcmFile file, Path root) {
+        if (file.isRemote()) return false;
+        String canonical = file.getCanonicalPath();
+        return canonical == null || Path.of(canonical).startsWith(root);
+    }
+
+    /** Check the CMS path before preview, import, backup or restore. Never overwrite the private storage. */
+    public static IwcmFile fileDestination(Identity user, String path) throws IOException {
+        if (!hasSyncPermission(user) || path == null || !path.startsWith("/") || path.startsWith("//") || path.contains("\\")
+                || !UsersDB.isFolderWritable(user.getWritableFolders(), path))
+            throw new AccessDeniedException("File synchronization destination");
+        IwcmFile file = IwcmFile.fromVirtualPath(path);
+        // IWFS treats missing paths without a file extension as directories.
+        if ((file.exists() && file.isDirectory()) || !path.equals(file.getVirtualPath())
+                || isStorageFile(file, storageRoot().toFile().getCanonicalFile().toPath()))
+            throw new IOException("Invalid file synchronization destination");
+        return file;
+    }
+
+    /** Identifies the current domain for File Archive and file synchronization operations. */
+    public static int fileDomainId() throws AccessDeniedException {
         int domainId = Constants.getBoolean("multiDomainEnabled")
                 ? GroupsDB.getDomainId(CloudToolsForCore.getDomainName()) : CloudToolsForCore.getDomainId();
-        if (domainId < 1) throw new AccessDeniedException("Unknown File Archive domain");
+        if (domainId < 1) throw new AccessDeniedException("Unknown file storage domain");
         return domainId;
     }
 
@@ -142,7 +167,7 @@ public final class SyncExportStorage {
     }
 
     /**
-     * Removes expired import workspaces and finished export ZIPs, including empty export directories.
+     * Removes expired import workspaces and finished exports. Rollback history is outside both name patterns.
      * @param hours number of hours to retain archives after their last write
      */
     public static void removeOldExports(int hours) {
@@ -154,7 +179,7 @@ public final class SyncExportStorage {
                     if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
                     String name = dir.getFileName().toString();
                     if (UUID_PATTERN.matcher(name).matches()) {
-                        removeExpiredZips(dir, cutoff);
+                        removeExpiredArchives(dir, cutoff);
                     } else if (SyncImportStorage.DIRECTORY_NAME.matcher(name).matches()
                             && Files.getLastModifiedTime(dir, LinkOption.NOFOLLOW_LINKS).toInstant().isBefore(cutoff)) {
                         FileSystemUtils.deleteRecursively(dir);
@@ -178,20 +203,21 @@ public final class SyncExportStorage {
      * @param cutoff exclusive last-modified threshold for deletion
      * @throws IOException if the directory cannot be inspected or an expired archive cannot be removed
      */
-    private static void removeExpiredZips(Path directory, Instant cutoff) throws IOException {
-        boolean removedZip = false;
-        try (var files = Files.newDirectoryStream(directory, "*.zip")) {
+    private static void removeExpiredArchives(Path directory, Instant cutoff) throws IOException {
+        boolean removedArchive = false;
+        try (var files = Files.newDirectoryStream(directory)) {
             for (Path file : files) {
                 String name = file.getFileName().toString();
-                if (!ARCHIVE_NAME.matcher(name).matches() && !FileArchiveExport.ARCHIVE_NAME.matcher(name).matches()) continue;
+                if (!ARCHIVE_NAME.matcher(name).matches() && !FileArchiveExport.ARCHIVE_NAME.matcher(name).matches()
+                        && !SyncFileExport.ARCHIVE_NAME.matcher(name).matches()) continue;
                 var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attributes.isRegularFile() && attributes.lastModifiedTime().toInstant().isBefore(cutoff)) {
                     Files.deleteIfExists(file);
-                    removedZip = true;
+                    removedArchive = true;
                 }
             }
         }
-        if (removedZip) {
+        if (removedArchive) {
             try {
                 Files.deleteIfExists(directory);
             } catch (DirectoryNotEmptyException ignored) {
@@ -274,7 +300,7 @@ public final class SyncExportStorage {
      */
     public static void writeRollback(int groupId, String json) throws IOException {
         Path directory = Files.createDirectories(rollbackDirectory());
-        String name = scopePrefix(groupId) + "_" + LocalDateTime.now().format(ROLLBACK_DATE) + "-" + UUID.randomUUID();
+        String name = scopePrefix(groupId) + "_" + LocalDateTime.now().format(FILE_TIMESTAMP) + "-" + UUID.randomUUID();
         Path pending = Files.createTempFile(directory, ".rollback-", ".tmp");
         try {
             Files.writeString(pending, json);

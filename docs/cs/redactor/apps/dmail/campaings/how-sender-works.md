@@ -42,9 +42,9 @@ Následující konfigurační proměnné ovlivňují rychlost odesílání:
 - ```dmailMaxRetryCount``` - ​​maximální počet opakování odeslání emailu pokud dojde k chybě při odesílání (výchozí 5).
 - ```dmailSleepTimeAfterException``` - ​​interval čekání v ms po chybě odesílání, například. pokud SMTP server přestane odpovídat (výchozí 20000),
 - ```dmailBadEmailSmtpReplyStatuses``` - ​​seznam čárkou oddělených výrazů vrácených ze SMTP serveru pro které se email nebude znovu pokoušet odeslat (výchozí: Invalid Address,Recipient address rejected,Bad recipient address,Local address contains control or whitespace,Domain ends with dot in string,Domains)
-- ```dmailDisableInlineImages``` - ​​umožňuje vypnout přikládání obrázků do emailu, což zvýší rychlost odeslání a sníží velikost emailu. Nevýhodou je, že příjemce musí potvrdit načtení obrázků ze serveru.
-- ```dmailAllowedImageDownloadDomains``` - ​​seznam domén oddělených čárkou (např. ```www.example.cz,cdn.example.cz```), ze kterých může WebJET stáhnout obrázky přes HTTP nebo HTTPS a přiložit je do emailu. Pro ```/thumb/``` se použije doména stránky. WebJET kontroluje přesnou shodu domény před překladem přes ```natUrlTranslate```. Ve výchozím nastavení je seznam prázdný a stahování vypnuté.
-- ```dmailWhitelistImageDomains``` - ​​obrázky z těchto domén zůstanou externí, například kvůli měření otevření emailu. Tato výjimka má přednost před povolením stahování.
+- ```dmailDisableInlineImages``` - umožňuje vypnout přikládání obrázků do emailu, což zvýší rychlost odeslání a sníží velikost emailu. Nevýhodou je, že příjemce musí potvrdit načtení obrázků ze serveru.
+- ```dmailAllowedImageDownloadDomains``` - seznam domén oddělených čárkou (např. ```www.example.sk,cdn.example.sk```), ze kterých může WebJET stáhnout obrázky přes HTTP nebo HTTPS a přiložit je do emailu. Pro ```/thumb/``` se použije doména stránky. WebJET kontroluje přesnou shodu domény před překladem přes ```natUrlTranslate```. Ve výchozím nastavení je seznam prázdný a stahování vypnuto.
+- ```dmailWhitelistImageDomains``` - obrázky z těchto domén zůstanou externí, například kvůli měření otevření emailu. Tato výjimka má přednost před povolením stahování.
 
 Další konf. proměnné, které lze nastavit:
 

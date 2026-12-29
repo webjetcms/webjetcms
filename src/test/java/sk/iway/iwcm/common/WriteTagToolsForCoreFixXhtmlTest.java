@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +31,11 @@ class WriteTagToolsForCoreFixXhtmlTest extends BaseWebjetTest {
         // Reset constants for editorTargetBlankFunction
         Constants.setString("editorTargetBlankFunction", "");
         Constants.setString("multiDomainEnabled", "false");
+    }
+
+    @AfterEach
+    void tearDown() {
+        Constants.setBoolean("multiDomainEnabled", false);
     }
 
     @Test

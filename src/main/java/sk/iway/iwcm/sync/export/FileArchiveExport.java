@@ -37,7 +37,7 @@ public final class FileArchiveExport {
         if (user == null || !user.isAdmin() || !user.isEnabledItem("menuFileArchivExportFiles")) {
             throw new AccessDeniedException("File Archive export");
         }
-        return "d" + SyncExportStorage.fileArchiveDomainId() + "-";
+        return "d" + SyncExportStorage.fileDomainId() + "-";
     }
 
     /** Returns the download UUID only after the entire archive has been written. */
