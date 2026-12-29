@@ -95,7 +95,7 @@ If the download is interrupted, you can try it again using the same link. The sc
 
 The configuration variable `syncExportStorageDir` specifies a common physical directory for all domains. WebJET stores each export in its own directory `<UUID>/` and the restore history in `rollback/`. When importing, it unpacks the ZIP into the directory `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. When comparing and confirming the import, the server finds this directory according to the parameter `importId` in the request.
 
-The same storage is also used by [File Sync in Explorer](../files/fbrowser/README.md#export---import tab). File backups for individual domains are in the `rollback/files-d<ID domény>/` folders. The scheduled task never deletes them.
+The same storage is also used by [File Sync in Explorer](../files/fbrowser/README.md#export-import-tab). File backups for individual domains are in the `rollback/files-d<ID domény>/` folders. The scheduled task never deletes them.
 
 The default value **`syncExportStorageDir=auto`** uses the global setting `cloudStaticFilesDir`. If you already have an external storage configured, you do not need to enter an additional path. WebJET omits the domain name and its possible alias so that the scheduled task cleans the same directory that the administration writes to.
 

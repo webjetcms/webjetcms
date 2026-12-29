@@ -51,6 +51,8 @@ const englishStorageLinks = [
   { from: /#move-on-update\)/g, to: '#move-when-updating)' },
   { from: /#pod-(?:exchange|swapping)-in-kubernetes\)/g, to: '#replacing-pods-in-kubernetes)' },
   { from: /#(?:export-and-restore-(?:repository|storage)|úlojisko-exportov-a-obnovy)\)/gi, to: '#export-and-recovery-repository)' },
+  { from: /#export---import[ -]tab\)/g, to: '#export-import-tab)' },
+  { from: /#secure-storage-settings\)/g, to: '#secure-storage-setup)' },
   { from: /#(?:[Ll]ucene-index-storage|Lucene-index-repository)\)/g, to: '#lucene-index-repository)' },
   { from: /#create-(?:a-web-page|website)-index\)/g, to: '#creating-a-website-index)' },
   { from: /#exact-node-list\)/g, to: '#exact-list-of-nodes)' },
@@ -91,10 +93,17 @@ const fixes = [
     to: '### Auto mode',
   },
   {
+    comment: 'File rollback migration instructions',
+    files: ['en/redactor/files/fbrowser/README.md'],
+    from: 'transfer each folder with the date and its file with the same name `rollbackArchivePath` from the original `.json`',
+    to: 'move each dated folder and its matching `.json` file from `rollbackArchivePath`',
+  },
+  {
     comment: 'English external storage section links',
     files: [
       'en/CHANGELOG-2026.md', 'en/ROADMAP.md', 'en/install/architecture.md',
       'en/install/config/README.md', 'en/sysadmin/pentests/README.md', 'en/redactor/apps/search/README.md',
+      'en/redactor/files/fbrowser/README.md', 'en/redactor/webpages/import-export.md',
     ],
     from: englishStorageLinks.map(fix => fix.from),
     to: englishStorageLinks.map(fix => fix.to),
