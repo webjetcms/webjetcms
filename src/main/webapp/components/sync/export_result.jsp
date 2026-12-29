@@ -16,11 +16,18 @@
 <%@page import="sk.iway.iwcm.sync.export.SyncExportStorage"%>
 <%@page import="java.nio.file.Files"%>
 <%@page import="java.io.IOException"%>
+<%@page import="sk.iway.iwcm.system.stripes.CSRF"%>
 <%@ page import="sk.iway.iwcm.*" %>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
 <%@ page pageEncoding="utf-8"%>
 
 <%
+if (!"POST".equals(request.getMethod()) || !CSRF.verifyTokenAndDeleteIt(request))
+{
+	response.sendError(403);
+	return;
+}
+
 Identity user = (Identity)session.getAttribute(Constants.USER_KEY);
 
 String path = Tools.getParameter(request, "path");

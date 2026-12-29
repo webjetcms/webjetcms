@@ -193,15 +193,34 @@ class SyncImportStorageTest extends BaseWebjetTest {
             new JasperInitializer().onStartup(Set.of(), web);
             jsp.init(new MockServletConfig(web, "jsp"));
 
+            var exportSetup = request(session, "/components/sync/export_setup.jsp");
+            exportSetup.setParameter("inIframe", "1");
+            var exportForm = Jsoup.parse(render(jsp, exportSetup).getContentAsString()).select("form[name=exportFilesForm]");
+            assertEquals("/components/sync/export_result.jsp?__setf=1", exportForm.attr("action"));
+            String exportToken = exportForm.select("input[name=__token]").val();
+            assertFalse(exportToken.isEmpty());
+
             var export = request(session, "/components/sync/export_result.jsp");
             export.setParameter("path", "manual");
             export.setParameter("manualPath", "/docs");
             export.setParameter("format", "zip");
             export.setParameter("filter", "none");
             export.setParameter("nodeType", "admin");
+            assertEquals(403, render(jsp, export).getStatus());
+            export.setParameter("__token", "invalid");
+            assertEquals(403, render(jsp, export).getStatus());
+
+            var exportGet = new MockHttpServletRequest(web, "GET", "/components/sync/export_result.jsp");
+            exportGet.setServletPath("/components/sync/export_result.jsp");
+            exportGet.setSession(session);
+            exportGet.setParameter("__token", exportToken);
+            assertEquals(403, render(jsp, exportGet).getStatus());
+
+            export.setParameter("__token", exportToken);
             String exported = render(jsp, export).getContentAsString();
             assertTrue(exported.contains("/export.sync?fileExportId="), exported);
             assertFalse(exported.contains(storage.toString()));
+            assertEquals(403, render(jsp, export).getStatus());
 
             var upload = request(session, IMPORT_JSP);
             upload.setAttribute("MultipartWrapper.files", Map.of("archive", archive("normal.zip", "zip", "replacement")));

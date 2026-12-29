@@ -182,7 +182,8 @@ label { display:block; padding:2px 0; }
 <div class="tab-pane toggle_content">
 
 	<div class="tab-page" id="tabMenu1" style="display:block;">
-		<form class="form-horizontal sync-export-setup" action="/components/sync/export_result.jsp?__setf=1&__sfu=1" name="exportFilesForm" method="post" enctype="multipart/form-data" id="exportForm" target="log_iframe">
+		<form class="form-horizontal sync-export-setup" action="/components/sync/export_result.jsp?__setf=1" name="exportFilesForm" method="post" enctype="multipart/form-data" id="exportForm" target="log_iframe">
+			<%CSRF.writeCsrfTokenInputFiled(session, out);%>
 
 			<div class="col-sm-6">
 				<h2><iwcm:text key="components.sync.export-import.foldersToExport"/></h2>
