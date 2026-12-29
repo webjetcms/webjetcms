@@ -13,6 +13,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 import jakarta.mail.internet.MimeMultipart;
@@ -37,6 +38,7 @@ import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 @Isolated
@@ -142,6 +144,22 @@ class SyncFileStorageTest extends BaseWebjetTest {
         var response = new MockHttpServletResponse();
         ExportSync.getExportZip(null, request, response);
         return response;
+    }
+
+    @Test
+    void iwfsAcceptsExtensionlessFileDestinationsButRejectsExistingDirectories() throws IOException {
+        try (var iwfs = mockStatic(IwcmFsDB.class)) {
+            iwfs.when(() -> IwcmFsDB.getVirtualPath(anyString())).thenCallRealMethod();
+            iwfs.when(() -> IwcmFsDB.useDBStorage(startsWith("/files/"))).thenReturn(true);
+            iwfs.when(IwcmFsDB::getFatIdTable).thenReturn(Map.of("/files/docs", 1, "/files/LICENSE", 2));
+            iwfs.when(IwcmFsDB::getModifiedTable).thenReturn(Map.of("/files/docs", 0L, "/files/LICENSE", 123L));
+
+            var readme = SyncExportStorage.fileDestination(admin, "/files/README");
+            assertTrue(readme.isRemote());
+            assertFalse(readme.exists());
+            assertTrue(SyncExportStorage.fileDestination(admin, "/files/LICENSE").isFile());
+            assertThrows(IOException.class, () -> SyncExportStorage.fileDestination(admin, "/files/docs"));
+        }
     }
 
     @Test

@@ -126,7 +126,8 @@ public final class SyncExportStorage {
                 || !UsersDB.isFolderWritable(user.getWritableFolders(), path))
             throw new AccessDeniedException("File synchronization destination");
         IwcmFile file = IwcmFile.fromVirtualPath(path);
-        if (file.isDirectory() || !path.equals(file.getVirtualPath())
+        // IWFS treats missing paths without a file extension as directories.
+        if ((file.exists() && file.isDirectory()) || !path.equals(file.getVirtualPath())
                 || isStorageFile(file, storageRoot().toFile().getCanonicalFile().toPath()))
             throw new IOException("Invalid file synchronization destination");
         return file;
