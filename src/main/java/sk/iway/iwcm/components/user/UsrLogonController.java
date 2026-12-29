@@ -1,5 +1,6 @@
 package sk.iway.iwcm.components.user;
 
+import java.io.IOException;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.StringTokenizer;
@@ -20,6 +21,8 @@ import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.components.WebjetComponentAbstract;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.ShowDoc;
 import sk.iway.iwcm.filebrowser.EditForm;
 import sk.iway.iwcm.system.spring.SpringUrlMapping;
 import sk.iway.iwcm.users.UsersDB;
@@ -48,8 +51,9 @@ public class UsrLogonController extends WebjetComponentAbstract {
         List<String> errors = LogonTools.logonUserWithAllChecks(request, username, password);
         try {
             Identity user = UsersDB.getCurrentUser(request);
+            boolean loggedIn = errors != null && errors.isEmpty() && user != null;
 
-            if (errors.isEmpty() && user != null) {
+            if (loggedIn) {
 
                 PathFilter.setNginxProxyMode(request, response);
 
@@ -61,7 +65,6 @@ public class UsrLogonController extends WebjetComponentAbstract {
                 {
                     Logger.println(LogonTools.class, "session ID="+request.getSession().getId());
 
-                    request.setAttribute("afterLogonRedirect", afterLogonRedirect);
                     Logger.println(LogonTools.class, "logon redirect url="+afterLogonRedirect);
 
                     Logger.println(this, "form="+docId);
@@ -76,38 +79,31 @@ public class UsrLogonController extends WebjetComponentAbstract {
                         }
                     }
 
-                    if (afterLogonRedirect.startsWith("http") && afterLogonRedirect.indexOf("/files/")==-1)
-                    {
-                        response.sendRedirect(afterLogonRedirect);
-                        return;
-                    }
-
-                    request.getRequestDispatcher("/components/user/fileforward.jsp").forward(request, response);
+                    redirectAfterLogon(afterLogonRedirect, true, request, response);
                     return;
-                }
-                else
-                {
-                    request.setAttribute("docid", Integer.toString(docId));
                 }
             }
 
             if (docId!=null && docId.intValue()>0) {
 
                 StringBuilder url = new StringBuilder("/showdoc.do?docid=").append(docId.intValue());
-                boolean useRedirect = false;
 
-                if (errors.isEmpty() && user != null) {
+                if (loggedIn) {
                     String succesUrl = request.getParameter("successUrl");
                     if (request.getAttribute("successUrl")!=null){
                         succesUrl = request.getAttribute("successUrl").toString();
                     }
 
-                    //security: allow only forwards to local addresses, if requested to external address use redirect set in webpage
-                    if (Tools.isNotEmpty(succesUrl) && succesUrl.startsWith("/") && succesUrl.contains("//")==false)
+                    // Use the page's public URL unless a local login target was supplied.
+                    if (isLocalTarget(succesUrl))
                     {
                         url = new StringBuilder(succesUrl);
-                        //we must redirect, because we are allready in Struts action and the mapping to docid will not work
-                        useRedirect = true;
+                    }
+                    else
+                    {
+                        String docLink = DocDB.getInstance().getDocLink(docId, request);
+                        if (docLink != null && docLink.startsWith("/") && !docLink.startsWith("//") && !docLink.contains("\\"))
+                            url = new StringBuilder(docLink);
                     }
 
                     //skus najst redirect podla user skupiny
@@ -118,56 +114,69 @@ public class UsrLogonController extends WebjetComponentAbstract {
                     {
                         groupId = Tools.getIntValue(st.nextToken(), -1);
                         tmpRedir = request.getParameter("afterLogonRedirectGroup_"+groupId);
-                        if (groupId > 0 && Tools.isNotEmpty(tmpRedir))
+                        if (groupId > 0 && isLocalTarget(tmpRedir))
                         {
                             url = new StringBuilder(tmpRedir);
                             break;
                         }
                     }
-                }
 
-				Enumeration<String> parameters = request.getParameterNames();
-				while (parameters.hasMoreElements())
-				{
-					String name = parameters.nextElement();
-                    if ("docid".equals(name) || "docId".equals(name) || "username".equals(name) ||
-                        "password".equals(name) || "doShowdocAction".equals(name) ||
-                        "emailLogon".equals(name) || "successUrl".equals(name) ||
-                        "origDocId".equals(name) || "tryNormalLogon".equals(name) ||
-                        "newPassword".equals(name) || "retypeNewPassword".equals(name) ||
-                        "org.apache.struts.taglib.html.TOKEN".equals(name)) continue;
+                    Enumeration<String> parameters = request.getParameterNames();
+                    while (parameters.hasMoreElements()) {
+                        String name = parameters.nextElement();
+                        if ("docid".equals(name) || "docId".equals(name) || "username".equals(name) ||
+                            "password".equals(name) || "doShowdocAction".equals(name) ||
+                            "forward".equals(name) || "forumiframe".equals(name) ||
+                            "forwarddoccompare".equals(name) || "wjforward".equals(name) ||
+                            "emailLogon".equals(name) || "successUrl".equals(name) ||
+                            "origDocId".equals(name) || "tryNormalLogon".equals(name) ||
+                            "newPassword".equals(name) || "retypeNewPassword".equals(name) ||
+                            "wjcaptcha".equals(name) || "g-recaptcha-response".equals(name) ||
+                            "org.apache.struts.taglib.html.TOKEN".equals(name) ||
+                            name.startsWith("afterLogonRedirectGroup_")
+                        ) continue;
 
-					String values[] = request.getParameterValues(name);
-                    for (int i=0; i<values.length; i++)
-                    {
-                        if (url.indexOf("?")==-1)
-                        {
-                            url.append('?').append(Tools.URLEncode(name)).append('=').append(Tools.URLEncode(values[i]));
-                        }
-                        else
-                        {
-                            url.append('&').append(Tools.URLEncode(name)).append('=').append(Tools.URLEncode(values[i]));
+                        String[] values = request.getParameterValues(name);
+                        for (String value : values) {
+                            if ("action".equals(name) && "validate_captcha".equals(value)) continue;
+                            url.append(url.indexOf("?") == -1 ? '?' : '&')
+                                .append(Tools.URLEncode(name)).append('=').append(Tools.URLEncode(value));
                         }
                     }
-				}
 
-                if (useRedirect) {
-                    response.sendRedirect(url.toString());
+                    redirectAfterLogon(url.toString(), false, request, response);
                 } else {
+                    // Keep the request attributes with login errors for the form.
+                    request.setAttribute(ShowDoc.DISABLE_REQUEST_FORWARD_OVERRIDES, true);
                     request.getRequestDispatcher(url.toString()).forward(request, response);
                 }
                 return;
             }
 
-            String origPath = PathFilter.getOrigPath(request);
-            if ("/usrlogon.do".equals(origPath)) {
+            if (!loggedIn) {
                 request.getRequestDispatcher(SpringUrlMapping.getCustomPath("/components/user/logon", request)+".jsp").forward(request, response);
                 return;
             }
-            response.sendRedirect(origPath);
+            response.sendRedirect(PathFilter.getOrigPath(request));
         } catch (Exception ex) {
             Logger.error(getClass(), ex);
         }
+    }
+
+    private static boolean isLocalTarget(String url) {
+        return url != null && url.startsWith("/") && !url.contains("//") && !url.contains("\\")
+            && !url.contains("WEB-INF") && url.chars().noneMatch(Character::isISOControl);
+    }
+
+    private static void redirectAfterLogon(String url, boolean fromSession, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        // A protected file can trigger a download even without a forced suffix.
+        String path = url.split("[?#]", 2)[0];
+        if (path.startsWith("/files/") && (fromSession ||
+                (path.lastIndexOf('.') > path.lastIndexOf('/') && PathFilter.isForceDownload(path)))) {
+            request.getSession().setAttribute("logonDownloadUrl", url);
+            url = "/components/user/fileforward.jsp";
+        }
+        response.sendRedirect(url);
     }
 
 }
