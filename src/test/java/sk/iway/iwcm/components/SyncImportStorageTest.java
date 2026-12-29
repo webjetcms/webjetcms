@@ -128,9 +128,10 @@ class SyncImportStorageTest extends BaseWebjetTest {
         assertEquals("original", Files.readString(file));
     }
 
-    @Test
-    void staleConfirmationLeavesNewerImportAvailable() throws IOException {
-        var session = new MockHttpSession();
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void staleConfirmationLeavesNewerImportAvailable(boolean serialized) throws IOException {
+        MockHttpSession session = serialized ? new SerializingMockHttpSession() : new MockHttpSession();
         UUID first = SyncImportStorage.start(session, archive("first.zip", "zip", "first"), null).id();
         Path firstFile = SyncImportStorage.source(first, "/docs/file.txt");
         assertEquals("first", Files.readString(firstFile));
