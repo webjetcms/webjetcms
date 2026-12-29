@@ -1,5 +1,6 @@
 <%@ taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld"%><iwcm:checkLogon admin="true" perms="cmp_sync"/>
 <%@page import="java.io.IOException"%>
+<%@page import="java.io.UncheckedIOException"%>
 <%@page import="java.nio.file.Files"%>
 <%@page import="java.nio.file.Path"%>
 <%@page import="sk.iway.iwcm.io.IwcmFile"%>
@@ -18,6 +19,7 @@
 
 <%
 Identity user = (Identity)session.getAttribute(Constants.USER_KEY);
+Prop prop = Prop.getInstance(request);
 
 Map<String,FileItem<?>> archive = (Map<String,FileItem<?>>)request.getAttribute("MultipartWrapper.files");
 if(archive!=null)
@@ -33,12 +35,29 @@ if(archive!=null)
 		catch (IOException e)
 		{
 			sk.iway.iwcm.Logger.error(e);
-			out.print(Prop.getInstance(request).getText("multiple_files_upload.upload_error"));
+			out.print(prop.getText("multiple_files_upload.upload_error"));
 			return;
 		}
 		UUID importId = upload.id();
 		if (!upload.files().isEmpty())
 		{
+			// Read all destination metadata before offering a form that could submit a partial list.
+			Map<SyncImportStorage.ImportedFile, Long> existingTimes = new LinkedHashMap<>();
+			try
+			{
+				for (SyncImportStorage.ImportedFile file : upload.files())
+				{
+					if (!UsersDB.isFolderWritable(user.getWritableFolders(), file.path())) continue;
+					IwcmFile existing = IwcmFile.fromVirtualPath(file.path());
+					existingTimes.put(file, existing.exists() ? existing.lastModified() : null);
+				}
+			}
+			catch (UncheckedIOException e)
+			{
+				sk.iway.iwcm.Logger.error(e);
+				out.print(prop.getText("components.sync.export-import.importFailed"));
+				return;
+			}
 		%>
 
 			<form action="<%=PathFilter.getOrigPath(request) %>" name="conflictFilesForm" method="post">
@@ -54,25 +73,21 @@ if(archive!=null)
 						</tr>
 					</thead>
 					<tbody>
-					<%for(SyncImportStorage.ImportedFile file : upload.files())
+					<%for (Map.Entry<SyncImportStorage.ImportedFile, Long> entry : existingTimes.entrySet())
 					{
+						SyncImportStorage.ImportedFile file = entry.getKey();
 						String existingFilePath = file.path();
-
-						//kontrola prav na adresare
-						if(!UsersDB.isFolderWritable(user.getWritableFolders(), existingFilePath))
-							continue;
-
-						IwcmFile existingFile = IwcmFile.fromVirtualPath(existingFilePath);
-						boolean exists = existingFile.exists();
+						Long existingTime = entry.getValue();
+						boolean exists = existingTime != null;
 						String previewUrl = "/components/sync/file_compare.jsp?importId=" + importId + "&amp;file=" + Tools.URLEncode(existingFilePath);
 					%>
 						<tr>
 							<td><%=Tools.escapeHtml(existingFilePath)%></td>
-							<td><%if(exists){%><a target="_blank" href="<%=Tools.escapeHtml(existingFilePath)%>"><%=Tools.escapeHtml(Tools.formatDateTimeSeconds(existingFile.lastModified()))%></a><%}%></td>
+							<td><%if(exists){%><a target="_blank" href="<%=Tools.escapeHtml(existingFilePath)%>"><%=Tools.escapeHtml(Tools.formatDateTimeSeconds(existingTime))%></a><%}%></td>
 							<td><a target="_blank" href="<%=previewUrl%>"><%=Tools.escapeHtml(Tools.formatDateTimeSeconds(file.lastModified()))%></a></td>
 							<td><%if(exists){%><a target="_blank" href="<%=previewUrl%>&amp;compare=true">Porovnaj</a><%}%></td>
 							<td>
-								<input type="checkbox" name="selectedFiles" value="<%=Tools.escapeHtml(existingFilePath)%>" <%if(!exists || existingFile.lastModified()<file.lastModified()){out.print("checked=\"checked\"");} %>>
+								<input type="checkbox" name="selectedFiles" value="<%=Tools.escapeHtml(existingFilePath)%>" <%if(!exists || existingTime<file.lastModified()){out.print("checked=\"checked\"");} %>>
 							</td>
 						</tr>
 					<%} %>
@@ -99,7 +114,7 @@ else if(Tools.getParameter(request, "import")!=null)
 	UUID importId = SyncImportStorage.confirm(session, Tools.getParameter(request, "importId"));
 	if(importId == null)
 	{
-		out.print(Prop.getInstance(request).getText("components.sync.export-import.staleImport"));
+		out.print(prop.getText("components.sync.export-import.staleImport"));
 		return;
 	}
 	try
@@ -132,10 +147,10 @@ else if(Tools.getParameter(request, "import")!=null)
 					SyncFileRollback.create(user, sources.keySet());
 					out.print("<br>Všetky súbory úspešne zálohované.<br>");
 				}
-				catch (IOException e)
+				catch (IOException | UncheckedIOException e)
 				{
 					sk.iway.iwcm.Logger.error(e);
-					out.print(Prop.getInstance(request).getText("components.sync.export-import.backupFailed"));
+					out.print(prop.getText("components.sync.export-import.backupFailed") + "<br>");
 					return;
 				}
 			}
@@ -174,13 +189,14 @@ else if(Tools.getParameter(request, "import")!=null)
 	catch(Exception e)
 	{
 		sk.iway.iwcm.Logger.error(e);
+		out.print(prop.getText("components.sync.export-import.importFailed") + "<br>");
 	}
 	finally
 	{
 		if(SyncImportStorage.clear(importId))
-			out.print("Dočasné súbory vymazané.");
+			out.print(prop.getText("components.sync.export-import.cleanupDone"));
 		else
-			out.print("Dočasné súbory sa nepodarilo vymazať.");
+			out.print(prop.getText("components.sync.export-import.cleanupFailed"));
 		out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
 	}
 }%>

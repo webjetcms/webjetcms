@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -13,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -55,9 +58,12 @@ import org.springframework.mock.web.MockServletContext;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.s3.S3Storage;
 import sk.iway.iwcm.sync.export.SyncExportStorage;
 import sk.iway.iwcm.sync.export.SyncFileRollback;
 import sk.iway.iwcm.system.multidomain.DomainRequestBeanScope;
+import sk.iway.iwcm.system.stripes.CSRF;
 import sk.iway.iwcm.test.BaseWebjetTest;
 import sk.iway.iwcm.test.SerializingMockHttpSession;
 
@@ -199,33 +205,41 @@ class SyncImportStorageTest extends BaseWebjetTest {
         assertNull(SyncImportStorage.confirm(session, expired.toString()));
     }
 
-    @Test
-    void jspPreviewsComparesAndConfirmsOnlyTheCurrentSessionUpload() throws Exception {
-        Path existing = Files.writeString(Files.createDirectory(webRoot.resolve("docs")).resolve("file.txt"), "original");
-        Path marker = Files.writeString(Files.createDirectory(temp.resolve("forged")).resolve("marker.txt"), "keep");
-        Identity user = mock(Identity.class);
+    private MockHttpSession initJsp(JspServlet jsp, Identity user) throws Exception {
+        Path texts = Path.of("src/main/webapp/WEB-INF/classes/text-webjet9.properties");
+        Files.copy(texts, Files.createDirectories(webRoot.resolve("WEB-INF/classes")).resolve(texts.getFileName()));
         when(user.isAdmin()).thenReturn(true);
         when(user.getUserId()).thenReturn(41);
         when(user.isValid()).thenReturn(true);
         when(user.isEnabledItem("cmp_sync")).thenReturn(true);
-        when(user.getWritableFolders()).thenReturn("/docs/*");
 
         var web = new MockServletContext(Path.of("src/main/webapp").toUri().toString(), new DefaultResourceLoader()) {
             @Override public JspConfigDescriptor getJspConfigDescriptor() { return null; }
         };
         var session = new MockHttpSession(web);
         session.setAttribute(Constants.USER_KEY, user);
+        JspFactory.setDefaultFactory(new JspFactoryImpl());
+        web.setAttribute(ServletContext.TEMPDIR, Files.createDirectory(temp.resolve("jasper")).toFile());
+        web.setAttribute("org.apache.tomcat.InstanceManager", new SimpleInstanceManager());
+        StandardJarScanner scanner = new StandardJarScanner();
+        scanner.setScanManifest(false);
+        web.setAttribute("org.apache.tomcat.JarScanner", scanner);
+        new JasperInitializer().onStartup(Set.of(), web);
+        jsp.init(new MockServletConfig(web, "jsp"));
+        return session;
+    }
+
+    @Test
+    void jspPreviewsComparesAndConfirmsOnlyTheCurrentSessionUpload() throws Exception {
+        Path existing = Files.writeString(Files.createDirectory(webRoot.resolve("docs")).resolve("file.txt"), "original");
+        Path marker = Files.writeString(Files.createDirectory(temp.resolve("forged")).resolve("marker.txt"), "keep");
+        Identity user = mock(Identity.class);
+        when(user.getWritableFolders()).thenReturn("/docs/*");
         JspFactory previousFactory = JspFactory.getDefaultFactory();
         JspServlet jsp = new JspServlet();
         try {
-            JspFactory.setDefaultFactory(new JspFactoryImpl());
-            web.setAttribute(ServletContext.TEMPDIR, Files.createDirectory(temp.resolve("jasper")).toFile());
-            web.setAttribute("org.apache.tomcat.InstanceManager", new SimpleInstanceManager());
-            StandardJarScanner scanner = new StandardJarScanner();
-            scanner.setScanManifest(false);
-            web.setAttribute("org.apache.tomcat.JarScanner", scanner);
-            new JasperInitializer().onStartup(Set.of(), web);
-            jsp.init(new MockServletConfig(web, "jsp"));
+            var session = initJsp(jsp, user);
+            var web = session.getServletContext();
 
             var exportSetup = request(session, "/components/sync/export_setup.jsp");
             exportSetup.setParameter("inIframe", "1");
@@ -328,6 +342,66 @@ class SyncImportStorageTest extends BaseWebjetTest {
         }
     }
 
+    @Test
+    void jspReportsS3MetadataFailuresWithoutImportingUncheckedFiles() throws Exception {
+        Path existing = Files.writeString(Files.createDirectory(webRoot.resolve("docs")).resolve("file.txt"), "original");
+        var s3 = mock(S3Storage.class);
+        var failure = new UncheckedIOException(new IOException("S3 list failed"));
+        when(s3.metadata(anyString())).thenThrow(failure);
+        JspFactory previousFactory = JspFactory.getDefaultFactory();
+        JspServlet jsp = new JspServlet();
+        try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var factory = mockStatic(S3Storage.class)) {
+            config.when(() -> Constants.getBoolean("s3Enabled")).thenReturn(true);
+            config.when(() -> Constants.getArray("s3UseForDirs")).thenReturn(new String[] {"/files"});
+            factory.when(S3Storage::getInstance).thenReturn(s3);
+            var session = initJsp(jsp, mock(Identity.class));
+            var archive = archive("files.zip", "zip", "replacement", "docs/file.txt", "files/report.pdf");
+            var confirm = request(session, IMPORT_JSP);
+            confirm.setParameter("import", "y");
+            confirm.setParameter("selectedFiles", new String[] {"/docs/file.txt", "/files/report.pdf"});
+            var prop = Prop.getInstance(confirm);
+            String importFailed = prop.getText("components.sync.export-import.importFailed");
+
+            var id = SyncImportStorage.start(session, archive, null).id();
+            confirm.setParameter("importId", id.toString());
+            String result = render(jsp, confirm).getContentAsString();
+            assertTrue(result.contains(importFailed), result);
+            assertTrue(result.contains(prop.getText("components.sync.export-import.cleanupDone")), result);
+            assertFalse(result.contains("Successfully imported"));
+            assertEquals("original", Files.readString(existing));
+            assertFalse(Files.exists(storage.resolve("import-files-" + id)));
+
+            // The first lookup passes validation. The next one fails while building the backup.
+            doReturn(null).doThrow(failure).when(s3).metadata(anyString());
+            confirm.setParameter("importId", SyncImportStorage.start(session, archive, null).id().toString());
+            confirm.setParameter("backup", "y");
+            result = render(jsp, confirm).getContentAsString();
+            assertTrue(result.contains(prop.getText("components.sync.export-import.backupFailed")), result);
+            assertEquals("original", Files.readString(existing));
+
+            var upload = request(session, IMPORT_JSP);
+            upload.setAttribute("MultipartWrapper.files", Map.of("archive", archive));
+            String preview = render(jsp, upload).getContentAsString();
+            assertTrue(preview.contains(importFailed), preview);
+            assertTrue(Jsoup.parse(preview).select("form[name=conflictFilesForm]").isEmpty());
+
+            var export = request(session, "/components/sync/export_result.jsp");
+            export.setParameter("__token", CSRF.getCsrfToken(session, true));
+            export.setParameter("path", "manual");
+            export.setParameter("manualPath", "/files/report.pdf");
+            export.setParameter("format", "zip");
+            export.setParameter("filter", "none");
+            export.setParameter("nodeType", "admin");
+            String exported = render(jsp, export).getContentAsString();
+            assertTrue(exported.contains(prop.getText("components.sync.export-import.exportFailed")), exported);
+            assertFalse(exported.contains("/export.sync?fileExportId="));
+        } finally {
+            jsp.destroy();
+            JspFactory.setDefaultFactory(previousFactory);
+        }
+    }
+
     private MockHttpServletRequest request(MockHttpSession session, String path) {
         String method = path.endsWith("_result.jsp") ? "POST" : "GET";
         var request = new MockHttpServletRequest(session.getServletContext(), method, path);
@@ -353,7 +427,7 @@ class SyncImportStorageTest extends BaseWebjetTest {
         FileItem<?> item = mock(FileItem.class);
         when(item.getName()).thenReturn(uploadName);
         when(item.getSize()).thenReturn((long) bytes.size());
-        when(item.getInputStream()).thenReturn(new ByteArrayInputStream(bytes.toByteArray()));
+        when(item.getInputStream()).thenAnswer(call -> new ByteArrayInputStream(bytes.toByteArray()));
         return item;
     }
 

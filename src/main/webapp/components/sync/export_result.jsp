@@ -16,6 +16,8 @@
 <%@page import="sk.iway.iwcm.sync.export.SyncExportStorage"%>
 <%@page import="java.nio.file.Files"%>
 <%@page import="java.io.IOException"%>
+<%@page import="java.io.UncheckedIOException"%>
+<%@page import="sk.iway.iwcm.i18n.Prop"%>
 <%@page import="sk.iway.iwcm.system.stripes.CSRF"%>
 <%@ page import="sk.iway.iwcm.*" %>
 <% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
@@ -115,10 +117,10 @@ try
 {
 	archive = SyncFileExport.create(user, format, filePaths, fromDate, snapshotMap, doNotExport, out);
 }
-catch (IOException e)
+catch (IOException | UncheckedIOException e)
 {
 	sk.iway.iwcm.Logger.error(e);
-	out.print("Archiv sa nevytvoril");
+	out.print(Prop.getInstance(request).getText("components.sync.export-import.exportFailed"));
 	return;
 }
 if (archive == null)
