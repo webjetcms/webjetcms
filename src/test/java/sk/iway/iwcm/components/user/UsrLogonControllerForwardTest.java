@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -63,6 +66,37 @@ class UsrLogonControllerForwardTest {
         } finally {
             Constants.setString("forceDownloadSuffixes", original);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/WEB-INF/test.txt, /home/",
+        "/WeB-InF/test.txt, /home/",
+        "/META-INF/test.txt, /home/",
+        "/mEtA-iNf/test.txt, /home/",
+        "/members/, /members/",
+        "/web-informacie/, /web-informacie/"
+    })
+    void groupRedirectWithoutSuccessUrlRejectsProtectedDirectories(String target, String expectedUrl) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/usrlogon.struts");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addParameter("afterLogonRedirectGroup_4", target);
+        Identity user = new Identity();
+        user.setUserGroupsIds("4");
+
+        try (var logon = mockStatic(LogonTools.class); var users = mockStatic(UsersDB.class); var docs = mockStatic(DocDB.class)) {
+            logon.when(() -> LogonTools.logonUserWithAllChecks(request, "user", "correct")).thenReturn(Collections.emptyList());
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
+            DocDB db = mock(DocDB.class);
+            docs.when(DocDB::getInstance).thenReturn(db);
+            when(db.getDocLink(42, request)).thenReturn("/home/");
+
+            new UsrLogonController().usrlogon("user", "correct", 42, request, response);
+        }
+
+        assertNull(response.getForwardedUrl());
+        assertEquals(302, response.getStatus());
+        assertEquals(expectedUrl, response.getRedirectedUrl());
     }
 
     @Test

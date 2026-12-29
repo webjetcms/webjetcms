@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.StringTokenizer;
+import java.util.regex.Pattern;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -33,6 +34,8 @@ import sk.iway.iwcm.users.UsersDB;
  */
 @Controller
 public class UsrLogonController extends WebjetComponentAbstract {
+
+    private static final Pattern PROTECTED_DIRECTORY = Pattern.compile("/(?:WEB-INF|META-INF)(?:/|;|$)", Pattern.CASE_INSENSITIVE);
 
     @GetMapping("/usrlogon.struts")
     public String usrlogonShowForm(HttpServletRequest request) {
@@ -165,12 +168,17 @@ public class UsrLogonController extends WebjetComponentAbstract {
 
     private static boolean isLocalTarget(String url) {
         return url != null && url.startsWith("/") && !url.contains("//") && !url.contains("\\")
-            && !url.contains("WEB-INF") && url.chars().noneMatch(Character::isISOControl);
+            && url.chars().noneMatch(Character::isISOControl)
+            && !PROTECTED_DIRECTORY.matcher(getTargetPath(url)).find();
+    }
+
+    private static String getTargetPath(String url) {
+        return url.split("[?#]", 2)[0];
     }
 
     private static void redirectAfterLogon(String url, boolean fromSession, HttpServletRequest request, HttpServletResponse response) throws IOException {
         // A protected file can trigger a download even without a forced suffix.
-        String path = url.split("[?#]", 2)[0];
+        String path = getTargetPath(url);
         if (path.startsWith("/files/") && (fromSession ||
                 (path.lastIndexOf('.') > path.lastIndexOf('/') && PathFilter.isForceDownload(path)))) {
             request.getSession().setAttribute("logonDownloadUrl", url);
