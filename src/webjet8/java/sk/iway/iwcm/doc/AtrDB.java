@@ -79,7 +79,7 @@ public class AtrDB
                       "LEFT JOIN doc_atr da ON dad.atr_id = da.atr_id ").append(
                       "AND da.doc_id=? WHERE dad.atr_id>0 ");
 
-
+         List<Object> groupParameters = new ArrayList<>();
          if (group!=null)
          {
          	if (group.indexOf('%')!=-1)
@@ -88,14 +88,8 @@ public class AtrDB
          	}
          	else if (group.indexOf(',')!=-1)
          	{
-         		group = DB.removeSlashes(group);
-         		StringTokenizer st = new StringTokenizer(group, ",");
-         		sql.append("AND dad.atr_group IN ('").append(st.nextToken()).append('\'');
-         		while (st.hasMoreTokens())
-         		{
-         			sql.append(", '").append(st.nextToken()).append('\'');
-         		}
-         		sql.append(") ");
+               List<String> groupNames = List.of(Tools.getTokens(group, ",", false));
+               sql.append("AND ").append(DB.getInCondition("dad.atr_group", groupNames, groupParameters)).append(" ");
          		group = null;
          	}
          	else
@@ -110,6 +104,10 @@ public class AtrDB
          ps = db_conn.prepareStatement(sql.toString());
          ps.setInt(1, docId);
          if (group != null) ps.setString(2, group);
+         for (int i = 0; i < groupParameters.size(); i++)
+         {
+            ps.setString(i + 2, (String) groupParameters.get(i));
+         }
          rs = ps.executeQuery();
          AtrBean atr;
          while (rs.next())
