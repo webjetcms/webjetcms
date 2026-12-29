@@ -370,6 +370,15 @@ label { display:block; padding:2px 0; }
 <script>
 
 $(document).ready(function(){
+	$('form.sync-export-setup').on('submit', function(event) {
+		if (this.querySelector('input[name="rollback"]:checked') &&
+			!window.confirm('<iwcm:text key="components.sync.export-import.confirmRollback" jsEscape="true"/>')) {
+			event.preventDefault();
+			return;
+		}
+		showHideTab('4');
+	});
+
 	$(".input_snapshot").hide().val("");
 	$('input:radio').change(function(){
 
@@ -416,15 +425,8 @@ $(document).ready(function(){
 
 function Ok()
 {
-	//document.getElementById("logId").src = "about:blank";
 	$('.tab-page:visible input:submit').click();
-    checkForm.allreadySending = false;
-	showHideTab('4');
-
-	//document.exportFilesForm.exportSubmit.click();
-	//document.importFilesForm.importSubmit.click();
-	//document.rollbackFilesForm.rollbackSubmit.click();
-	//cancelWindow();
+	checkForm.allreadySending = false;
 }
 </script>
 
