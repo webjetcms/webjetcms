@@ -110,7 +110,7 @@ Klikem na kartu Export - Import se otevře dialogové okno k exportu/importu/rol
 Exporty, rozbalené importy i zálohy se ukládají do [neveřejného úložiště `syncExportStorageDir`](../../webpages/import-export.md#úložiště-exportů-a-obnovy). Úložiště může být mimo webový kořen Tomcatu.
 
 - **Export** vytvoří archiv ZIP, TGZ nebo výpis JSON. Odkaz ke stažení může použít autor exportu s právem na synchronizaci v původní doméně.
-- **Import** rozbalí ZIP nebo TGZ do složky `import-files-<UUID>/`. Soubory můžete prohlížet, porovnat a importovat ve stejném pořadu. Po potvrzení importu nebo úspěšném nahrání dalšího archivu WebJET odstraní předchozí pracovní složku.
+- **Import** rozbalí ZIP nebo TGZ do složky `import-files-<UUID>/`. Soubory můžete prohlížet, porovnat a importovat pouze ve stejném pořadu a na doméně, na které jste archiv nahráli. Pokud přepnete doménu, vraťte se před pokračováním na původní doménu. Po potvrzení importu nebo úspěšném nahrání dalšího archivu na téže doméně WebJET odstraní předchozí pracovní složku.
 - **Rollback** obnoví původní soubory a odstraní ty, které import přidal. Před importem zaškrtněte **Vytvořit zálohu**. Správce s přístupem ke všem složkám může obnovit nejnovější zálohu dané domény. Po úspěšné obnově WebJET tuto zálohu odstraní a zpřístupní předchozí.
 
 Naplánovaná úloha `AiTempFileRemover` odstraňuje hotové exporty a nedokončené importy starší 24 hodin. **Zálohy pro rollback uchovává bez časového omezení.**
