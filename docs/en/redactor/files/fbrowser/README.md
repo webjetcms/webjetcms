@@ -107,6 +107,16 @@ Clicking on the Export - Import tab will open a dialog box for exporting/importi
 
 ![](import-export.png)
 
+Exports, unpacked imports, and backups are stored in a [private repository `syncExportStorageDir`](../../webpages/import-export.md#export-and-restore-repository). The repository can be outside of the Tomcat web root.
+
+- **Export** creates a ZIP, TGZ, or JSON dump archive. The download link can be used by the export author with sync rights on the original domain.
+- **Import** will extract the ZIP or TGZ to the folder `import-files-<UUID>/`. You can view, compare, and import files in the same session. After confirming the import or successfully uploading another archive, WebJET will delete the previous working folder.
+- **Rollback** restores the original files and removes those added by the import. Before importing, check **Create a backup**. An administrator with access to all folders can restore the most recent backup of the domain. After a successful restore, WebJET will delete this backup and make the previous one available.
+
+Scheduled task `AiTempFileRemover` removes completed exports and incomplete imports older than 24 hours. **Keeps rollback backups indefinitely.**
+
+When upgrading, transfer each folder with the date and its file with the same name `rollbackArchivePath` from the original `.json` to `syncExportStorageDir/rollback/files-d<ID domény>/`. Keep their names, for example `31-12-2025_15-30-00/` and `31-12-2025_15-30-00.json`. On a single-domain installation without data partitioning, use `files-d1/`. WebJET does not automatically move older backups.
+
 ### Search
 
 In the **Search in folder…** field, enter the file name or part of it, including the extension, and press Enter. By default, the current folder is searched. In the menu below the field, you can also select to search **In subfolders**.

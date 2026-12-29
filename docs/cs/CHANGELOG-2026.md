@@ -93,6 +93,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Bezpečnost
 
+- Synchronizace souborů používá společné neveřejné úložiště `syncExportStorageDir` místo `importArchivePath`, `exportArchivePath` a `rollbackArchivePath`. Naplánovaná úloha odstraňuje exporty a nedokončené importy starší 24 hodin. Zálohy na obnovu uchovává bez časového omezení. Při aktualizaci [přeneste starší zálohy](redactor/files/fbrowser/README.md#karta-export---import) a zkontrolujte [bezpečné nastavení úložiště](redactor/webpages/import-export.md#bezpečné-nastavení-úložiště).
 - Instalace `cloud` s nastaveným `cloudStaticFilesDir` nyní ukládá [dočasné soubory](sysadmin/pentests/README.md#dočasné-soubory-a-přílohy-formulářů) z `/WEB-INF/tmp/` do externího adresáře každé domény. Před aktualizací dokončete rozpracovaná nahrávání a ověřte práva zápisu do externího úložiště (#470).
 - Při [aktivaci instalátoru](install/setup/README.md#aktivace-režimu-setup) WebJET zkontroluje délku tokenu `WEBJET_SETUP_TOKEN`. Pokud token přesáhne 72 bajtů v kódování UTF-8, chybová zpráva uvede název nastavení i povolený limit (#459).
 - **Proxy** – před aktualizací zkontrolujte [mapování adresářů](redactor/apps/proxy/README.md#kontrola-mapování-před-aktualizací) typu `ProxyByHttpClient4` i `ProxyByHttpClient`. Koncový lomítko uveďte na obou cestách nebo jej na obou vynechejte. WebJET stávající záznamy automaticky neupraví. Při mapování `/local/` → `/remote` skončí požadavek na `/local/item` chybou HTTP 400 (#459).
@@ -970,6 +971,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 
 > Opravná verze původní verze 2026.0.
 
+- [Hromadný email](redactor/apps/dmail/campaings/how-sender-works.md) - **po aktualizaci WebJET ve výchozím nastavení nestahuje obrázky přes HTTP ani HTTPS.** Obrázky s absolutní URL a náhledy z `/thumb/` zůstanou v e-mailu jako externí odkazy. Chcete-li je nadále přikládat přímo do těla e-mailu, do výchozí prázdné konfigurační proměnné `dmailAllowedImageDownloadDomains` zadejte přesné názvy povolených domén oddělené čárkou. `www.example.sk,cdn.example.sk`. Pro náhledy z `/thumb/` povolte doménu stránky. Domény uvedené v `dmailWhitelistImageDomains` zůstávají ze stahování vyloučeny (#471).
 - Administrace - při opakovaném zobrazování náhledů stránek s formuláři se v otevřené kartě mohla zobrazit chyba neplatného CSRF tokenu. Po prvním úspěšném ověření u AJAX požadavku se token uchovává odděleně od nových formulářových tokenů. Limit `csrfMaxTokensInSession` platí pro každý seznam samostatně (#450).
 - Vyhledávání - opravený cíl formuláře a stránkování Lucene při chybějícím ID v relaci. Bez výrazu nebo jazyka vrátí doplňování prázdný seznam návrhů (#427).
 - Vyhledávání - naplánované úlohy se po startu spouštějí až po dokončení inicializace WebJETu. Pokud je zapnuto provádění aplikací při indexování (`fulltextExecuteApps`) a Stripes není dostupný, existující Lucene index stránek se při pokusu o přeindexování zachová.
@@ -985,7 +987,9 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Cluster - optimalizované zapisování změny v clusteru při startu nového uzlu (#337).
 - Redis - zlepšený přenos informace o nahrávaném souboru v session (#342).
 - Aplikace - opraveno respektování nastavení `domainName` v souboru `modinfo.properties` při zobrazení levého menu a ověřování přístupu k modulu včetně REST API. V nastavení práv se moduly filtrují podle domény pouze při oddělení uživatelů podle domén (MultiWeb nebo `usersSplitByDomain=true`), u společných uživatelů se zobrazují práva modulů ze všech domén.
+- Bezpečnost - opravena chyba při zpracování ZIP archivů (#472,#473).
 - Bezpečnost - import konfigurace a archivu souborů ověřuje oprávnění příslušného modulu a ukládá dočasné soubory pod názvy přidělenými serverem. Náhled i potvrzení importu konfigurace používají pouze soubor nahraný v aktuální relaci. Čištění souborů odmítá cesty mimo adresáře WebJETu. Volba Statistika se přesunula na `/admin/update/cleanup.jsp` s oprávněním `modUpdate`.
+- Bezpečnost - při hromadném nahrávání souborů se zpřísnila kontrola oprávnění a povolených typů souborů. Pokud selže nastavené odstraňování metadat, WebJET soubor neuloží a pokračuje v nahrávání ostatních souborů. Zároveň se opravilo mazání dočasných souborů a odstranila zastaralá podpora technologie Flash (#469).
 - Bezpečnost - aktualizovaná knihovna `FreeMarker` z verze `2.3.34` na `2.3.35`.
 - Bezpečnost - aktualizovaná knihovna `Hibernate Validator` z verze `6.2.5.Final` na `6.2.6.Final` s opravou `CVE-2026-93879`. Zachována kompatibilita s `javax.validation`.
 - Bezpečnost - aktualizované závislosti sestavení administrace `PostCSS` z verze `8.5.12` na `8.5.23` a `source-map-js` z verze `1.2.1` na `1.2.2` s opravami `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` a `CVE-2026-93749`.

@@ -93,6 +93,7 @@ The administrator selects the folders that WebJET should store in S3. When WebJE
 
 ## Safety
 
+- File synchronization uses a shared private storage `syncExportStorageDir` instead of `importArchivePath`, `exportArchivePath` and `rollbackArchivePath`. The scheduled task removes exports and unfinished imports older than 24 hours. It keeps backups for recovery without time limit. When upgrading, [transfer older backups](redactor/files/fbrowser/README.md#export---import-tab) and check [secure-storage-settings](redactor/webpages/import-export.md#secure-storage-settings).
 - Installing `cloud` with `cloudStaticFilesDir` set now stores [temporary files](sysadmin/pentests/README.md#temporary-files-and-form-attachments) from `/WEB-INF/tmp/` in an external directory for each domain. Before upgrading, please complete any uploads in progress and verify write permissions to the external storage (#470).
 - When [activating the installer](install/setup/README.md#activating-setup-mode) WebJET checks the length of the token `WEBJET_SETUP_TOKEN`. If the token exceeds 72 bytes in UTF-8 encoding, an error message will indicate the name of the setting and the allowed limit (#459).
 - **Proxy** – check [directory mappings](redactor/apps/proxy/README.md#check-mappings-before-updating) of type `ProxyByHttpClient4` and `ProxyByHttpClient` before updating. Include the trailing slash in both paths or omit it in both. WebJET will not automatically modify existing entries. When mapping `/local/` → `/remote`, the request to `/local/item` will end with an HTTP 400 (#459).
@@ -970,6 +971,7 @@ Redesigned application properties settings in the editor from the old code in `J
 
 > A patch version of the original version 2026.0.
 
+- [Bulk Email](redactor/apps/dmail/campaings/how-sender-works.md) - **After the update, WebJET does not download images via HTTP or HTTPS by default.** Images with absolute URLs and previews from `/thumb/` will remain in the email as external links. If you want to continue attaching them directly to the email body, enter the exact names of allowed domains separated by a comma in the default empty configuration variable `dmailAllowedImageDownloadDomains`, e.g. `www.example.sk,cdn.example.sk`. For previews from `/thumb/`, allow the site domain. Domains listed in `dmailWhitelistImageDomains` remain excluded from downloading (#471).
 - Administration - when repeatedly displaying previews of pages with forms, an invalid CSRF token error could appear in the open tab. After the first successful authentication during an AJAX request, the token is stored separately from new form tokens. The limit `csrfMaxTokensInSession` applies to each list separately (#450).
 - Search - fixed form target and Lucene pagination when session ID is missing. Without a term or language, completion returns an empty list of suggestions (#427).
 - Search - scheduled tasks are only run after WebJET initialization is complete. If executing applications during indexing is enabled (`fulltextExecuteApps`) and Stripes is not available, the existing Lucene index of pages will be preserved when reindexing is attempted.
@@ -985,7 +987,9 @@ Redesigned application properties settings in the editor from the old code in `J
 - Cluster - optimized writing of changes in the cluster when starting a new node (#337).
 - Redis - improved transfer of information about the uploaded file in the session (#342).
 - Applications - fixed respecting the `domainName` setting in the `modinfo.properties` file when displaying the left menu and verifying access to the module, including the REST API. In the rights settings, modules are filtered by domain only when separating users by domain (MultiWeb or `usersSplitByDomain=true`), for shared users, module rights from all domains are displayed.
+- Security - fixed bug when processing ZIP archives (#472,#473).
 - Security - import of configuration and archive files verifies the authority of the respective module and saves temporary files under names assigned by the server. Preview and confirmation of configuration import use only the file uploaded in the current session. File cleaning rejects paths outside the WebJET directory. The Statistics option has been moved to `/admin/update/cleanup.jsp` with authority `modUpdate`.
+- Security - when uploading files in bulk, the control of permissions and allowed file types has been tightened. If the configured metadata removal fails, WebJET will not save the file and continue uploading other files. At the same time, the deletion of temporary files has been fixed and obsolete Flash technology support has been removed (#469).
 - Security - updated library `FreeMarker` from version `2.3.34` to `2.3.35`.
 - Security - updated library `Hibernate Validator` from version `6.2.5.Final` to `6.2.6.Final` with fix `CVE-2026-93879`. Maintained compatibility with `javax.validation`.
 - Security - updated administration build dependencies `PostCSS` from version `8.5.12` to `8.5.23` and `source-map-js` from version `1.2.1` to `1.2.2` with fixes `GHSA-r28c-9q8g-f849`, `GHSA-fxqj-rqcc-2cmp` and `CVE-2026-93749`.

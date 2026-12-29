@@ -42,9 +42,9 @@ The following configuration variables affect the upload speed:
 - ```dmailMaxRetryCount``` - ​​maximum number of email resends if an error occurs during sending (default 5).
 - ```dmailSleepTimeAfterException``` - ​​waiting interval in ms after a sending error, e.g. if the SMTP server stops responding (default 20000),
 - ```dmailBadEmailSmtpReplyStatuses``` - ​​a list of comma-separated expressions returned from the SMTP server for which the email will not be retried (default: Invalid Addresses, Recipient address rejected, Bad recipient address, Local address contains control or whitespace, Domain ends with dot in string, Domain contains illegal character in string).
-- ```dmailDisableInlineImages``` - ​​allows you to disable attaching images to emails, which will increase the sending speed and reduce the size of the email. The disadvantage is that the recipient must confirm loading images from the server.
-- ```dmailAllowedImageDownloadDomains``` - ​​comma-separated domains (e.g. ```www.example.com,cdn.example.com```) from which WebJET can download images over HTTP or HTTPS and embed them in email. For ```/thumb/``` URLs, WebJET uses the page domain. It checks for an exact domain match before applying ```natUrlTranslate```. The list is empty by default, which disables downloads.
-- ```dmailWhitelistImageDomains``` - ​​images from these domains stay external, for example to track email opens. This exclusion takes precedence over the download list.
+- ```dmailDisableInlineImages``` - allows you to disable attaching images to emails, which will increase sending speed and reduce email size. The disadvantage is that the recipient must confirm loading images from the server.
+- ```dmailAllowedImageDownloadDomains``` - a comma-separated list of domains (e.g. ```www.example.sk,cdn.example.sk```) from which WebJET can download images via HTTP or HTTPS and attach them to an email. For ```/thumb/``` the site domain is used. WebJET checks for an exact domain match before translating via ```natUrlTranslate```. By default the list is empty and downloading is disabled.
+- ```dmailWhitelistImageDomains``` - images from these domains will remain external, for example for measuring email opens. This exception takes precedence over allowing downloads.
 
 Other config variables that can be set:
 
