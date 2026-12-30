@@ -5,6 +5,20 @@ const { confirmEnrollment, getOTP } = require('../../pages/TwoFactor');
 var randomLogin;
 const passwordRequirementsErr_nonAdmin = 'Vaše heslo nespĺňa bezpečnostné nastavenia aplikácie';
 
+Scenario('Enrollment dialog follows the configured password requirement', async ({ I }) => {
+    I.relogin('admin');
+    I.amOnPage('/admin/2factorauth.jsp');
+    const allowWithoutPassword = await I.executeScript(async () => {
+        const response = await fetch('rest/settings/configuration/autocomplete/detail?name=2factorAuthAllowEnrollmentWithoutPassword');
+        if (!response.ok) throw new Error('Could not read the enrollment configuration');
+        const { value } = await response.json();
+        if (typeof value !== 'string') throw new Error('Missing enrollment configuration');
+        return value === 'true' || value === 'yes';
+    });
+    if (allowWithoutPassword) I.dontSeeElementInDOM('#currentPassword');
+    else I.seeElementInDOM('#currentPassword[required]');
+    I.seeElementInDOM('#gauthForm #newCode[required]');
+});
 
 Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document }) =>{
     I.say('Prihlasenie sa ako admin');
@@ -37,8 +51,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Docume
     I.waitForEnabled('#gauthCheckbox', 10);
     I.clickCss('#gauthCheckbox');
 
-    I.waitForVisible('#currentPassword', 10);
-    I.seeElement('#newCode');
+    I.waitForVisible('#newCode', 10);
     I.dontSeeElement('#currentCode');
     const secretValue = await confirmEnrollment(I);
     await Document.waitForTab(tabs);

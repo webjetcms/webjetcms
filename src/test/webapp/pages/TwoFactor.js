@@ -35,15 +35,27 @@ async function confirmEnrollment(I) {
     });
     I.assertTrue(matches, 'The QR payload must match the displayed setup key');
     const key = await I.grabTextFrom('#secret');
-    I.fillField('#currentPassword', secret(I.getDefaultPassword()));
+    if (await I.grabNumberOfVisibleElements('#currentPassword') > 0) {
+        I.fillField('#currentPassword', secret(I.getDefaultPassword()));
+    }
     I.fillField('#newCode', secret(getOTP(key)));
-    await I.usePlaywrightTo('confirm setup and wait for the server', async ({ page }) => {
+    const saved = await I.usePlaywrightTo('confirm setup and wait for the server', async ({ page }) => {
+        // Defer the popup's own close request until Playwright has read the response body.
+        const popup = await page.opener();
+        if (popup) await page.evaluate(() => {
+            const close = window.close.bind(window);
+            const checked = new Promise(resolve => { window.enrollmentChecked = resolve; });
+            window.close = () => checked.then(close);
+        });
         const [response] = await Promise.all([
             page.waitForResponse(response => response.url().endsWith('/admin/users/2factorauth') && response.request().method() === 'POST'),
             page.locator('#btnOk').click()
         ]);
-        if (!response.ok()) throw new Error('Two-factor setup failed');
+        const success = response.ok() && await response.text() === '';
+        if (popup) await page.evaluate(() => window.enrollmentChecked());
+        return success;
     });
+    if (!saved) throw new Error('Two-factor setup failed');
     return key;
 }
 

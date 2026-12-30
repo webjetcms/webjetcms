@@ -191,6 +191,8 @@ class UserChangePasswordServiceTest {
     @ParameterizedTest
     @CsvSource({
         "cms.example, -1, https://cms.example",
+        "http://intranet.example, 80, http://intranet.example",
+        "http://intranet.example:8080/cms, 80, http://intranet.example:8080/cms",
         "https://cms.example/app, 8443, https://cms.example:8443/app",
         "https://cms.example:9443/app, 8443, https://cms.example:9443/app"
     })
