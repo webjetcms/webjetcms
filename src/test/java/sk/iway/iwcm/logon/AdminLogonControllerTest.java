@@ -1,0 +1,152 @@
+package sk.iway.iwcm.logon;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ModelMap;
+
+import sk.iway.Password;
+import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.PageLng;
+import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
+import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.stat.StatDB;
+import sk.iway.iwcm.system.googleauth.GoogleAuthenticator;
+
+class AdminLogonControllerTest {
+
+    private static final String TWO_FACTOR_FORM = "/admin/skins/webjet8/logon-spring-2fa";
+    private static final String CHANGE_PASSWORD = Constants.USER_KEY + "_changepassword";
+    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/logon/");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final UserDetailsRepository users = mock(UserDetailsRepository.class);
+    private final AdminLogonController controller = new AdminLogonController(users);
+
+    private AutoCloseable mocks;
+    @Mock private MockedStatic<Constants> constants;
+    @Mock private MockedStatic<InitServlet> init;
+    @Mock private MockedStatic<Prop> props;
+    @Mock private MockedStatic<LogonTools> logon;
+    @Mock private MockedStatic<Password> passwords;
+
+    @BeforeEach
+    void setUp() {
+        mocks = MockitoAnnotations.openMocks(this);
+        constants.when(Constants::getInstallName).thenReturn("test");
+        init.when(() -> InitServlet.verify(request)).thenReturn(true);
+        props.when(() -> Prop.getInstance(request.getServletContext(), request)).thenReturn(mock(Prop.class));
+        logon.when(() -> LogonTools.logon(eq("admin"), eq("initial"), any(), any(), eq(request), any()))
+            .thenAnswer(call -> {
+                Identity user = call.getArgument(2);
+                user.setUserId(37);
+                user.setAdmin(true);
+                return "";
+            });
+        passwords.when(() -> Password.checkPassword(eq(true), anyString(), eq(true), eq(37), eq(request.getSession()), any()))
+            .thenReturn(true);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        mocks.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyCorrectSecondFactorCompletesLogin(boolean forcedPasswordChange) {
+        when(users.getMobileDeviceByUserId(37L)).thenReturn("test-device");
+        assertEquals(TWO_FACTOR_FORM, startLogin(forcedPasswordChange));
+        assertNotLoggedIn();
+        Identity pending = (Identity) request.getSession().getAttribute("adminUser_waitingForToken");
+        assertEquals(37, pending.getUserId());
+
+        try (var codes = mockConstruction(GoogleAuthenticator.class, (auth, context) ->
+                    when(auth.getTotpPassword("test-device")).thenReturn(123456));
+                var queries = mockConstruction(SimpleQuery.class)) {
+            request.setParameter("token", "000000");
+            assertEquals(TWO_FACTOR_FORM, controller.submit(new UserForm(), null, new ModelMap(), request, response));
+            assertNotLoggedIn();
+
+            request.setParameter("token", "123456");
+            assertEquals("redirect:/admin/v9/", controller.submit(new UserForm(), null, new ModelMap(), request, response));
+            logon.verify(() -> LogonTools.setUserToSession(request.getSession(), pending));
+            assertNull(request.getSession().getAttribute("adminUser_waitingForToken"));
+        }
+    }
+
+    @Test
+    void mandatoryEnrollmentKeepsTheLoginPending() {
+        constants.when(() -> Constants.getBoolean("isGoogleAuthRequiredForAdmin")).thenReturn(true);
+        assertEquals(TWO_FACTOR_FORM, startLogin(true));
+        assertNotLoggedIn();
+        assertNotNull(request.getSession().getAttribute("QRURL"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void loginWithoutSecondFactorStillCompletes(boolean forcedPasswordChange) {
+        try (var docs = mockStatic(DocDB.class); var language = mockStatic(PageLng.class); var stats = mockStatic(StatDB.class)) {
+            docs.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+            assertEquals("redirect:/admin/v9/", startLogin(forcedPasswordChange));
+            logon.verify(() -> LogonTools.setUserToSession(eq(request.getSession()), any(Identity.class)));
+        }
+    }
+
+    private String startLogin(boolean forcedPasswordChange) {
+        UserForm form = new UserForm();
+        form.setUsername("admin");
+        form.setPassword("initial");
+        if (forcedPasswordChange) {
+            passwords.when(() -> Password.checkPassword(true, "initial", true, 37, request.getSession(), null))
+                .thenReturn(false);
+        }
+        String view = controller.submit(form, null, new ModelMap(), request, response);
+        if (!forcedPasswordChange) return view;
+
+        assertEquals("/admin/skins/webjet8/logon-spring-change-password", view);
+        assertNotLoggedIn();
+        assertNotNull(request.getSession().getAttribute(CHANGE_PASSWORD));
+        when(users.getPasswordByUserId(37L)).thenReturn("initial");
+        try (var service = mockStatic(UserDetailsService.class); var audit = mockStatic(Adminlog.class)) {
+            service.when(() -> UserDetailsService.savePassword("replacement", 37)).thenReturn(true);
+            UserForm change = new UserForm();
+            change.setNewPassword("replacement");
+            change.setRetypeNewPassword("replacement");
+            view = controller.edit(change, new ModelMap(), request, response, request.getSession());
+            assertNull(request.getSession().getAttribute(CHANGE_PASSWORD));
+            return view;
+        }
+    }
+
+    private void assertNotLoggedIn() {
+        // Checking only the final session state would miss a temporary publication.
+        logon.verify(() -> LogonTools.setUserToSession(any(), any()), never());
+        assertNull(request.getSession().getAttribute(Constants.USER_KEY));
+    }
+}

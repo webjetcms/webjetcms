@@ -150,9 +150,11 @@ public class AdminLogonController {
 
             Adminlog.add(Adminlog.TYPE_USER_CHANGE_PASSWORD, user.getUserId(), "UsrLogonAction - user (" + user.getLogin() + ") successfully changed password", -1, -1);
 
-            //During password change action, user is obtained via login, not via session
+            // Only a forced password change continues the pending login.
             if(Tools.isEmpty(changePasswordAuth) == true) {
                 session.removeAttribute(Constants.USER_KEY+"_changepassword");
+                String twoFaRedirect = set2FaAuthForm(user, request);
+                if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
                 LogonTools.setUserToSession(session, user);
             }
 
@@ -278,12 +280,8 @@ public class AdminLogonController {
             return LOGON_FORM;
         }
 
-        // Save our logged-in userForm in the session
         user.setLoginName(userForm.getUsername());
         user.setValid(true);
-
-        // pouzivatel je prihlaseny
-        LogonTools.setUserToSession(session, user);
 
         if (!(Password.checkPassword(true, userForm.getPassword(), user.isAdmin(), user.getUserId(), session, null))) {
             // ma slabe heslo
@@ -295,10 +293,11 @@ public class AdminLogonController {
             return CHANGE_PASSWORD_FORM;
         }
 
-		twoFaRedirect = set2FaAuthForm(user, request);
+        twoFaRedirect = set2FaAuthForm(user, request);
         if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
 
-
+        // Publish the identity to the session and Spring only after all required checks.
+        LogonTools.setUserToSession(session, user);
         this.determineLanguage(session, request, response);
         this.determineDefaultWebPagesDirectory(user, session);
         this.checkForNewHelp(session, user);

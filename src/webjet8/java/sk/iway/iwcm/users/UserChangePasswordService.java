@@ -1,22 +1,27 @@
 package sk.iway.iwcm.users;
 
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.ui.ModelMap;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import sk.iway.Password;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.AdminlogBean;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.InitServlet.LicenseDomainMatch;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
@@ -28,7 +33,7 @@ import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.UserForm;
@@ -83,6 +88,13 @@ public class UserChangePasswordService {
 			}
 		}
 
+        String baseHref = getPasswordResetBaseHref(request);
+        if (baseHref == null) {
+            Logger.error(UserChangePasswordService.class, "Invalid password reset URL or domain. Check httpServerName, multiDomainAdminHost, root domains, license domains and passwordResetAllowedHosts.");
+            if (request != null) request.setAttribute("passResultEmail", "@");
+            return false;
+        }
+
         List<UserDetailsEntity> suitableUsers = getAllSuitableLogins(login, isAdminSection(request));
 
         //Is there suitable user?
@@ -101,13 +113,66 @@ public class UserChangePasswordService {
         } else {
             //Its ok send email
             try{
-                sendPasswordEmail(request, suitableUsers);
+                sendPasswordEmail(request, suitableUsers, baseHref);
                 return true;
             } catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
         }
 
         return false;
 	}
+
+    static String getPasswordResetBaseHref(HttpServletRequest request) {
+        String server = Constants.getString("httpServerName");
+        String host = null;
+        String contextPath = "";
+        if (Tools.isEmpty(server)) {
+            if (request == null) return null;
+            host = Tools.getServerName(request, false);
+            if (Tools.isEmpty(host)) return null;
+
+            String adminHosts = isAdminSection(request) ? Constants.getString("multiDomainAdminHost") : "";
+            String extraHosts = Constants.getString("passwordResetAllowedHosts");
+            List<String> domains = Tools.isEmpty(adminHosts) && Constants.getBoolean("multiDomainEnabled")
+                ? GroupsDB.getInstance().getAllDomainsList() : List.of();
+            LicenseDomainMatch license = Tools.isEmpty(adminHosts)
+                ? InitServlet.checkLicenseDomain(host) : LicenseDomainMatch.UNAVAILABLE;
+
+            if (license == LicenseDomainMatch.UNAVAILABLE && domains.isEmpty()
+                    && Tools.isEmpty(adminHosts) && Tools.isEmpty(extraHosts)) {
+                // Without a domain list the deployment must validate Host and forwarded headers.
+                server = Tools.getBaseHref(request);
+            } else {
+                boolean allowed = license == LicenseDomainMatch.MATCH || matchesHost(host, adminHosts) || matchesHost(host, extraHosts);
+                // Only registered site domains may also be reached through their configured aliases.
+                if (!allowed && !domains.isEmpty()) {
+                    String domain = Tools.getServerName(request);
+                    allowed = domains.stream().anyMatch(domain::equalsIgnoreCase);
+                }
+                if (!allowed) return null;
+                server = host;
+                contextPath = request.getContextPath();
+            }
+        }
+
+        try {
+            URI base = URI.create(server.contains("://") ? server : "https://" + server);
+            if (base.getHost() == null || base.getUserInfo() != null || base.getQuery() != null || base.getFragment() != null) return null;
+            if (host != null && !host.equalsIgnoreCase(base.getHost())) return null;
+            if (!"https".equalsIgnoreCase(base.getScheme()) && !"http".equalsIgnoreCase(base.getScheme())) return null;
+            // Explicit and allowlisted hosts use only configured ports.
+            int port = Constants.getInt("httpServerPort");
+            UriComponentsBuilder url = UriComponentsBuilder.fromUri(base);
+            if (base.getPort() < 0 && port > 0 && port != 80) url.port(port);
+            if (!"/".equals(contextPath)) url.path(contextPath);
+            return url.build(true).toUriString();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static boolean matchesHost(String host, String hosts) {
+        return Arrays.stream(Tools.getTokens(hosts, ",")).anyMatch(host::equalsIgnoreCase);
+    }
 
     private static boolean isAdminSection(HttpServletRequest request) {
         if(request == null) return false;
@@ -176,14 +241,15 @@ public class UserChangePasswordService {
      *
      * @param request
      * @param users
+     * @param baseHref trusted base URL for all links in this message
      * @throws Exception
      */
-    private static void sendPasswordEmail(HttpServletRequest request, List<UserDetailsEntity> users) throws Exception {
+    private static void sendPasswordEmail(HttpServletRequest request, List<UserDetailsEntity> users, String baseHref) throws Exception {
         UserDetailsEntity newestUser = users.get(0);
 
 		Prop prop = Prop.getInstance(Constants.getServletContext(), request);
 		//if we are able to decrypt his/her original password
-		String subject = prop.getText("logon.mail.lost_password") + " " + Tools.getBaseHref(request);
+		String subject = prop.getText("logon.mail.lost_password") + " " + baseHref;
 		if (!Constants.getBoolean("passwordUseHash"))
 		{
 			String text;
@@ -211,7 +277,7 @@ public class UserChangePasswordService {
 
             String currentLng = (request != null) ? Prop.getLng(request, false) : Constants.getString("defaultLanguage");
 
-			pageUrl = Tools.getBaseHref(request) + pageUrl + "?language=" + currentLng + "&login="+loginHash+"&auth="+auth;
+			pageUrl = baseHref + pageUrl + "?language=" + currentLng + "&login="+loginHash+"&auth="+auth;
 
             String cancelActionLink = pageUrl + "&act=" + CANCEL_ACTION;
 
@@ -219,7 +285,7 @@ public class UserChangePasswordService {
 			String subjectKey = Tools.getRequestAttribute(request,  "sendPasswordSubjectKey", null);
 			if (subjectKey != null)
 			{
-				subject = prop.getText(subjectKey, Tools.getBaseHref(request), DocDB.getDomain(request));
+				subject = prop.getText(subjectKey, baseHref, URI.create(baseHref).getHost());
 			}
 
 			String fromName = SendMail.getDefaultSenderName("passwordReset", Tools.getRequestAttribute(request, "sendPasswordFromName", newestUser.getFullName()));

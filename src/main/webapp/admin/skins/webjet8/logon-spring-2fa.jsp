@@ -98,7 +98,7 @@
             </iwcm:present>
             <div class="login_content">
                 <div class="form-group">
-                    <form:form method="post" name="logonForm" modelAttribute="userForm">
+                    <form:form action="/admin/logon/" method="post" name="logonForm" modelAttribute="userForm">
                         <iwcm:present name="QRURL" scope="session">
                             <div class="form-group">
                                 <label class="control-label"><iwcm:text key="user.gauth.instructions"/></label>
