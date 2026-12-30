@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -56,34 +58,45 @@ class ImportUsersXLSTest {
         else System.setProperty("jxl.encoding", originalEncoding);
     }
 
-    @Test
-    void rejectsAdminImportWithoutLoggedInUser() {
-        assertAdminImportDenied();
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsImportWithoutLoggedInUser(boolean importAdmins) {
+        assertImportDenied(importAdmins);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsImportForNonAdminEvenWithPermissions(boolean importAdmins) {
+        login(false, true, true);
+        assertImportDenied(importAdmins);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsImportWithoutUserManagementPermissions(boolean importAdmins) {
+        login(true, false, false);
+        assertImportDenied(importAdmins);
     }
 
     @Test
-    void rejectsAdminImportForNonAdminEvenWithPermission() {
-        login(false, true);
-        assertAdminImportDenied();
+    void rejectsAdminImportWithOnlyPublicUserPermission() {
+        login(true, false, true);
+        assertImportDenied(true);
     }
 
-    @Test
-    void rejectsAdminImportWithoutEditAdminsPermission() {
-        login(true, false);
-        assertAdminImportDenied();
-    }
-
-    @Test
-    void allowsAdminImportWithEditAdminsPermission() {
-        login(true, true);
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void allowsAdminImportWithEditAdminsPermission(boolean canEditPublicUsers) {
+        login(true, true, canEditPublicUsers);
         request.setParameter("admin", "yes");
         new ImportUsersXLS(input, request, null).doImport(null, prop);
         workbooks.verify(() -> Workbook.getWorkbook(input));
     }
 
-    @Test
-    void allowsRegularUserImportWithoutEditAdminsPermission() {
-        login(true, false);
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void allowsRegularUserImportWithEitherPermission(boolean canEditAdmins, boolean canEditPublicUsers) {
+        login(true, canEditAdmins, canEditPublicUsers);
         new ImportUsersXLS(input, request, null).doImport(prop);
         workbooks.verify(() -> Workbook.getWorkbook(input));
     }
@@ -91,7 +104,7 @@ class ImportUsersXLSTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void skipsExistingAdminWithoutPermission(boolean overwrite) throws Exception {
-        login(true, false);
+        login(true, false, true);
         ImportUsersXLS importer = existingUserImport(overwrite);
         ResultSet matches = mock(ResultSet.class);
         when(matches.next()).thenReturn(true, false);
@@ -109,7 +122,7 @@ class ImportUsersXLSTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void updatesRegularUserWithSharedEmailAndChecksPermissionForAdmin(boolean canEditAdmins) throws Exception {
-        login(true, canEditAdmins);
+        login(true, canEditAdmins, true);
         ImportUsersXLS importer = existingUserImport(true);
         ResultSet matches = mock(ResultSet.class);
         when(matches.next()).thenReturn(true, true, false);
@@ -164,18 +177,23 @@ class ImportUsersXLSTest {
         return cells;
     }
 
-    private void assertAdminImportDenied() {
-        request.setParameter("admin", "yes");
+    private void assertImportDenied(boolean importAdmins) {
+        if (importAdmins) request.setParameter("admin", "yes");
         ImportUsersXLS importer = new ImportUsersXLS(input, request, null);
         SecurityException error = assertThrows(SecurityException.class, () -> importer.doImport("Users", prop));
         assertEquals("Access denied", error.getMessage());
         workbooks.verifyNoInteractions();
+
+        Sheet sheet = mock(Sheet.class);
+        assertThrows(SecurityException.class, () -> importer.importSheet(sheet, prop));
+        verifyNoInteractions(sheet);
     }
 
-    private void login(boolean admin, boolean canEditAdmins) {
+    private void login(boolean admin, boolean canEditAdmins, boolean canEditPublicUsers) {
         Identity user = mock(Identity.class);
         when(user.isAdmin()).thenReturn(admin);
         when(user.isEnabledItem("users.edit_admins")).thenReturn(canEditAdmins);
+        when(user.isEnabledItem("users.edit_public_users")).thenReturn(canEditPublicUsers);
         request.getSession().setAttribute(Constants.USER_KEY, user);
     }
 }

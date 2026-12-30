@@ -132,19 +132,32 @@ public class ImportUsersXLS extends ExcelImportJXL
 		user = UsersDB.getCurrentUser(request);
 	}
 
-	private boolean canEditAdmins()
+	private boolean canImportUser(boolean admin)
 	{
-		return user != null && user.isAdmin() && user.isEnabledItem("users.edit_admins");
+		if (user == null || !user.isAdmin()) return false;
+		return user.isEnabledItem("users.edit_admins") || (!admin && user.isEnabledItem("users.edit_public_users"));
+	}
+
+	private void checkImportPermissions(Prop prop)
+	{
+		if (!canImportUser(importAdmins))
+		{
+			throw new SecurityException(prop.getText("datatables.accessDenied.title.js"));
+		}
 	}
 
 	@Override
 	public void doImport(String sheetName, Prop prop)
 	{
-		if (importAdmins && !canEditAdmins())
-		{
-			throw new SecurityException(prop.getText("datatables.accessDenied.title.js"));
-		}
+		checkImportPermissions(prop);
 		super.doImport(sheetName, prop);
+	}
+
+	@Override
+	public void importSheet(Sheet sheet, Prop prop)
+	{
+		checkImportPermissions(prop);
+		super.importSheet(sheet, prop);
 	}
 
 	@Override
@@ -237,7 +250,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 				//fixni im IDecka
 				for (UserDetails usr : allreadyExistsUsers)
 				{
-					if (usr.isAdmin() && !canEditAdmins())
+					if (!canImportUser(usr.isAdmin()))
 					{
 						printlnError(prop.getText("datatables.accessDenied.title.js"), rowCounter);
 						continue;
