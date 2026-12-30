@@ -2,6 +2,7 @@ package sk.iway.iwcm.logon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -24,6 +25,7 @@ import org.springframework.web.servlet.support.RequestContext;
 import org.springframework.web.servlet.tags.form.FormTag;
 
 import sk.iway.iwcm.system.context.ContextFilter;
+import sk.iway.iwcm.tags.CombineTag;
 
 class TwoFactorLogonFormTest {
 
@@ -36,10 +38,11 @@ class TwoFactorLogonFormTest {
         "/cms, /admin/logon/",
         "/cms, /admin/logon/changePassword"
     })
-    void postsToLogonInTheCurrentContext(String contextPath, String path) throws Exception {
+    void loadsQrScriptsAndPostsToLogonInTheCurrentContext(String contextPath, String path) throws Exception {
         var request = new MockHttpServletRequest("POST", contextPath + path);
         request.setContextPath(contextPath);
         request.setServletPath(path);
+        if (path.endsWith("/changePassword")) request.setParameter("newPassword", "before/cms/after");
         var response = new MockHttpServletResponse();
         var jsp = Jsoup.parse(Files.readString(JSP));
 
@@ -48,7 +51,9 @@ class TwoFactorLogonFormTest {
             app.refresh();
             request.setAttribute(RequestContext.WEB_APPLICATION_CONTEXT_ATTRIBUTE, app);
             new ContextFilter().doFilter(request, response, (req, res) -> {
+                assertEquals(request.getParameter("newPassword"), req.getParameter("newPassword"));
                 res.setContentType("text/html;charset=UTF-8");
+                res.getWriter().write(jsp.expectFirst("script[src$=qrcode.js]").outerHtml());
                 var page = new MockPageContext(req.getServletContext(), (HttpServletRequest) req, (HttpServletResponse) res);
                 try {
                     renderLogonForm(jsp, page);
@@ -58,13 +63,24 @@ class TwoFactorLogonFormTest {
             });
         }
 
-        Element form = Jsoup.parse(response.getContentAsString()).expectFirst("form[name=logonForm]");
+        var html = Jsoup.parse(response.getContentAsString());
+        assertEquals(contextPath + "/admin/scripts/qrcode.js", html.expectFirst("script[src$=qrcode.js]").attr("src"));
+        String jquerySrc = html.expectFirst("script[src*=adminJqueryJs]").attr("src");
+        assertEquals(contextPath + "/admin/scripts/combine.jsp", URI.create(jquerySrc).getPath());
+        Element form = html.expectFirst("form[name=logonForm]");
         assertEquals("post", form.attr("method"));
         assertEquals(contextPath + "/admin/logon/", form.attr("action"));
     }
 
-    // Execute the JSP's URL and form tags in source order without starting a servlet container.
+    // Execute the JSP tags needed for QR setup and login without starting a servlet container.
     private static void renderLogonForm(Element jsp, MockPageContext page) throws JspException {
+        Element jquery = jsp.expectFirst("iwcm|combine[set=adminJqueryJs]");
+        var combine = new CombineTag();
+        combine.setPageContext(page);
+        combine.setType(jquery.attr("type"));
+        combine.setSet(jquery.attr("set"));
+        combine.doEndTag();
+
         for (Element tag : jsp.select("c|url, form|form[name=logonForm]")) {
             if ("c:url".equals(tag.tagName())) {
                 var url = new UrlTag();
