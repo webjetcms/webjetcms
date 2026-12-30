@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.apache.commons.beanutils.BeanUtils;
@@ -42,6 +43,31 @@ public class TemplatesDB extends DB
 
    	public static TemplatesDB getInstance() {
 		return getInstance(false);
+	}
+
+	/**
+	 * Checks whether publishing a page should trigger a template cache refresh.
+	 * <p>
+	 * {@link TemplateDetails} caches page content used in headers, footers and menus.
+	 * A domain or language can have its own {@code System} folder, so the page URL
+	 * may start with a prefix such as {@code /sk/system/}.
+	 *
+	 * @param groupId ID of the folder containing the page
+	 * @param virtualPath virtual path of the page, or {@code null} if unknown
+	 * @return {@code true} if the virtual path starts with {@code /system/}, the folder ID
+	 *         matches a configured template, menu or header/footer folder, or the page
+	 *         is in a folder named {@code System} (ignoring case) or any of its subfolders
+	 */
+	public static boolean isTemplatePage(int groupId, String virtualPath) {
+		if (virtualPath != null && virtualPath.startsWith("/system/")) return true;
+		if (groupId == Constants.getInt("tempGroupId") || groupId == Constants.getInt("menuGroupId")
+				|| groupId == Constants.getInt("headerFooterGroupId")) return true;
+
+		GroupDetails group = GroupsDB.getInstance().getGroup(groupId);
+		if (group == null) return false;
+		String path = group.getFullPath();
+		// Append a slash so "/system/" also matches a path ending in "/System".
+		return path != null && (path + "/").toLowerCase(Locale.ROOT).contains("/system/");
 	}
 
    /**

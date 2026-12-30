@@ -66,6 +66,7 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 ## Oprava chyb
 
+- Po publikování změn v hlavičce, patičce nebo menu se nový obsah zobrazí hned i tehdy, když je složka `System` vnořena pod složkou domény nebo jazyka.
 - [Průzkumník souborů](redactor/files/fbrowser/README.md#karta-export-import) při exportu do TGZ zachová i soubory, jejichž cesta v archivu má 100 a více bajtů (#474).
 - Při přihlášení přes LDAP si uživatel zachová fotografii nahranou přes profilový formulář ve WebJETu. Pokud nahraný soubor chybí, WebJET opět použije dostupnou fotografii z LDAP. Opravili jsme první import fotografie z LDAP i selhání přihlášení při výpadku úložiště fotografií. WebJET odmítne nečitelnou fotografii i při vypnutém generování zmenšenin.
 - Vícekrokové formuláře při odeslání ověřují každou vybranou hodnotu podle [povolených možností pole](redactor/apps/multistep-form/README.md), včetně možností z číselníku a hodnoty v zaškrtávacím poli. Při neplatné hodnotě může návštěvník opravit výběr přímo v příslušném kroku (#460).
@@ -990,6 +991,7 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 - Redis - zlepšený přenos informace o nahrávaném souboru v session (#342).
 - Aplikace - opraveno respektování nastavení `domainName` v souboru `modinfo.properties` při zobrazení levého menu a ověřování přístupu k modulu včetně REST API. V nastavení práv se moduly filtrují podle domény pouze při oddělení uživatelů podle domén (MultiWeb nebo `usersSplitByDomain=true`), u společných uživatelů se zobrazují práva modulů ze všech domén.
 - Bezpečnost - zpřísněná kontrola interních přesměrování při přihlášení, zobrazení stránky, odeslání [formuláře](redactor/apps/form/README.md#možné-konfigurační-proměnné) a zpracování [proxy](redactor/apps/proxy/README.md#zabezpečení). **Při aktualizaci zákaznických aplikací** zkontrolujte povolené cesty v `formMailAllowedForwardPaths` a `proxyAllowedForwardPaths`. Parametr `doShowdocAction` ve výchozím nastavení povoluje pouze `/usrlogon.do`. Další používané akce přidejte do `doShowdocActionAllowedPaths` jako přesné cesty `.do` oddělené čárkou bez parametrů (#475).
+- Bezpečnost - opravena chyba v aplikaci [Atributy stránky](redactor/webpages/doc-attributes/README.md) (#476).
 - Bezpečnost - opravena chyba při zpracování ZIP archivů (#472,#473).
 - Bezpečnost - import konfigurace a archivu souborů ověřuje oprávnění příslušného modulu a ukládá dočasné soubory pod názvy přidělenými serverem. Náhled i potvrzení importu konfigurace používají pouze soubor nahraný v aktuální relaci. Čištění souborů odmítá cesty mimo adresáře WebJETu. Volba Statistika se přesunula na `/admin/update/cleanup.jsp` s oprávněním `modUpdate`.
 - Bezpečnost - při hromadném nahrávání souborů se zpřísnila kontrola oprávnění a povolených typů souborů. Pokud selže nastavené odstraňování metadat, WebJET soubor neuloží a pokračuje v nahrávání ostatních souborů. Zároveň se opravilo mazání dočasných souborů a odstranila zastaralá podpora technologie Flash (#469).

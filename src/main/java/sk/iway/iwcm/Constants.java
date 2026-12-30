@@ -1350,7 +1350,7 @@ public class Constants {
 				" Nastavene na \"*\" nerobi ziadnu akciu, nastavene na \" \" (medzeru) blokuje vsetky volania showdoc.do a nastavne na cisla (docId) oddelene ciarkami, povoluje iba konkretne docId ");
 		setString("doShowdocActionAllowedPaths", "/usrlogon.do", MOD_SECURITY,
 				"Comma-separated local .do action paths allowed through the doShowdocAction parameter.");
-		setString("formMailAllowedForwardPaths", "", "form;security",
+		setString("formMailAllowedForwardPaths", "", mods(MOD_FORMMAIL, MOD_SECURITY),
 				"Additional local paths for internal form forwards, comma-separated without query strings.");
 		setString("proxyAllowedForwardPaths", "/components/search/ajax.jsp", MOD_SECURITY,
 				"Comma-separated component JSP paths allowed for wjforward before custom page resolution.");

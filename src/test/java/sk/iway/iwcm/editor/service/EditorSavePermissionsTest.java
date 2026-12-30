@@ -43,6 +43,7 @@ import sk.iway.iwcm.doc.MultigroupMapping;
 import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.PlannedAccess;
 import sk.iway.iwcm.doc.PlannedChangesService;
+import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefEntity;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrEntity;
@@ -387,6 +388,46 @@ class EditorSavePermissionsTest {
             verify(pages, times(publish ? 1 : 0)).save(submitted);
             docAccess.verify(() -> DocDB.changeGroupTitle(10, 42, "New title"), times(mode.equals("publish") ? 1 : 0));
             assertEquals(mode.equals("publish"), service.isForceReload());
+        }
+    }
+
+    /** Publishing template content refreshes the templates once, including under a language root. */
+    @ParameterizedTest
+    @CsvSource({
+        "/Slovensky/System/Footer, /sk/system/footer.html, true, 1",
+        "/System/Footer, /system/footer.html, true, 1",
+        "/System/Footer, /system/footer.html, false, 0",
+        "/Footer, /system/footer.html, true, 1",
+        "/System, /footer.html, true, 1",
+        "/Slovensky/system, /footer.html, true, 1",
+        "/Slovensky/Systems/Footer, /sk/systems/footer.html, true, 0"
+    })
+    void refreshesTemplatesOnPublication(String path, String url, boolean publish, int refreshes) {
+        var history = mock(DocHistoryRepository.class);
+        var service = editorForUpdate(mock(DocDetailsRepository.class), history, mock(ApproveService.class));
+        var revision = new DocHistory();
+        revision.setId(123L);
+        when(history.saveAndFlush(any())).thenReturn(revision);
+        var folder = groups.getGroup(10);
+        folder.setFullPath(path);
+        var submitted = page(42, 10);
+        submitted.setGenerateUrlFromTitle(false);
+        submitted.setVirtualPath(url);
+        submitted.setDocLink(url);
+        submitted.setEditorFields(new DocEditorFields());
+        submitted.getEditorFields().setGroupDetails(folder);
+        submitted.getEditorFields().setRequestPublish(publish);
+        doReturn(submitted).when(service).getDoc(42, 123);
+        var facade = new EditorFacade(service, mock(MultigroupService.class), null, null, new MockHttpServletRequest());
+
+        try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
+             var utils = mockStatic(EditorUtils.class); var cloud = mockStatic(CloudToolsForCore.class);
+             var templates = mockStatic(TemplatesDB.class); var sync = mockStatic(GroupsService.class);
+             var responseFields = mockConstruction(DocEditorFields.class)) {
+            templates.when(() -> TemplatesDB.isTemplatePage(anyInt(), anyString())).thenCallRealMethod();
+            utils.when(() -> EditorUtils.getCleanBody(anyString())).thenCallRealMethod();
+            facade.save(submitted);
+            templates.verify(() -> TemplatesDB.getInstance(true), times(refreshes));
         }
     }
 

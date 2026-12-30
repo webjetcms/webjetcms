@@ -223,9 +223,7 @@ public class DocPublishService {
             }
             EditorDB.setDefaultDocId(docDetails.getGroupId(), docId);
 
-            // Refresh templates only for pages in System or the configured template-content folders.
-            if(docDetails.getFullPath().startsWith("/System") || docDetails.getGroupId() == Constants.getInt("tempGroupId") || docDetails.getGroupId() == Constants.getInt("menuGroupId") || docDetails.getGroupId() == Constants.getInt("headerFooterGroupId"))
-            {
+            if (TemplatesDB.isTemplatePage(docDetails.getGroupId(), docDetails.getVirtualPath())) {
                 TemplatesDB.getInstance(true);
             }
             return docDetails;

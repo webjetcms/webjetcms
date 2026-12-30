@@ -66,6 +66,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Po publikovaní zmien v hlavičke, pätičke alebo menu sa nový obsah zobrazí hneď aj vtedy, keď je priečinok `System` vnorený pod priečinkom domény alebo jazyka.
 - [Prieskumník súborov](redactor/files/fbrowser/README.md#karta-export-import) pri exporte do TGZ zachová aj súbory, ktorých cesta v archíve má 100 a viac bajtov (#474).
 - Pri prihlásení cez LDAP si používateľ zachová fotografiu nahranú cez profilový formulár vo WebJETe. Ak nahraný súbor chýba, WebJET opäť použije dostupnú fotografiu z LDAP. Opravili sme prvý import fotografie z LDAP aj zlyhanie prihlásenia pri výpadku úložiska fotografií. WebJET odmietne nečitateľnú fotografiu aj pri vypnutom generovaní zmenšenín.
 - Viackrokové formuláre pri odoslaní overujú každú vybranú hodnotu podľa [povolených možností poľa](redactor/apps/multistep-form/README.md), vrátane možností z číselníka a hodnoty v zaškrtávacom poli. Pri neplatnej hodnote môže návštevník opraviť výber priamo v príslušnom kroku (#460).

@@ -21,6 +21,7 @@ Explanation of the pictograms used:
 - [ ] Add MCP (Model Context Protocol) support to connect WebJET CMS with external artificial intelligence tools.
 - [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
 - [ ] [Lucene in Kubernetes](redactor/apps/search/README.md#replacing-pods-in-kubernetes) - create missing language indexes in the background when the node starts, search the database until then, and clean up unused directories of defunct nodes after a grace period.
+- [ ] Forms - add the option to encrypt existing records in the form.
 
 ## SEO and GEO – options
 
