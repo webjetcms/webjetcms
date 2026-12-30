@@ -1,4 +1,5 @@
 const { Helper } = codeceptjs;
+const e2eLogPrefix = require('./e2e-log-prefix');
 
 class CustomWebjetHelper extends Helper {
 
@@ -51,10 +52,34 @@ class CustomWebjetHelper extends Helper {
 
   async _after() {
     // CodeceptJS has closed any disposable contexts, but session mode keeps routes in the shared context.
-    const contexts = this.helpers['Playwright'].browser?.contexts?.() ?? [];
-    for (const context of contexts) {
-      await context.unrouteAll({ behavior: 'ignoreErrors' });
-      await Promise.all(context.pages().map(page => page.unrouteAll({ behavior: 'ignoreErrors' })));
+    const playwright = this.helpers['Playwright'];
+    const browser = playwright.browser;
+    const contexts = browser?.contexts?.() ?? [];
+    if (!contexts.length) return;
+
+    // Helper hooks run outside stepTimeout. Give all routes a single cleanup deadline.
+    const timeoutMs = this.config?.routeCleanupTimeout ?? 30000;
+    let timer, target;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        // A pending Playwright call cannot be cancelled. Never reuse this browser or wait for it to close.
+        playwright.isRunning = false;
+        playwright.browserContext = null;
+        const message = `${e2eLogPrefix()} TIMEOUT after ${timeoutMs}ms in ${target}.unrouteAll(), discarding browser`;
+        reject(new Error(message));
+        browser.close().catch(error => console.error(`${e2eLogPrefix()} Browser close failed`, error.message));
+      }, timeoutMs);
+    });
+    try {
+      for (const context of contexts) {
+        target = 'context';
+        await Promise.race([context.unrouteAll({ behavior: 'ignoreErrors' }), timeout]);
+        target = 'page';
+        const pages = context.pages().map(page => page.unrouteAll({ behavior: 'ignoreErrors' }));
+        await Promise.race([Promise.all(pages), timeout]);
+      }
+    } finally {
+      clearTimeout(timer);
     }
   }
 

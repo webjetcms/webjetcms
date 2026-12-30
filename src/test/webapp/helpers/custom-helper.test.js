@@ -8,11 +8,45 @@ const vm = require('node:vm');
 function fixture(playwright) {
     const module = { exports: {} };
     const source = fs.readFileSync(path.join(__dirname, 'custom_helper.js'), 'utf8');
-    vm.runInNewContext(source, { module, codeceptjs: { Helper: class {} }, console });
+    vm.runInNewContext(source, { module, require, codeceptjs: { Helper: class {} }, console, setTimeout, clearTimeout });
     const helper = new module.exports();
     helper.helpers = { Playwright: playwright };
     return helper;
 }
+
+for (const target of ['context', 'page']) {
+    test(`stalled ${target}.unrouteAll discards the session after one shared cleanup deadline`, async t => {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        const pending = () => new Promise(() => {});
+        const context = {
+            unrouteAll: target === 'context' ? pending : () => new Promise(resolve => setTimeout(resolve, 10000)),
+            pages: () => [{ unrouteAll: async () => {} }, { unrouteAll: pending }]
+        };
+        const browser = { contexts: () => [context], close: t.mock.fn(pending) };
+        const playwright = { browser, browserContext: context, isRunning: true };
+        const cleanup = fixture(playwright)._after();
+        t.mock.timers.tick(10000);
+        await new Promise(resolve => setImmediate(resolve));
+        t.mock.timers.tick(19999);
+        assert.equal(browser.close.mock.callCount(), 0);
+        t.mock.timers.tick(1);
+        await assert.rejects(cleanup, new RegExp(`TIMEOUT after 30000ms in ${target}\\.unrouteAll`));
+        assert.equal(browser.close.mock.callCount(), 1);
+        assert.equal(playwright.isRunning, false);
+        assert.equal(playwright.browserContext, null);
+    });
+}
+
+test('completed route cleanup cancels its deadline and keeps the shared session', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const context = { unrouteAll: async () => {}, pages: () => [] };
+    const browser = { contexts: () => [context], close: t.mock.fn(async () => {}) };
+    const playwright = { browser, browserContext: context, isRunning: true };
+    await fixture(playwright)._after();
+    t.mock.timers.tick(30000);
+    assert.equal(browser.close.mock.callCount(), 0);
+    assert.equal(playwright.browserContext, context);
+});
 
 test('clickIfVisible waits for the browser click before resolving', async () => {
     let finishClick;

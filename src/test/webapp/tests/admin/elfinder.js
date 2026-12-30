@@ -298,6 +298,7 @@ Scenario('folder info counts nested files and file info keeps its size', async (
     I.amOnPage('/admin/v9/files/index/#elf_' + target);
     await I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
     I.assertEqual(requests.length, 0);
+    I.stopMockingRoute('**/admin/elfinder-connector/**');
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), target);
     // The fixture contains only monitory/apple-5k/monitor.jpg.
     I.waitForElement('.elfinder-folder-size [role=status]:is([title="19822 B"], [data-bs-original-title="19822 B"])', 15);
@@ -308,7 +309,6 @@ Scenario('folder info counts nested files and file info keeps its size', async (
     I.executeScript(hash => $('#finder').elfinder('instance').exec('info', [hash]), image);
     I.waitForText('Veľkosť', 10, '.elfinder-dialog-info .elfinder-info-tb');
     I.dontSeeElement('.elfinder-folder-size');
-    I.stopMockingRoute('**/admin/elfinder-connector/**');
 });
 
 Scenario('folder info reports progress, cancels on close and retries a failed scan', async ({ I }) => {

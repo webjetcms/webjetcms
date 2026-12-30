@@ -1,4 +1,5 @@
 const { setHeadlessWhen } = require('@codeceptjs/configure');
+const e2eLogPrefix = require('./helpers/e2e-log-prefix');
 
 // turn on headless mode when running with HEADLESS=true environment variable
 // HEADLESS=true npx codecept run
@@ -33,6 +34,11 @@ let showBrowser = true;
 if (typeof codeceptShow != "undefined" && "false" == codeceptShow) {
   showBrowser = false;
 }
+
+// Keep interactive debugging and recording sessions free of automatic deadlines.
+const monitorTests = (!showBrowser || process.env.CI === 'true' || process.env.HEADLESS === 'true')
+  && process.env.CODECEPT_VIDEO !== 'true' && process.env.CODECEPT_SCREENSHOTS !== 'true'
+  && !process.argv.some(arg => arg.includes('pauseOnFail') || arg === '--no-timeouts');
 
 console.log("url=", url);
 console.log("showBrowser=", showBrowser);
@@ -123,12 +129,25 @@ exports.config = {
   },
   name: 'webapp',
   plugins: {
+    stepTimeout: {
+      enabled: monitorTests,
+      timeout: 360, // File indexing and unused-file scans can wait for 300 seconds.
+      noTimeoutSteps: []
+    },
+    e2eWatchdog: {
+      enabled: monitorTests,
+      require: './helpers/e2e-watchdog.js',
+      slowStepSeconds: 15,
+      scenarioSeconds: 900
+    },
     s3Tests: {
       enabled: true,
       require: './helpers/s3_tests.js'
     },
     retryFailedStep: {
-      enabled: true
+      enabled: true,
+      // The recorder timeout rejects the step without cancelling the underlying browser operation.
+      when: error => !error?.message?.includes('was interrupted on step timeout')
     },
     screenshotOnFail: {
       enabled: true,
@@ -147,7 +166,7 @@ exports.config = {
       users: {
         admin: {
           login: (I) => {
-            console.log("Date time: "+new Date());
+            console.log(`${e2eLogPrefix()} LOGIN admin`);
             I.say("logging in");
             //start in new fresh tab
             I.openNewTab();
@@ -174,7 +193,7 @@ exports.config = {
             I.waitForText("Tester Playwright", 80, "button.js-profile-toggler");
           },
           check: (I) => {
-            console.log("Date time: "+new Date());
+            console.log(`${e2eLogPrefix()} CHECK admin`);
             I.say("checking logged user");
             I.see("Tester Playwright", "button.js-profile-toggler");
             //aby sme vzdy v kazdom scenari mali prednastavenu velkost okna

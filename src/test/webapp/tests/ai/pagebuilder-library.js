@@ -185,6 +185,7 @@ Scenario('picker, Website Builder chat and REST preserve the same editable secti
         DTE.save();
         await I.waitForInvisible('#datatableInit_modal', 15);
         assert.equal(decisions, 4);
+        await I.stopMockingRoute(provider);
         assert.deepEqual(await checkSavedPage(I, DTE, page, pageId), expected);
 
         await request(page, webpages + '/edit/' + pageId, 'POST', empty);
@@ -195,7 +196,6 @@ Scenario('picker, Website Builder chat and REST preserve the same editable secti
         await request(page, webpages + '/edit/' + pageId, 'POST', { ...current, data: prepared.html + current.data });
         assert.deepEqual(await checkSavedPage(I, DTE, page, pageId), expected);
     } finally {
-        await page.context().unroute(provider);
         try {
             if (assistantId) {
                 const ownedAssistant = await request(page, assistants + '/' + assistantId);
