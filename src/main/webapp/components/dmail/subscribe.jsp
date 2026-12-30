@@ -13,9 +13,7 @@
 	//Registracia do mailing listu, umozni zadat meno, email a skupiny emailov, ktore chce dostavat
 	PageParams pageParams = new PageParams(request);
 
-	UserGroupsDB userGroupsDB = UserGroupsDB.getInstance(sk.iway.iwcm.Constants.getServletContext(), false, DBPool.getDBName(request));
-	List userGroupsList = userGroupsDB.getUserGroupsByTypeId(UserGroupDetails.TYPE_EMAIL);
-	request.setAttribute("userGroupsList", userGroupsList);
+	request.setAttribute("userGroupsList", UsersDB.getNewsletterGroups(false));
 
 	String title = request.getParameter("title");
 	String firstName = request.getParameter("firstName");
@@ -150,7 +148,6 @@
 	if (request.getParameter("hash")!=null)
 	{
 		String hash = request.getParameter("hash");
-		System.out.println("mam hash: " + hash);
 		UserDetails authorizedUser = UsersDB.authorizeEmail(request, hash);
 		if (authorizedUser == null)
 		{
@@ -239,7 +236,6 @@
 
 		<fieldset>
 			<iwcm:iterate id="ugd" name="userGroupsList" type="sk.iway.iwcm.users.UserGroupDetails">
-			<% if (ugd.isAllowUserEdit()) { %>
 			<p>
 				<label for="user_group_id_<iwcm:beanWrite name="ugd" property="userGroupId"/>">
 					<strong><iwcm:beanWrite name="ugd" property="userGroupName"/></strong>
@@ -253,7 +249,6 @@
 					%> />&nbsp;
 			</p>
 
-			<% } %>
 			</iwcm:iterate>
 		</fieldset>
 
