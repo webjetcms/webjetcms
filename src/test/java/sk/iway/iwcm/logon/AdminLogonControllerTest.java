@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,8 @@ import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.GroupDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.system.googleauth.GoogleAuthenticator;
@@ -54,18 +57,33 @@ class AdminLogonControllerTest {
     @Mock private MockedStatic<Prop> props;
     @Mock private MockedStatic<LogonTools> logon;
     @Mock private MockedStatic<Password> passwords;
+    @Mock private MockedStatic<PageLng> language;
+    @Mock private MockedStatic<DocDB> docs;
+    @Mock private MockedStatic<GroupsDB> groups;
+    @Mock private DocDB docDB;
 
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
         constants.when(Constants::getInstallName).thenReturn("test");
         init.when(() -> InitServlet.verify(request)).thenReturn(true);
-        props.when(() -> Prop.getInstance(request.getServletContext(), request)).thenReturn(mock(Prop.class));
+        request.setParameter("language", "en");
+        constants.when(() -> Constants.getString("defaultLanguage")).thenReturn("sk");
+        props.when(() -> Prop.getInstance(request.getServletContext(), request)).thenCallRealMethod();
+        props.when(() -> Prop.getLng(request, false)).thenCallRealMethod();
+        props.when(() -> Prop.getInstance(eq(request.getServletContext()), anyString(), eq(false))).thenReturn(mock(Prop.class));
+        docs.when(DocDB::getInstance).thenReturn(docDB);
+        GroupsDB groupsDB = mock(GroupsDB.class);
+        groups.when(GroupsDB::getInstance).thenReturn(groupsDB);
+        GroupDetails root = new GroupDetails();
+        root.setDomainName("example.test");
+        when(groupsDB.getGroup(42)).thenReturn(root);
         logon.when(() -> LogonTools.logon(eq("admin"), eq("initial"), any(), any(), eq(request), any()))
             .thenAnswer(call -> {
                 Identity user = call.getArgument(2);
                 user.setUserId(37);
                 user.setAdmin(true);
+                user.setEditableGroups("42");
                 return "";
             });
         passwords.when(() -> Password.checkPassword(eq(true), anyString(), eq(true), eq(37), eq(request.getSession()), any()))
@@ -89,6 +107,8 @@ class AdminLogonControllerTest {
         try (var codes = mockConstruction(GoogleAuthenticator.class, (auth, context) ->
                     when(auth.getTotpPassword("test-device")).thenReturn(123456));
                 var queries = mockConstruction(SimpleQuery.class)) {
+            // The TOTP form does not submit the language selected at login.
+            request.removeParameter("language");
             request.setParameter("token", "000000");
             assertEquals(TWO_FACTOR_FORM, controller.submit(new UserForm(), null, new ModelMap(), request, response));
             assertNotLoggedIn();
@@ -97,6 +117,7 @@ class AdminLogonControllerTest {
             assertEquals("redirect:/admin/v9/", controller.submit(new UserForm(), null, new ModelMap(), request, response));
             logon.verify(() -> LogonTools.setUserToSession(request.getSession(), pending));
             assertNull(request.getSession().getAttribute("adminUser_waitingForToken"));
+            assertAdminContext();
         }
     }
 
@@ -111,11 +132,19 @@ class AdminLogonControllerTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void loginWithoutSecondFactorStillCompletes(boolean forcedPasswordChange) {
-        try (var docs = mockStatic(DocDB.class); var language = mockStatic(PageLng.class); var stats = mockStatic(StatDB.class)) {
-            docs.when(DocDB::getInstance).thenReturn(mock(DocDB.class));
+        try (var stats = mockStatic(StatDB.class)) {
             assertEquals("redirect:/admin/v9/", startLogin(forcedPasswordChange));
             logon.verify(() -> LogonTools.setUserToSession(eq(request.getSession()), any(Identity.class)));
+            assertAdminContext();
         }
+    }
+
+    private void assertAdminContext() {
+        language.verify(() -> PageLng.setUserLng(request, response, "en"));
+        assertEquals("en", request.getSession().getAttribute(Prop.SESSION_I18N_PROP_LNG));
+        verify(docDB).getDocsForApprove(37);
+        assertEquals("42", request.getSession().getAttribute(Constants.SESSION_GROUP_ID));
+        assertEquals("example.test", request.getSession().getAttribute("preview.editorDomainName"));
     }
 
     private String startLogin(boolean forcedPasswordChange) {
@@ -147,6 +176,9 @@ class AdminLogonControllerTest {
     private void assertNotLoggedIn() {
         // Checking only the final session state would miss a temporary publication.
         logon.verify(() -> LogonTools.setUserToSession(any(), any()), never());
+        language.verifyNoInteractions();
+        docs.verifyNoInteractions();
+        groups.verifyNoInteractions();
         assertNull(request.getSession().getAttribute(Constants.USER_KEY));
     }
 }
