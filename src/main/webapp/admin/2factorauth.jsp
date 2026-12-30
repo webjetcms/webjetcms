@@ -20,10 +20,12 @@ request.setAttribute("cmpName", "users.gauth");
     <form id="gauthForm" method="post" action="/admin/users/2factorauth" style="display:none">
         <%=CSRF.getCsrfTokenInputFiled(session)%>
         <input type="hidden" name="action" id="gauthAction"/>
+        <% if (!Constants.getBoolean("2factorAuthAllowEnrollmentWithoutPassword")) { %>
         <p id="passwordRow">
             <label for="currentPassword"><iwcm:text key="user.gauth.currentPassword"/></label>
             <input id="currentPassword" name="password" disabled type="password" autocomplete="current-password" required/>
         </p>
+        <% } %>
         <p id="currentCodeRow">
             <label for="currentCode"><iwcm:text key="user.gauth.currentCode"/></label>
             <input id="currentCode" name="currentCode" disabled type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required/>

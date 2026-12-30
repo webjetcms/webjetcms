@@ -76,8 +76,9 @@ public class UsersRestServiceController {
         String newKey = requestedDeviceKey(session, userId, hasDevice, action);
         if (newKey == null) return prop.getText("user.gauth.reload");
 
+        boolean allowPasswordlessEnrollment = Constants.getBoolean("2factorAuthAllowEnrollmentWithoutPassword");
         String storedPassword = null;
-        if (!hasDevice) {
+        if (!hasDevice && !allowPasswordlessEnrollment) {
             String password = request.getParameter("password");
             storedPassword = userDetailsRepository.getPasswordByUserId(userId);
             if (Tools.isEmpty(password) || Tools.isEmpty(storedPassword)
@@ -96,9 +97,15 @@ public class UsersRestServiceController {
         // Allow corrections in the same dialog, but consume the CSRF token before committing a change.
         if (!CSRF.verifyTokenAndDeleteIt(request)) return prop.getText("components.csrfError");
         session.removeAttribute(PENDING_DEVICE);
-        // Reject stale requests if the verified credential has since changed.
-        int updated = hasDevice ? userDetailsRepository.changeMobileDevice(userId, newKey, currentKey)
-                : userDetailsRepository.enrollMobileDevice(userId, newKey, storedPassword);
+        // Enrollment must never overwrite a device registered while the dialog was open.
+        int updated;
+        if (hasDevice) {
+            updated = userDetailsRepository.changeMobileDevice(userId, newKey, currentKey);
+        } else if (allowPasswordlessEnrollment) {
+            updated = userDetailsRepository.enrollMobileDeviceWithoutPassword(userId, newKey);
+        } else {
+            updated = userDetailsRepository.enrollMobileDevice(userId, newKey, storedPassword);
+        }
         return updated == 1 ? "" : prop.getText("user.gauth.reload");
     }
 

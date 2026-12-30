@@ -66,7 +66,9 @@ Následne v okne zaškrtnite možnosť **Povoliť dvojstupňové overovanie**, �
 
 ![](2fa_part_4.png)
 
-Zadajte **aktuálne heslo** do WebJET-u a **šesťmiestny kód z novej aplikácie**. Nastavenie potvrďte tlačidlom **OK**. Na dokončenie nastavenia máte 10 minút od zobrazenia QR kódu. Ak čas uplynie, obnovte stránku a naskenujte nový QR kód.
+Zadajte **aktuálne heslo** do WebJET-u a **šesťmiestny kód z novej aplikácie**. Ak správca povolil [zapnutie bez opätovného zadania hesla](../../sysadmin/pentests/README.md#pravidlá-hesiel) (`2factorAuthAllowEnrollmentWithoutPassword=true`), pole pre heslo sa nezobrazí. Kód z aplikácie zadajte vždy.
+
+Nastavenie potvrďte tlačidlom **OK**. Na dokončenie nastavenia máte 10 minút od zobrazenia QR kódu. Ak čas uplynie, obnovte stránku a naskenujte nový QR kód.
 
 ### Výmena zariadenia a vypnutie overovania
 

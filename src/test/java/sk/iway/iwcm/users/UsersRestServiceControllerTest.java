@@ -22,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -104,6 +105,31 @@ class UsersRestServiceControllerTest {
             assertEquals("logon.err.wrongPass", controller.setGauth("enable", request));
             logon.verify(() -> LogonTools.setLoginBlocked(request));
             verify(users, never()).enrollMobileDevice(any(), any(), any());
+            verify(users, never()).enrollMobileDeviceWithoutPassword(any(), any());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void passwordlessEnrollmentStillRequiresTheIssuedCodeAndAnEmptyDevice(int updated) {
+        constants.when(() -> Constants.getBoolean("2factorAuthAllowEnrollmentWithoutPassword")).thenReturn(true);
+        String issued = new JSONObject(controller.getGauthNew(request)).getString("secret");
+        when(users.enrollMobileDeviceWithoutPassword(37L, issued)).thenReturn(updated);
+        try (var codes = mockConstruction(GoogleAuthenticator.class, (auth, context) ->
+                when(auth.authorize(issued, 123456)).thenReturn(true))) {
+            request.setParameter("newCode", "654321");
+            assertEquals("admin.logon.2fa.wrongCode", controller.setGauth("enable", request));
+            verify(users, never()).enrollMobileDeviceWithoutPassword(any(), any());
+            csrf.verify(() -> CSRF.verifyTokenAndDeleteIt(request), never());
+
+            request.setParameter("newCode", "123456");
+            assertEquals(updated == 1 ? "" : "user.gauth.reload", controller.setGauth("enable", request));
+            verify(users).enrollMobileDeviceWithoutPassword(37L, issued);
+            verify(users, never()).getPasswordByUserId(any());
+            verify(users, never()).getPasswordSaltByUserId(any());
+            verify(users, never()).enrollMobileDevice(any(), any(), any());
+            csrf.verify(() -> CSRF.verifyTokenAndDeleteIt(request));
+            assertEquals("user.gauth.reload", controller.setGauth("enable", request));
         }
     }
 
@@ -129,9 +155,10 @@ class UsersRestServiceControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void replacementRequiresBothDevices(boolean mandatory) {
+    @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+    void replacementRequiresBothDevices(boolean mandatory, boolean allowPasswordlessEnrollment) {
         constants.when(() -> Constants.getBoolean("isGoogleAuthRequiredForAdmin")).thenReturn(mandatory);
+        constants.when(() -> Constants.getBoolean("2factorAuthAllowEnrollmentWithoutPassword")).thenReturn(allowPasswordlessEnrollment);
         when(users.getMobileDeviceByUserId(37L)).thenReturn("current");
         String issued = new JSONObject(controller.getGauthNew(request)).getString("secret");
         when(users.changeMobileDevice(37L, issued, "current")).thenReturn(1);
@@ -170,8 +197,10 @@ class UsersRestServiceControllerTest {
         }
     }
 
-    @Test
-    void onlyTheCurrentDeviceCanDisableOptionalVerification() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyTheCurrentDeviceCanDisableOptionalVerification(boolean allowPasswordlessEnrollment) {
+        constants.when(() -> Constants.getBoolean("2factorAuthAllowEnrollmentWithoutPassword")).thenReturn(allowPasswordlessEnrollment);
         when(users.getMobileDeviceByUserId(37L)).thenReturn("current");
         when(users.changeMobileDevice(37L, "", "current")).thenReturn(1);
         try (var codes = mockConstruction(GoogleAuthenticator.class, (auth, context) ->
@@ -255,6 +284,7 @@ class UsersRestServiceControllerTest {
         assertFalse(controller.setGauth(action, request).isEmpty());
         verify(users, never()).updateMobileDeviceByUserId(any(), any());
         verify(users, never()).enrollMobileDevice(any(), any(), any());
+        verify(users, never()).enrollMobileDeviceWithoutPassword(any(), any());
         verify(users, never()).changeMobileDevice(any(), any(), any());
     }
 }

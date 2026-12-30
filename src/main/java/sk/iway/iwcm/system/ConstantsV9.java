@@ -65,6 +65,8 @@ public class ConstantsV9 {
 				"Maximum number of input HTML characters processed by removeHtmlTagsKeepLength before stripping commands and tags. Excess input is truncated and logged; non-positive values use 2000000.");
 
 		Constants.setBoolean("2factorAuthEnabled", true, Constants.MOD_SECURITY, "Umoznuje vypnut moznost pridania 2factor autorizacie pre administratorov. Pouziva sa v pripade SSO integracie, kedy sa prihlasovania vykonava na externom serveri.");
+		Constants.setBoolean("2factorAuthAllowEnrollmentWithoutPassword", false, Constants.MOD_SECURITY,
+				"Allow all administrators, including local accounts, to enable two-factor authentication without re-entering their password. A code from the new device is still required.");
 
 		Constants.setString("seo.serpApiKey", "", Constants.MOD_STAT, "API kluc k SerpAPI pre vyhladavanie pozicii klucovych slov");
 		Constants.setInt("seo.serpApiGoogleMaxResult", 10, Constants.MOD_STAT, "Maximalny pocet zaznamov ktore ma Google vratit pri prehladavani pozicie SEO keywords");
