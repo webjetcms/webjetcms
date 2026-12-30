@@ -17,7 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -96,8 +96,16 @@ class AdminLogonControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void onlyCorrectSecondFactorCompletesLogin(boolean forcedPasswordChange) {
+    @CsvSource({
+        "false, , /admin/v9/",
+        "true, , /admin/v9/",
+        "false, /apps/news/admin/, /apps/news/admin/",
+        "true, /admin/v9/webpages/web-pages-list/?groupid=24, /admin/v9/webpages/web-pages-list/?groupid=24",
+        "false, /public/, /admin/v9/",
+        "true, https://example.test/, /admin/v9/"
+    })
+    void onlyCorrectSecondFactorCompletesLogin(boolean forcedPasswordChange, String target, String expected) {
+        request.getSession().setAttribute("adminAfterLogonRedirect", target);
         when(users.getMobileDeviceByUserId(37L)).thenReturn("test-device");
         assertEquals(TWO_FACTOR_FORM, startLogin(forcedPasswordChange));
         assertNotLoggedIn();
@@ -114,7 +122,7 @@ class AdminLogonControllerTest {
             assertNotLoggedIn();
 
             request.setParameter("token", "123456");
-            assertEquals("redirect:/admin/v9/", controller.submit(new UserForm(), null, new ModelMap(), request, response));
+            assertEquals("redirect:" + expected, controller.submit(new UserForm(), null, new ModelMap(), request, response));
             logon.verify(() -> LogonTools.setUserToSession(request.getSession(), pending));
             assertNull(request.getSession().getAttribute("adminUser_waitingForToken"));
             assertAdminContext();
@@ -130,10 +138,16 @@ class AdminLogonControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void loginWithoutSecondFactorStillCompletes(boolean forcedPasswordChange) {
+    @CsvSource({
+        "false, , /admin/v9/",
+        "true, , /admin/v9/",
+        "false, /admin/v9/webpages/web-pages-list/?groupid=24, /admin/v9/webpages/web-pages-list/?groupid=24",
+        "false, /public/, /admin/v9/"
+    })
+    void loginWithoutSecondFactorStillCompletes(boolean forcedPasswordChange, String target, String expected) {
+        request.getSession().setAttribute("adminAfterLogonRedirect", target);
         try (var stats = mockStatic(StatDB.class)) {
-            assertEquals("redirect:/admin/v9/", startLogin(forcedPasswordChange));
+            assertEquals("redirect:" + expected, startLogin(forcedPasswordChange));
             logon.verify(() -> LogonTools.setUserToSession(eq(request.getSession()), any(Identity.class)));
             assertAdminContext();
         }

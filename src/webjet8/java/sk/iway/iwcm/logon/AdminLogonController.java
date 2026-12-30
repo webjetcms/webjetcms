@@ -298,6 +298,10 @@ public class AdminLogonController {
         initializeAdminContext(user, request, response);
         StatDB.addAdmin(request);
 
+        return getAfterLogonRedirect(session);
+    }
+
+    private static String getAfterLogonRedirect(HttpSession session) {
         String adminAfterLogonRedirect = (String)session.getAttribute("adminAfterLogonRedirect");
         if (Tools.isNotEmpty(adminAfterLogonRedirect)) {
             if (adminAfterLogonRedirect.startsWith("/admin/v9/") || adminAfterLogonRedirect.startsWith("/admin/approve") ||
@@ -494,6 +498,7 @@ public class AdminLogonController {
                     sessionUserAfterToken.setMobileDevice(currentCode);
                 }
                 initializeAdminContext(sessionUserAfterToken, request, response);
+                return getAfterLogonRedirect(session);
             }
 
             return "redirect:/admin/v9/";
