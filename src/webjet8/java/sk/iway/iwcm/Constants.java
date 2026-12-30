@@ -56,6 +56,10 @@ public class Constants {
 
 	public static final String MOD_OBSOLETE = "obsolete";
 
+	static final List<String> XSRF_PIXLR_REFERERS = List.of("pixlr.com", "%.pixlr.com");
+	static final List<String> XSRF_GOOGLE_REFERERS = List.of("%.google.com", "%.google.sk", "%.google.cz",
+			"%.google.at", "%.google.hu", "%.google.pl", "%.google.de", "%.google.com.ua");
+
 	static {
 		clearValues();
 	}
@@ -1099,7 +1103,8 @@ public class Constants {
 		setBoolean("luceneUpdateSpellCheck", false, MOD_SEARCH + ";" + MOD_SECURITY,
 				"Ak je true a dany vyraz sa nenajde prida sa do slovnika, vyrazne spomaluje vyhladavanie kvoli reindexacii slovnika po pridani slovicka");
 		setString("xsrfReferers",
-				SERVER_NAME_MACRO + ",iwcm.interway.sk,cdn.pixlr.com,%pixlr.com,%.google.com,%.google.%,%.seznam.cz,docs.webjetcms.sk,docs.webjetcms.com",
+				SERVER_NAME_MACRO + ",iwcm.interway.sk,cdn.pixlr.com," + String.join(",", XSRF_PIXLR_REFERERS)
+						+ "," + String.join(",", XSRF_GOOGLE_REFERERS) + ",%.seznam.cz,docs.webjetcms.sk,docs.webjetcms.com",
 				MOD_SECURITY,
 				"Ochrana pred XSRF. Zoznam trusted serverov oddelenych ciarkou, ak je prazdne, ochrana je vypnuta, SERVER_NAME_MACRO sa pri kontrole nahradi za aktualny server");
 		setString("adminLogonMethod", "", "user;config",

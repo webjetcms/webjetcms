@@ -61,7 +61,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 
 	protected String[] groupsParams;
 	String groups = "1";
-	boolean admin = false;
+	boolean importAdmins = false;
 	boolean authEmailSend;
 
 	boolean emailUniqueOverwrite = false;
@@ -126,10 +126,25 @@ public class ImportUsersXLS extends ExcelImportJXL
 		}
 		if ("yes".equals(request.getParameter("admin")))
 		{
-			admin = true;
+			importAdmins = true;
 		}
 
 		user = UsersDB.getCurrentUser(request);
+	}
+
+	private boolean canEditAdmins()
+	{
+		return user != null && user.isAdmin() && user.isEnabledItem("users.edit_admins");
+	}
+
+	@Override
+	public void doImport(String sheetName, Prop prop)
+	{
+		if (importAdmins && !canEditAdmins())
+		{
+			throw new SecurityException(prop.getText("datatables.accessDenied.title.js"));
+		}
+		super.doImport(sheetName, prop);
 	}
 
 	@Override
@@ -201,7 +216,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 			if (emailUnique)
 			{
 				//	zisti ci uz taky user v DB nie je
-				ps = db_conn.prepareStatement("SELECT user_id, user_groups FROM  users WHERE email=?" + UsersDB.getDomainIdSqlWhere(true));
+				ps = db_conn.prepareStatement("SELECT user_id, user_groups, is_admin FROM  users WHERE email=?" + UsersDB.getDomainIdSqlWhere(true));
 				ps.setString(1, email);
 				rs = ps.executeQuery();
 				allreadyExists = false;
@@ -211,6 +226,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 				{
 					UserDetails usr = new UserDetails();
 					usr.setUserId(rs.getInt("user_id"));
+					usr.setAdmin(rs.getBoolean("is_admin"));
 					usr.setUserGroupsIds(DB.getDbString(rs, "user_groups"));
 					allreadyExistsUsers.add(usr);
 					allreadyExists = true;
@@ -221,6 +237,12 @@ public class ImportUsersXLS extends ExcelImportJXL
 				//fixni im IDecka
 				for (UserDetails usr : allreadyExistsUsers)
 				{
+					if (usr.isAdmin() && !canEditAdmins())
+					{
+						printlnError(prop.getText("datatables.accessDenied.title.js"), rowCounter);
+						continue;
+					}
+
 					UsersDB.addUserGroups(usr, groupsParams);
 
 					//uprav im nastavenia - ziadost SPSS pre hromadny email
@@ -326,7 +348,7 @@ public class ImportUsersXLS extends ExcelImportJXL
 			else
 				ps.setString(5, pass.encrypt(password));
 
-			ps.setBoolean(6, admin);
+			ps.setBoolean(6, importAdmins);
 
 			if (Tools.isNotEmpty(getValue(row, "userGroups"))) {
 				this.groups = "1";
