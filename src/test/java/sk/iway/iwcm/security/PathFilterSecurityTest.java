@@ -301,24 +301,38 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         "GET,put,1,,false,false",
         "GET,mkfile,1,,false,false",
         "GET,mkdir,1,,false,false",
+        "GET,rm,1,,false,false",
         "GET,zipdl,1,,false,false",
         "GET,zipdl,1,,true,true",
+        "POST,put,1,,false,false",
         "POST,put,0,,true,true"
     })
     void elfinderRequiresTrustedReferer(String method, String command, String download, String userAgent,
-                                       boolean sameOrigin, boolean allowed) {
+                                       boolean sameOrigin, boolean allowed) throws Exception {
         String path = "/admin/elfinder-connector/";
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
-        request.setAttribute("path_filter_orig_path", path);
+        request.setServletPath(path);
         request.setParameter("cmd", command);
         request.setParameter("download", download);
         if (userAgent != null) request.addHeader("User-Agent", userAgent);
-        if (sameOrigin) request.addHeader("Referer", "http://localhost/admin/v9/elfinder/");
+        if (sameOrigin) request.addHeader("Referer", "http://localhost/admin/v9/files/index/");
         Identity user = new Identity();
         user.setAdmin(true);
         request.getSession().setAttribute(Constants.USER_KEY, user);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
         try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
-            assertEquals(allowed, PathFilter.checkWebAccess(request, path));
+            filterWithoutDomainRedirects(request, response, chain);
+        }
+
+        if (allowed) {
+            assertEquals(200, response.getStatus());
+            assertNull(response.getForwardedUrl());
+            verify(chain).doFilter(request, response);
+        } else {
+            assertEquals(403, response.getStatus());
+            assertEquals("/403.jsp", response.getForwardedUrl());
+            verifyNoInteractions(chain);
         }
     }
 
