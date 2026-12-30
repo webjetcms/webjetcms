@@ -966,7 +966,7 @@ public class Constants {
 		setInt("passwordResetValidityInMinutes", 30, mods(MOD_SECURITY, MOD_USER),
 				"Ak sa na šifrovanie hesla použije SHA512, tento parameter určuje, ako dlho je platný token na zmenu hesla");
 		setString("passwordResetAllowedHosts", "", mods(MOD_SECURITY, MOD_USER),
-				"Additional hostnames allowed in password reset links, separated by commas. Use exact names without scheme, port or path.");
+				"Additional hostnames allowed in password reset and registration verification links, separated by commas. Use exact names without scheme, port or path.");
 
 		setString("jpaAddPackages", "", "jpa;performance", "Čiarkou oddelené zoznamy balíčkov, kde sa hľadajú JPA Beany");
 

@@ -6,34 +6,30 @@ import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.ui.ModelMap;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import sk.iway.Password;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.AdminlogBean;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
-import sk.iway.iwcm.InitServlet;
-import sk.iway.iwcm.InitServlet.LicenseDomainMatch;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsEntity;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.UserForm;
@@ -122,58 +118,12 @@ public class UserChangePasswordService {
 	}
 
     static String getPasswordResetBaseHref(HttpServletRequest request) {
-        return getPasswordResetBaseHref(request, isAdminSection(request));
+        return UserTools.getTrustedBaseHref(request, isAdminSection(request));
     }
 
     /** The dashboard request does not carry the login form's admin-section attribute. */
     public static boolean isAdminPasswordResetAvailable(HttpServletRequest request) {
-        return Tools.isNotEmpty(Constants.getString("sendPasswordMethod")) || getPasswordResetBaseHref(request, true) != null;
-    }
-
-    private static String getPasswordResetBaseHref(HttpServletRequest request, boolean admin) {
-        String server = Constants.getString("httpServerName");
-        String host = null;
-        String contextPath = "";
-        if (Tools.isEmpty(server)) {
-            if (request == null) return null;
-            host = Tools.getServerName(request, false);
-            if (Tools.isEmpty(host) || !isAllowedResetHost(request, host, admin)) return null;
-            server = host;
-            contextPath = request.getContextPath();
-        }
-
-        try {
-            URI base = URI.create(server.contains("://") ? server : "https://" + server);
-            if (base.getHost() == null || base.getUserInfo() != null || base.getQuery() != null || base.getFragment() != null) return null;
-            if (host != null && !host.equalsIgnoreCase(base.getHost())) return null;
-            if (!"https".equalsIgnoreCase(base.getScheme()) && !"http".equalsIgnoreCase(base.getScheme())) return null;
-            // Explicit and allowlisted hosts use only configured ports.
-            int port = Constants.getInt("httpServerPort");
-            UriComponentsBuilder url = UriComponentsBuilder.fromUri(base);
-            if (base.getPort() < 0 && port > 0 && port != 80) url.port(port);
-            if (!"/".equals(contextPath)) url.path(contextPath);
-            return url.build(true).toUriString();
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
-    private static boolean isAllowedResetHost(HttpServletRequest request, String host, boolean admin) {
-        if (matchesHost(host, Constants.getString("passwordResetAllowedHosts"))) return true;
-        String adminHosts = admin ? Constants.getString("multiDomainAdminHost") : "";
-        if (Tools.isNotEmpty(adminHosts)) return matchesHost(host, adminHosts);
-        if (InitServlet.checkLicenseDomain(host) == LicenseDomainMatch.MATCH) return true;
-        if (!Constants.getBoolean("multiDomainEnabled")) return false;
-
-        // Aliases are trusted only if they resolve to a registered site domain.
-        List<String> domains = GroupsDB.getInstance().getAllDomainsList();
-        if (domains.isEmpty()) return false;
-        String domain = Tools.getServerName(request);
-        return domains.stream().anyMatch(domain::equalsIgnoreCase);
-    }
-
-    private static boolean matchesHost(String host, String hosts) {
-        return Arrays.stream(Tools.getTokens(hosts, ",")).anyMatch(host::equalsIgnoreCase);
+        return Tools.isNotEmpty(Constants.getString("sendPasswordMethod")) || UserTools.getTrustedBaseHref(request, true) != null;
     }
 
     private static boolean isAdminSection(HttpServletRequest request) {
@@ -299,6 +249,7 @@ public class UserChangePasswordService {
 				setFromEmail(fromEmail).
 				setFromName(fromName).
 				addRecipient(newestUser.getEmail()).
+				setBaseHref(baseHref).
 				setSubject(subject).
 				setMessage(text).
 				send();
