@@ -32,7 +32,7 @@ Zadajte svoju **e-mailovú adresu** alebo **prihlasovacie meno**. Žiadosť odo�
 
 Skontrolujte priečinok s nevyžiadanou poštou. Ak e-mail nenájdete ani tam, pošlite správcovi webu adresu prihlasovacej stránky, z ktorej ste požiadali o obnovu hesla.
 
-Ak má WebJET pre daný formulár [zoznam povolených domén](../../../sysadmin/pentests/README.md#pravidlá-hesiel), odošle e-mail len vtedy, keď **odkaz na obnovu hesla smeruje na povolenú doménu**. Platí to pre administráciu aj zákaznícku zónu.
+WebJET odošle e-mail len vtedy, keď **odkaz na obnovu hesla smeruje na [dôveryhodnú doménu](../../../sysadmin/pentests/README.md#pravidlá-hesiel)**. Ak nie je nastavená žiadna dôveryhodná doména, e-mail neodošle. Platí to pre administráciu aj zákaznícku zónu.
 
 Ak v zozname chýba doména prihlasovacej stránky, **správca webu** ju doplní do premennej `passwordResetAllowedHosts` v časti [Nastavenia > Konfigurácia](../../../admin/setup/configuration/README.md). Uvádza sa presný názov domény bez protokolu, portu a cesty. Viac domén oddeľte čiarkou, napr. `cms.domena.sk,portal.domena.sk`.
 

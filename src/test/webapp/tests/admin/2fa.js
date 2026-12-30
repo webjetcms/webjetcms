@@ -1,95 +1,12 @@
 Feature('admin.2fa');
 
-const http = require('http');
-const crypto = require('crypto');
+const { confirmEnrollment, getOTP } = require('../../pages/TwoFactor');
 
 var randomLogin;
 const passwordRequirementsErr_nonAdmin = 'Vaše heslo nespĺňa bezpečnostné nastavenia aplikácie';
 
-function base32tohex(base32) {
-	let base32chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-	let bits = '';
-	let hex = '';
-	for (let i = 0; i < base32.length; i++) {
-		let val = base32chars.indexOf(base32.charAt(i).toUpperCase());
-		bits += (Array(5).fill(0).join('') + val.toString(2)).slice(-5);
-	}
-	for (let i = 0; i < bits.length - 3; i += 4) {
-		let chunk = bits.substr(i, 4);
-		hex = hex + parseInt(chunk, 2).toString(16);
-	}
-	return hex;
-}
 
-function getOTP(secretValue) {
-	var mssg = Buffer.from((Array(16).fill(0).join('') + (Math.floor(Math.round(new Date().getTime() / 1000) / 30)).toString(16)).slice(-16), 'hex');
-	var key = Buffer.from(base32tohex(secretValue), 'hex');
-	var hmac = crypto.createHmac('sha1', key);
-	hmac.setEncoding('hex');
-	hmac.update(mssg);
-	hmac.end();
-	hmac = hmac.read();
-	return ((parseInt((hmac.substr(parseInt(hmac.slice(-1), 16) * 2, 8)), 16) & 2147483647) + '').slice(-6);
-}
-
-/**
- * Parse data:image/png URL to file data
- * @param {*} dataurl
- * @returns
- */
-function dataURLtoFile(dataurl) {
-  var arr = dataurl.split(','),
-      mime = arr[0].match(/:(.*?);/)[1],
-      bstr = atob(arr[arr.length - 1]),
-      n = bstr.length,
-      u8arr = new Uint8Array(n);
-  while(n--){
-      u8arr[n] = bstr.charCodeAt(n);
-  }
-  return u8arr;
-}
-
-/**
- * Make HTTP request to verify QR code
- * @param {*} qrCodeImageData
- * @returns
- */
-function doRequest(qrCodeImageData) {
-  return new Promise(function (resolve, reject) {
-    const file = dataURLtoFile(qrCodeImageData);
-    const options = {
-      hostname: 'api.qrserver.com',
-      port: 80,
-      path: '/v1/read-qr-code/',
-      method: 'POST',
-      headers: {
-        'Content-Type': 'multipart/form-data; boundary=boundary',
-      },
-    };
-    const req = http.request(options, (res) => {
-      let responseData = '';
-      res.on('data', (chunk) => {
-        responseData += chunk;
-      });
-
-      res.on('end', () => {
-        resolve(responseData);
-      });
-    });
-    req.write(
-      `--boundary\r\nContent-Disposition: form-data; name="file"; filename="frame.png"\r\nContent-Type: image/png\r\n\r\n`
-    );
-    req.write(file);
-    req.end(`\r\n--boundary--`);
-    req.on('error', (error) => {
-      console.log("Request error:");
-      console.error(error);
-      resolve(error);
-    });
-  });
-}
-
-Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
+Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document }) =>{
     I.say('Prihlasenie sa ako admin');
     I.relogin('admin');
     I.amOnPage('/admin/v9/users/user-list/');
@@ -101,7 +18,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     I.clickCss("td.dt-select-td:first-child");
     I.clickCss('button.btn-duplicate');
     DTE.waitForEditor();
-    randomLogin = 'testerga' + I.getRandomText();
+    randomLogin = 'autotest-2fa-' + I.getRandomText();
     I.fillField('#DTE_Field_editorFields-login', randomLogin);
     I.fillField('#DTE_Field_password', secret(I.getDefaultPassword()));
     DTE.save();
@@ -113,31 +30,18 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     I.say('Zapnutie dvojstupňového overovania');
     I.amOnPage("/admin/v9/");
     I.clickCss("#dropdownMenuUser");
+    const tabs = await I.grabNumberOfOpenTabs();
     I.click(locate("li").withText("Dvojstupňové overovanie"));
-    I.wait(1);
+    await Document.waitForTab(tabs + 1);
     I.switchToNextTab();
-    I.waitForElement('#gauthCheckbox', 10);
+    I.waitForEnabled('#gauthCheckbox', 10);
     I.clickCss('#gauthCheckbox');
 
-    I.say('Overenie QR kódu');
-    I.seeElement('img[alt="Scan me!"]');
-
-    I.wait(2);
-
-    //
-    I.say("Verify QR code is valid");
-
-    const secretValue = await I.grabTextFrom('#secret');
-    I.say("secret: "+secretValue);
-
-    const qrCodeImageData = await I.grabAttributeFrom('img[alt="Scan me!"]', 'src');
-    let responseData = await doRequest(qrCodeImageData);
-    I.say("RESPONSE: "+responseData);
-    const responseObj = JSON.parse(responseData);
-    let qrCodeData = responseObj[0].symbol[0].data;
-    I.assertContain(qrCodeData, secretValue, 'Pri testovaní zobrazenia QR kódu sa nenašiel kľúč v kóde');
-
-    I.clickCss("#btnOK");
+    I.waitForVisible('#currentPassword', 10);
+    I.seeElement('#newCode');
+    I.dontSeeElement('#currentCode');
+    const secretValue = await confirmEnrollment(I);
+    await Document.waitForTab(tabs);
 
     //
     I.say('Overenie dvojstupňového overovania');
@@ -160,7 +64,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
 
     //
     I.say('Prihlasujem so správnym kódom');
-    I.fillField('token', getOTP(secretValue));
+    I.fillField('token', secret(getOTP(secretValue)));
     I.clickCss('#login-submit');
 
     //
@@ -170,7 +74,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     while (errorShown > 0 && failsafeCounter < 5) {
       I.say("Re-entering OTP, attempt " + (failsafeCounter + 1));
       I.wait(10);
-      I.fillField('token', getOTP(secretValue));
+      I.fillField('token', secret(getOTP(secretValue)));
       I.clickCss('#login-submit');
       failsafeCounter++;
       errorShown = await I.grabNumberOfVisibleElements("#login div.alert-danger");

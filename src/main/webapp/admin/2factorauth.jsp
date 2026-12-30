@@ -1,168 +1,130 @@
-<%@page import="sk.iway.iwcm.system.context.ContextFilter"%>
-<%@page import="java.util.HashMap"%>
-<%@page import="java.util.Map"%>
-<%@page import="sk.iway.iwcm.io.IwcmFile"%>
-<%
-sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
-%><%@ page pageEncoding="utf-8" import="sk.iway.iwcm.*,sk.iway.iwcm.users.*,sk.iway.iwcm.doc.*" %>
-<%@ taglib uri="/WEB-INF/iway.tld" prefix="iway" %>
+<%@ page pageEncoding="utf-8" import="sk.iway.iwcm.Constants,sk.iway.iwcm.system.stripes.CSRF" %>
 <%@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
-<%@
-taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
-<%@page import="java.util.Arrays"%>
-<%@page import="java.util.List"%>
-
-<%
-
-GroupsDB groupsDB = GroupsDB.getInstance();
-
-boolean hasCustomSettings = false;
-String customSettingsPath = "/components/"+Constants.getInstallName()+"/admin/admin_user_settings.jsp";
-IwcmFile settingsFile = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(customSettingsPath));
-%>
-
 <%
 request.setAttribute("cmpName", "users.gauth");
 %>
 <%@ include file="layout_top_dialog.jsp" %>
 
 <script type="text/javascript" src="/admin/scripts/qrcode.js"></script>
-<script type="text/javascript">
 
-	resizeDialog(990, 680);
-
-</script>
-
-<style>
-#btnCancel{
-	display:none;
-}
-.disItems
-{
-	width: 250px;
-	height:345px;
-}
-</style>
-
-<link type="text/css" rel="stylesheet" media="screen" href="/admin/css/tabpane-luna.css" />
-<style type="text/css">
-table.sort_table td { vertical-align: top;}
-</style>
-
-<script type="text/javascript" src="/components/form/check_form.js"></script>
-
-<div class="padding10" style="min-width: 800px; min-height: 400px;">
-
-		<br>
-
-		<p><iwcm:text key="user.gauth.instructions"/></p>
-
-		<table cellspacing="0" cellpadding="1">
-            <tr>
-                <td nowrap="nowrap"><label><input type="checkbox" id="gauthCheckbox"/> <iwcm:text key="user.gauth.enable"/></label></td>
-            </tr><tr>
-                <td nowrap="nowrap"><div id="qrImage"></div></td>
-            </tr><tr>
-                <td nowrap="nowrap" id="instructions"></td>
-            </tr><tr>
-                <td nowrap="nowrap" id="scratchCodeCell" style="display: none"><iwcm:text key="user.gauth.scratchCode"/> <span id="scratchCode"></span></td>
-            </tr>
-		</table>
-        <span id="secret"></span>
-
-        <p id="okToConfirm" style="display: none">
-            <strong><iwcm:text key="user.gauth.clickOkToConfirm"/></strong>
+<div class="padding10">
+    <p><iwcm:text key="user.gauth.instructions"/></p>
+    <p>
+        <label><input type="checkbox" id="gauthCheckbox" disabled/> <iwcm:text key="user.gauth.enable"/></label>
+        <button type="button" class="btn btn-default" id="replaceDevice" style="display:none"><iwcm:text key="user.gauth.replace"/></button>
+    </p>
+    <div id="deviceSetup" style="display:none">
+        <div id="qrImage"></div>
+        <p><iwcm:text key="user.gauth.instructions2"/> <strong id="secret"></strong></p>
+    </div>
+    <form id="gauthForm" method="post" action="/admin/users/2factorauth" style="display:none">
+        <%=CSRF.getCsrfTokenInputFiled(session)%>
+        <input type="hidden" name="action" id="gauthAction"/>
+        <p id="passwordRow">
+            <label for="currentPassword"><iwcm:text key="user.gauth.currentPassword"/></label>
+            <input id="currentPassword" name="password" disabled type="password" autocomplete="current-password" required/>
         </p>
-
+        <p id="currentCodeRow">
+            <label for="currentCode"><iwcm:text key="user.gauth.currentCode"/></label>
+            <input id="currentCode" name="currentCode" disabled type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required/>
+        </p>
+        <p id="newCodeRow">
+            <label for="newCode"><iwcm:text key="user.gauth.newCode"/></label>
+            <input id="newCode" name="newCode" disabled type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required/>
+        </p>
+        <strong><iwcm:text key="user.gauth.clickOkToConfirm"/></strong>
+    </form>
+    <p id="gauthError" role="alert" class="text-danger" style="display:none"></p>
+    <span id="reloadMessage" style="display:none"><iwcm:text key="user.gauth.reload"/></span>
 </div>
 
-<script type="text/javascript" src="/components/_common/javascript/jquery.cookie.js"></script>
 <script type="text/javascript">
+resizeDialog(990, 720);
 
-//var tabPaneUsers = new WebFXTabPane(document.getElementById("tab-pane-useredit") ,true);
-
-function Ok()
-{
-    $.ajax({
-        url: "/admin/users/2factorauth",
-		method : "POST",
-		data : {
-            "secret" : $("#secret").text(),
-            "__token": "<%=sk.iway.iwcm.system.stripes.CSRF.getCsrfToken(session, true)%>"
-        },
-        success: function (response) {
-            if (response == ""){
-                window.close();
-            } else {
-                window.alert(response);
-            }
-        },
-        error: function (xhr, ajaxOptions, thrownError) {
-            alert(xhr.status);
-            alert(thrownError);
-        }
-    });
+// The dialog's OK button is outside the form.
+function Ok() {
+    document.getElementById("gauthForm").requestSubmit();
 }
 
-$(document).ready(function()
-{
-    $("#scratchCodeCell").hide();
-    $("#secret").hide();
-    $.ajax({
-        url: "/admin/users/2factorauth",
-    }).done(function(msg) {
-        if (msg == ""){
-            $("#gauthCheckbox").prop( "checked", false );
-        }else{
-            $("#secret").text(msg);
-            $("#gauthCheckbox").prop( "checked", true );
-        }
+$(function() {
+    const form = $("#gauthForm");
+    const endpoint = form.attr("action");
+    const checkbox = $("#gauthCheckbox");
+    const required = <%=Constants.getBoolean("isGoogleAuthRequiredForAdmin")%>;
+    let enabled = false;
+    let busy = true;
+
+    function setBusy(value) {
+        busy = value;
+        $("#btnOk, #replaceDevice").prop("disabled", busy);
+        checkbox.prop("disabled", busy || (enabled && required));
+        if ($.uniform) $.uniform.update("#gauthCheckbox");
+    }
+
+    function showReloadMessage() {
+        $("#gauthError").text($("#reloadMessage").text()).show();
+    }
+
+    function showField(row, active) {
+        $(row).toggle(active).find("input").prop("disabled", !active);
+    }
+
+    function selectAction(action) {
+        const setup = action === "enable" || action === "replace";
+        form[0].reset();
+        $("#gauthAction").val(action);
+        $("#gauthError, #deviceSetup").hide();
+        $("#qrImage").empty().removeAttr("title");
+        $("#secret").empty();
+        $("#replaceDevice").toggle(enabled && !action);
+        form.toggle(!!action);
+        showField("#passwordRow", action === "enable");
+        showField("#currentCodeRow", action === "disable" || action === "replace");
+        showField("#newCodeRow", setup);
+
+        if (!setup) return;
+        setBusy(true);
+        $.ajax({url: endpoint + "New", cache: false, dataType: "json"}).done(function(data) {
+            $("#deviceSetup").show();
+            $("#secret").text(data.secret);
+            new QRCode(document.getElementById("qrImage"), {
+                text: data.url, width: 240, height: 240, correctLevel: QRCode.CorrectLevel.H
+            });
+            setBusy(false);
+        }).fail(showReloadMessage);
+    }
+
+    form.on("submit", function(event) {
+        event.preventDefault();
+        if (busy) return;
+        if (!$("#gauthAction").val()) return window.close();
+
+        setBusy(true);
+        $("#gauthError").hide();
+        $.post(endpoint, form.serialize(), function(message) {
+            if (message === "") return window.close();
+            form[0].reset();
+            $("#gauthError").text(message).show();
+            setBusy(false);
+        }, "text").fail(showReloadMessage);
     });
 
-   $("#gauthCheckbox").change(function() {
+    checkbox.on("change", function() {
+        if (this.checked === enabled) selectAction("");
+        else selectAction(this.checked ? "enable" : "disable");
+    });
+    $("#replaceDevice").on("click", function() {
+        selectAction("replace");
+    });
 
-       if($("#secret").text() == ""){
-
-           $.ajax({
-               url: "/admin/users/2factorauthNew",
-               method: "GET",
-           }).done(function(msg) {
-			   data = jQuery.parseJSON(msg);
-
-			   $("#qrImage").show();
-               var qrcode = new QRCode(document.getElementById("qrImage"), {
-                    text: data.url,
-                    width: 300,
-                    height: 300,
-                    colorDark : "#000000",
-                    colorLight : "#ffffff",
-                    correctLevel : QRCode.CorrectLevel.H
-                });
-
-			   //not used anymore $("#scratchCodeCell").show();
-			   $("#scratchCode").text(data.scratch);
-			   $("#secret").text(data.secret);
-               $("#gauthCheckbox").prop( "checked", true );
-
-               $("#instructions").html("<iwcm:text key='user.gauth.instructions2'/> "+data.secret);
-
-               $("#okToConfirm").show();
-           });
-	   }else{
-           $("#gauthCheckbox").prop( "checked", false );
-           $("#qrImage").html("");
-           $("#qrImage").hide();
-           $("#scratchCodeCell").hide();
-           $("#scratchCode").text("");
-           $("#secret").text("");
-           $("#instructions").html("");
-
-	   }
-
-
- 		});
-
-
+    setBusy(true);
+    $.ajax({url: endpoint, cache: false, dataType: "text"}).done(function(status) {
+        if (status !== "" && status !== "true") return showReloadMessage();
+        enabled = status === "true";
+        checkbox.prop("checked", enabled);
+        selectAction("");
+        setBusy(false);
+    }).fail(showReloadMessage);
 });
 </script>
 

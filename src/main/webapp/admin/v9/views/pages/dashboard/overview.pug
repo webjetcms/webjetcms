@@ -90,6 +90,9 @@ block content
             vueOverviewApp.mount("#webjet-overview-dashboard");
 
             let container = "toast-container-overview";
+            if ([(${showPasswordResetWarning==true})]) {
+                WJ.notify("warning", "[[\#{text.warning}]]", "[[\#{overview.passwordReset.warning}]]", 0, [], false, container);
+            }
             if ([(${show2FARecommendation==true})]) {
                 WJ.notify("info", "[[\#{user.gauth.title}]]", "[[\#{overview.2fa.warning}]]", 0, [
                     {

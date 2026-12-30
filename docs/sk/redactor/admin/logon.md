@@ -66,7 +66,13 @@ Následne v okne zaškrtnite možnosť **Povoliť dvojstupňové overovanie**, �
 
 ![](2fa_part_4.png)
 
-!>**Upozornenie:** nezabudnite stlačiť **OK** pre uloženie nastavenia.
+Zadajte **aktuálne heslo** do WebJET-u a **šesťmiestny kód z novej aplikácie**. Nastavenie potvrďte tlačidlom **OK**. Na dokončenie nastavenia máte 10 minút od zobrazenia QR kódu. Ak čas uplynie, obnovte stránku a naskenujte nový QR kód.
+
+### Výmena zariadenia a vypnutie overovania
+
+Ak prechádzate na nový telefón, ponechajte si prístup k pôvodnej aplikácii. V nastavení dvojstupňového overovania kliknite na **Vymeniť zariadenie**. Naskenujte QR kód novým telefónom, zadajte kódy z pôvodného aj nového zariadenia a kliknite na **OK**. Pôvodné nastavenie zostáva platné až do potvrdenia zmeny.
+
+Ak chcete dvojstupňové overovanie vypnúť, zrušte zaškrtnutie možnosti **Povoliť dvojstupňové overovanie**, zadajte kód z aktuálneho zariadenia a kliknite na **OK**. Ak je overovanie povinné, môžete zariadenie vymeniť, ale overovanie sa nedá vypnúť.
 
 ### Prihlásenie so zadaním kódu
 

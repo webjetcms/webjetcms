@@ -122,36 +122,24 @@ public class UserChangePasswordService {
 	}
 
     static String getPasswordResetBaseHref(HttpServletRequest request) {
+        return getPasswordResetBaseHref(request, isAdminSection(request));
+    }
+
+    /** The dashboard request does not carry the login form's admin-section attribute. */
+    public static boolean isAdminPasswordResetAvailable(HttpServletRequest request) {
+        return Tools.isNotEmpty(Constants.getString("sendPasswordMethod")) || getPasswordResetBaseHref(request, true) != null;
+    }
+
+    private static String getPasswordResetBaseHref(HttpServletRequest request, boolean admin) {
         String server = Constants.getString("httpServerName");
         String host = null;
         String contextPath = "";
         if (Tools.isEmpty(server)) {
             if (request == null) return null;
             host = Tools.getServerName(request, false);
-            if (Tools.isEmpty(host)) return null;
-
-            String adminHosts = isAdminSection(request) ? Constants.getString("multiDomainAdminHost") : "";
-            String extraHosts = Constants.getString("passwordResetAllowedHosts");
-            List<String> domains = Tools.isEmpty(adminHosts) && Constants.getBoolean("multiDomainEnabled")
-                ? GroupsDB.getInstance().getAllDomainsList() : List.of();
-            LicenseDomainMatch license = Tools.isEmpty(adminHosts)
-                ? InitServlet.checkLicenseDomain(host) : LicenseDomainMatch.UNAVAILABLE;
-
-            if (license == LicenseDomainMatch.UNAVAILABLE && domains.isEmpty()
-                    && Tools.isEmpty(adminHosts) && Tools.isEmpty(extraHosts)) {
-                // Without a domain list the deployment must validate Host and forwarded headers.
-                server = Tools.getBaseHref(request);
-            } else {
-                boolean allowed = license == LicenseDomainMatch.MATCH || matchesHost(host, adminHosts) || matchesHost(host, extraHosts);
-                // Only registered site domains may also be reached through their configured aliases.
-                if (!allowed && !domains.isEmpty()) {
-                    String domain = Tools.getServerName(request);
-                    allowed = domains.stream().anyMatch(domain::equalsIgnoreCase);
-                }
-                if (!allowed) return null;
-                server = host;
-                contextPath = request.getContextPath();
-            }
+            if (Tools.isEmpty(host) || !isAllowedResetHost(request, host, admin)) return null;
+            server = host;
+            contextPath = request.getContextPath();
         }
 
         try {
@@ -168,6 +156,20 @@ public class UserChangePasswordService {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private static boolean isAllowedResetHost(HttpServletRequest request, String host, boolean admin) {
+        if (matchesHost(host, Constants.getString("passwordResetAllowedHosts"))) return true;
+        String adminHosts = admin ? Constants.getString("multiDomainAdminHost") : "";
+        if (Tools.isNotEmpty(adminHosts)) return matchesHost(host, adminHosts);
+        if (InitServlet.checkLicenseDomain(host) == LicenseDomainMatch.MATCH) return true;
+        if (!Constants.getBoolean("multiDomainEnabled")) return false;
+
+        // Aliases are trusted only if they resolve to a registered site domain.
+        List<String> domains = GroupsDB.getInstance().getAllDomainsList();
+        if (domains.isEmpty()) return false;
+        String domain = Tools.getServerName(request);
+        return domains.stream().anyMatch(domain::equalsIgnoreCase);
     }
 
     private static boolean matchesHost(String host, String hosts) {
