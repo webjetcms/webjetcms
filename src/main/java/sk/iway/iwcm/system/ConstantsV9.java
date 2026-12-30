@@ -79,6 +79,8 @@ public class ConstantsV9 {
 
 		Constants.setBoolean("2factorAuthEnabled", true, Constants.mods(Constants.MOD_SECURITY, Constants.MOD_SYSTEM_ADMIN), "Umoznuje vypnut moznost pridania 2factor autorizacie pre administratorov. Pouziva sa v pripade SSO integracie, kedy sa prihlasovania vykonava na externom serveri.");
 
+        Constants.setString("seo.defaultSearchBot", "google.sk", Constants.MOD_SEO, "Predvolený vyhľadávač pre nové kľúčové slová");
+        Constants.setBoolean("seo.trackNewPageKeywords", false, Constants.MOD_SEO, "Sledovať pozíciu nových fráz z editora stránky");
 		Constants.setString("seo.serpApiKey", "", Constants.MOD_SEO, "API kluc k SerpAPI pre vyhladavanie pozicii klucovych slov");
 		Constants.setInt("seo.serpApiGoogleMaxResult", 10, Constants.MOD_SEO, "Maximalny pocet zaznamov ktore ma Google vratit pri prehladavani pozicie SEO keywords");
 

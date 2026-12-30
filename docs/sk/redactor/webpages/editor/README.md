@@ -45,7 +45,23 @@ V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odpor
 
 Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú kartu editora. Kurzor sa presunie do pôvodného poľa, ktoré sa krátko zvýrazní modrou farbou. Panel ostane otvorený. Dostupné polia závisia od šablóny a vašich oprávnení.
 
-V spodnej časti panela môžete zadať **kľúčovú frázu**. Kontrola overí jej výskyt v titulku, popise, hlavnom nadpise a úvode. Fráza zostáva len počas práce v otvorenej administrácii.
+### Kľúčové frázy
+
+V spodnej časti panela otvorte **Kľúčové frázy** a zadajte výrazy oddelené čiarkou, napríklad `nevidiaci, internet pre nevidiacich, digitálna prístupnosť`. Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, ostatné kontroly prebehnú ako zvyčajne.
+
+Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.
+
+Interpunkcia je súčasťou frázy. V texte `C, C# a C++` sa pri hľadaní `C++` zvýrazní iba posledný výraz. Slová so spojovníkom sa počítajú ako celok, takže `mail` sa v `e-mail` nenájde. Počet výskytov v paneli sa vzťahuje na hlavný obsah náhľadu. [Výskyt kľúčových slov](../../apps/seo/README.md#výskyt-kľúčových-slov) zahŕňa aj titulok uloženej stránky.
+
+Stránka má jeden zoznam fráz pre všetky verzie. Po uložení sa frázy zobrazia vzostupne podľa ID kľúčového slova. Zmena poradia v poli preto neovplyvní poradie uložených fráz. Keď kliknete na **Uložiť**, zmena sa hneď prejaví aj v [Kľúčových slovách](../../apps/seo/README.md#správa-kľúčových-slov). Platí to aj pri uložení pracovnej verzie, odoslaní na schválenie alebo naplánovaní zmeny. Schválenie, zamietnutie, zrušenie plánu ani obnovenie staršej verzie stránky nevráti staršie frázy.
+
+Ak počas ukladania pracovnej verzie dopíšete ďalšie frázy, zostanú v otvorenom poli. Uložia sa pri ďalšom kliknutí na **Uložiť**. Aj keď otvoríte verziu spred presunu stránky na inú doménu, panel zobrazí aktuálne frázy stránky na jej terajšej doméne.
+
+Ak web používa oddelené údaje domén a vnorená doména nemá vlastné ID, editor otvorí stránku bez načítania fráz. Obsah stránky môžete naďalej upravovať.
+
+Presunom stránky do koša sa meranie pozícií pozastaví. Po obnovení stránky nájdete v paneli rovnaké frázy. Až pri trvalom vymazaní stránky sa priradenia zrušia. Doterajšie merania zostanú dostupné v aplikácii **Vyhľadávače**.
+
+Vyprázdnením poľa a uložením odoberiete priradenia tejto stránky. **Zrušiť** zahodí neuložené zmeny. Frázy sa nepridávajú do textu ani do meta značiek stránky. Kontrola nevyžaduje prístup k službe SerpApi.
 
 Po zmene obsahu, nastavení alebo frázy panel upozorní na neaktuálne výsledky. Kliknite na **Skontrolovať znova**. Panel zachová filter aj zbalené sekcie. Ak časť kontroly zlyhá, panel označí neoverené výsledky. Panel zatvoríte krížikom, opätovným kliknutím na **Kontrola** alebo klávesom Escape v zozname výsledkov.
 
@@ -55,11 +71,12 @@ V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknut�
 
 - **Interné odkazy** a **Externé odkazy** zobrazia text a cieľovú adresu každého odkazu. Aj opakovaný odkaz má vlastný riadok. Interné odkazy smerujú na rovnakú doménu ako kontrolovaná stránka bez ohľadu na protokol (HTTP alebo HTTPS) a port. Odkazy na inú subdoménu sú externé. Kontrola neoveruje dostupnosť cieľov.
 - **Obrázky s atribútom alt** zobrazia miniatúry, názvy súborov a alternatívne texty všetkých obrázkov. Panel rozlíši chýbajúci atribút od prázdneho `alt=""`, ktorý sa používa pri dekoratívnych obrázkoch. Prázdny atribút sa započíta ako prítomný.
+- **Kľúčové frázy** uvádzajú počet rôznych zadaných fráz. V detaile vidíte pri každej počet výskytov v hlavnom obsahu vrátane nuly. Titulok okna a meta popis sa do počtu nezapočítajú. Rozbaľte frázu s výskytmi a kliknite na **Ukázať v obsahu** pri konkrétnom úryvku. Editor dočasne zvýrazní vybranú zhodu aj pri viacerých výskytoch v jednom odseku.
 - **Vety nad 25 slov** zobrazia celé vety s počtom slov. Kontrola posudzuje každý odsek, nadpis a položku zoznamu samostatne. Počet je orientačný.
 
 Číslom riadka otvoríte HTML náhľadu. Ak je prvok priamo v editore, tlačidlo **Ukázať v obsahu** zvýrazní odkaz, obrázok alebo blok s danou vetou. Zoznam zostane otvorený, takže môžete pokračovať ďalším výskytom. Pri prvkoch zo šablóny alebo aplikácie panel uvedie ich pôvod.
 
-Počet slov, počet výskytov kľúčovej frázy a hodnoty bez výskytov sú iba informatívne.
+Počet slov a nulové počty výskytov sú iba informatívne.
 
 ### Čo kontrola zahŕňa
 

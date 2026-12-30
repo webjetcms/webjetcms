@@ -16,6 +16,7 @@ import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.DocHistory;
 import sk.iway.iwcm.doc.DocHistoryRepository;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.doc.PlannedAccess;
@@ -82,6 +83,9 @@ class EditorPlannedApprovalTest {
             current.setDocId(42);
             current.setGroupId(1);
             when(cache.getDoc(42, -1, false)).thenReturn(current);
+            DocDetailsRepository documents = mock(DocDetailsRepository.class);
+            when(documents.getGroupId(42)).thenReturn(1L);
+            ReflectionTestUtils.setField(editor, "docRepo", documents);
             GroupsDB groupCache = mock(GroupsDB.class);
             when(groupCache.getGroup(1)).thenReturn(new GroupDetails());
             ReflectionTestUtils.setField(editor, "groupsDB", groupCache);

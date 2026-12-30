@@ -7,7 +7,7 @@ Before(({ login }) => {
 Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor unchanged', async ({ I, DTE, Document }) => {
     // The test writes to CKEditor, which is hidden when the page opens in Page Builder.
     Document.setEditorMode('standard');
-    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=25');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
     DTE.waitForEditor();
     I.clickCss('#pills-dt-datatableInit-content-tab');
     await DTE.fillCkeditor('<h1>Review autotest</h1>\n<p><img src="/admin/v9/dist/images/favicon-cms.ico"></p>\n<p><a href="#">Review link autotest</a></p>');
@@ -89,9 +89,43 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     Document.resetPageBuilderMode();
 });
 
+Scenario('SEO page analysis counts punctuation literally and accepts an empty list', async ({ I, Apps, DTE, Document }) => {
+    Document.setEditorMode('standard');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    await DTE.fillCkeditor('<h1>C, C# a C++</h1><p><strong>Daň (DPH)</strong> a.b axb</p>'
+        + '<p><a href="/internet/">Internet</a></p><h2>Mobilný <strong>internet</strong></h2><p>Dva</p><p>odseky</p>');
+    Apps.openAppPicker();
+    Apps.openAppDetail('#components-seo-title', 'SEO');
+    Apps.addAppToPage();
+    I.waitForVisible('#fieldInputS', 15);
+    I.waitForVisible('.seoData strong', 15);
+    const analyze = value => {
+        I.fillField('#fieldInputS', value);
+        I.switchTo();
+        I.clickCss('.cke_dialog_container:visible .cke_dialog_ui_button_ok');
+        Apps.switchToAppDialog();
+    };
+    analyze('C++, , Daň (DPH), a.b, internet, mobilný internet, dva odseky');
+    I.waitForText('daň (dph)', 15, '.seoData');
+    const counts = await I.executeScript(() => Array.from(document.querySelectorAll('.seoData table.sort_table tbody tr'),
+        row => [row.cells[0].textContent.trim(), row.cells[row.cells.length - 1].textContent.trim()]));
+    I.assertDeepEqual(counts.sort(), [['a.b', '1'], ['c++', '1'], ['daň (dph)', '1'],
+        ['dva odseky', '0'], ['internet', '2'], ['mobilný internet', '1']]);
+    analyze('');
+    I.waitForInvisible('.seoData table.sort_table tbody td', 15);
+    I.seeElement('.seoData strong');
+    Apps.cancel();
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
+});
+
 Scenario('Page Builder highlights only the exact element from the checked draft', async ({ I, DTE, Document, a11y }) => {
     Document.resetPageBuilderMode();
-    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 57));
     DTE.waitForEditor();
     DTE.waitForCkeditor();
     I.switchTo('#DTE_Field_data-pageBuilderIframe');
@@ -134,7 +168,7 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
 
 Scenario('Content overview opens the checked HTML and highlights images and sentences in CKEditor', async ({ I, DTE, Document, a11y }) => {
     Document.setEditorMode('standard');
-    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=25');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
     DTE.waitForEditor();
     I.clickCss('#pills-dt-datatableInit-content-tab');
     const sentence = 'Overview autotest ' + 'word '.repeat(24) + 'end.';
@@ -196,7 +230,7 @@ Scenario('Content overview opens the checked HTML and highlights images and sent
 
 Scenario('Review and optional fields scroll independently', async ({ I, DTE, Document }) => {
     Document.resetPageBuilderMode();
-    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 57));
     DTE.waitForEditor();
     DTE.waitForCkeditor();
     I.clickCss('.wj-editor-review-toggle');
@@ -232,7 +266,7 @@ Scenario('Review and optional fields scroll independently', async ({ I, DTE, Doc
 
 Scenario('Priority filters, keyboard folding and SEO field navigation preserve the unsaved draft', async ({ I, DTE, Document }) => {
     Document.setEditorMode('standard');
-    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 57));
     DTE.waitForEditor();
     DTE.waitForCkeditor();
     I.clickCss('#pills-dt-datatableInit-fields-tab');
@@ -282,3 +316,63 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.acceptPopup();
     Document.resetPageBuilderMode();
 });
+
+for (const mode of ['standard', 'pageBuilder']) {
+    Scenario('Key phrases highlight the second exact occurrence in ' + mode, async ({ I, DTE, Document, a11y }) => {
+        const builder = mode === 'pageBuilder';
+        const id = process.env.CODECEPT_REVIEW_DOC || (builder ? 57 : 25);
+        const html = '<p>Autotest fráza C, autotest fráza C#, autotest fráza C++ a druhá autotest <strong>fráza C++</strong>.</p>';
+        const metric = 'button[data-metric="phraseCount"]';
+        const input = '.wj-editor-review__phrase input';
+        const match = '.wj-editor-review__match';
+        Document.setEditorMode(mode);
+        I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + id);
+        DTE.waitForEditor();
+        DTE.waitForCkeditor();
+        if (builder) {
+            I.switchTo('#DTE_Field_data-pageBuilderIframe');
+            I.waitForElement('#wjInline-docdata [data-ckeditor-instance]', 15);
+            await I.executeScript((root, content) => new Promise(resolve => {
+                const block = document.querySelector('#wjInline-docdata [data-ckeditor-instance]');
+                window.CKEDITOR.instances[block.dataset.ckeditorInstance].setData(content, resolve);
+            }), html);
+            I.switchTo();
+        } else await DTE.fillCkeditor(html);
+        const content = () => I.executeScript(useBuilder => {
+            if (!useBuilder) return window.ckEditorInstance.getData();
+            const frame = document.getElementById('DTE_Field_data-pageBuilderIframe').contentWindow;
+            const block = frame.document.querySelector('#wjInline-docdata [data-ckeditor-instance]');
+            return frame.CKEDITOR.instances[block.dataset.ckeditorInstance].getData();
+        }, builder);
+        const original = await content();
+        I.clickCss('.wj-editor-review-toggle');
+        I.waitForVisible('.wj-editor-review__snippet', 45);
+        I.clickCss('.review-key');
+        I.seeElement(input + ':focus');
+        I.fillField(input, 'autotest fraza C++, bez výskytu autotest');
+        I.pressKey('Enter');
+        I.waitForVisible(metric, 45);
+        I.clickCss(metric);
+        I.see('0', 'div.wj-editor-review__phrase-title');
+        I.pressKey('Tab');
+        I.seeElement('summary.wj-editor-review__phrase-title:focus');
+        I.pressKey('Enter');
+        I.waitForVisible(match + ' mark');
+        I.seeNumberOfElements(match + ' mark', 2);
+        await a11y.check('.wj-editor-review');
+        I.click(locate(match).last().find('.review-focus-source'));
+        I.waitForFunction(([useBuilder]) => {
+            const frame = useBuilder ? document.getElementById('DTE_Field_data-pageBuilderIframe').contentWindow
+                : window.ckEditorInstance.editable().$.ownerDocument.defaultView;
+            const range = frame.CSS.highlights.get('wj-phrase')?.values().next().value;
+            return range?.toString() === 'autotest fráza C++' && range.endContainer.parentElement.tagName === 'STRONG';
+        }, [builder], 5);
+        I.assertEqual(await content(), original);
+        I.pressKey('Escape');
+        I.seeElement(metric + ':focus');
+        I.amAcceptingPopups();
+        DTE.cancel();
+        I.acceptPopup();
+        Document.resetPageBuilderMode();
+    });
+}

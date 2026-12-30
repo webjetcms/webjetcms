@@ -28,11 +28,7 @@
         $("#pills-dateRange-tab").html("");
         $("div#searchEnginesDetailsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
-        let queryName;
-        let dayDate;
-
-        //Set params from url
-        setParams();
+        const { defaultSearch, applyFilters } = ChartTools.getSearchEngineDetailFilters();
 
         searchEnginesDetailsDataTable = WJ.DataTable({
             url: url,
@@ -40,10 +36,8 @@
             columns: columns,
             id: "searchEnginesDetailsDataTable",
             idAutoOpener: false,
-            defaultSearch: ChartTools.getSearchCriteria(),
-            onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchUrl = $("#searchQuery").val();
-            }
+            defaultSearch,
+            onPreXhr: applyFilters
         });
 
         searchEnginesDetailsDataTable.hideButton("import");
@@ -61,18 +55,6 @@
             ChartTools.saveSearchCriteria(searchEnginesDetailsDataTable.DATA);
             searchEnginesDetailsDataTable.ajax.reload();
         });
-
-        function setParams() {
-            const queryString = window.location.search;
-            const urlParams = new URLSearchParams(queryString);
-            const queryUrl = urlParams.get('queryName');
-            queryName = queryUrl;
-            const dayDateUrl = urlParams.get('dayDate');
-            dayDate = dayDateUrl;
-
-            //Set header value
-            $("#searchQuery").val(queryName);
-        }
     });
 </script>
 

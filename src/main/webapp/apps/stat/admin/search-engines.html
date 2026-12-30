@@ -30,10 +30,13 @@
     });
 
     window.getSearchEnginesDetails = function (order) {
-        let dayDate = ChartTools.getDateRange(null);
-        let queryName = searchEnginesQueryDataTable.DATA.json.data[order - 1]['queryName']
-        window.location.href="/apps/stat/admin/search-engines-details/?queryName=" +  encodeURIComponent(queryName) + "&dayDate=" + (searchEnginesQueryDataTable.DATA.columns[1].searchVal);
-    }
+        const params = new URLSearchParams({
+            queryName: searchEnginesQueryDataTable.DATA.json.data[order - 1].queryName,
+            dayDate: ChartTools.getDateRange(null),
+            ...ChartTools.getSearchEngineFilters()
+        });
+        window.location.href = "/apps/stat/admin/search-engines-details/?" + params;
+    };
 
     window.domReady.add(async function () {
         WJ.showLoader();
@@ -52,9 +55,10 @@
             autoHeight: false,
             defaultSearch,
             onPreXhr: function(TABLE, e, settings, data) {
-                data.fixed_searchRootDir = $('#rootDir').val();
-                data.fixed_searchWebPage = $('#webPageSelect').val();
-                data.fixed_searchEngine = $('#searchEngineSelect').val();
+                const filters = ChartTools.getSearchEngineFilters();
+                data.fixed_searchRootDir = filters.searchRootDir;
+                data.fixed_searchWebPage = filters.searchWebPage;
+                data.fixed_searchEngine = filters.searchEngine;
             }
         });
 
@@ -174,83 +178,25 @@
             if(refreshType != "searchEngineSelect")
                 await ChartTools.setSearchEnginesSelect(getUrl("searchEngineSelect"), null);
 
-            reloadQueryTable();
+            searchEnginesQueryDataTable.ajax.reload();
 
             //Search engine section should not be influenced by webPageSelect and searchEngineSelect
             if(refreshType != "webPageSelect" && refreshType != "searchEngineSelect")
-                reloadSearchEngineTable();
+                searchEnginesDataTable.ajax.reload();
 
             await updateQueryCharts();
         }
 
-        function reloadSearchEngineTable() {
-            //set table filter params
-            searchEnginesDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesUrl, "searchRootDir", $('#rootDir').val()));
-            //reload tables values
-            searchEnginesDataTable.ajax.reload();
-        }
-
-        function reloadQueryTable() {
-            //set table filter params
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryUrl, "searchRootDir", $('#rootDir').val()));
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryDataTable.getAjaxUrl(), "searchEngine", $('#searchEngineSelect').val()));
-            searchEnginesQueryDataTable.setAjaxUrl(WJ.urlUpdateParam(searchEnginesQueryDataTable.getAjaxUrl(), "searchWebPage", $('#webPageSelect').val()));
-            //reload tables values
-            searchEnginesQueryDataTable.ajax.reload();
-        }
-
         function getUrl(type) {
-            let tmpDefURL = "";
-
-            //Load values
-            let rootDir = $('#rootDir').val();
-            let filterEngine = $('#searchEngineSelect').val();
-            let filterWebPage = $('#webPageSelect').val();
-            let searchDateValue = ChartTools.getDateRange(null);
-
-            if(type == ChartTools.ChartType.Bar_Horizontal) {
-                tmpDefURL += searchEnginesQueryUrl + "/search/findByColumns?chartType=" + ChartTools.ChartType.Bar_Horizontal;
-                tmpDefURL += "&searchDayDate=" + searchDateValue;
-                tmpDefURL += "&searchRootDir=" + rootDir;
-                tmpDefURL += "&searchEngine=" + filterEngine;
-                tmpDefURL += "&searchWebPage=" + filterWebPage;
-            } else if(type == "searchEngineSelect") {
-                tmpDefURL += searchEnginesQueryUrl + "/searchEnginesSelect?";
-                tmpDefURL += "dayDate=" + searchDateValue;
-                tmpDefURL += "&rootDir=" + rootDir;
-                tmpDefURL += "&webPage=" + filterWebPage;
-            } else if(type == "webPageSelect") {
-                tmpDefURL += searchEnginesQueryUrl + "/webPageSelect?";
-                tmpDefURL += "rootDir=" + rootDir;
+            const filters = ChartTools.getSearchEngineFilters();
+            const dayDate = ChartTools.getDateRange(null);
+            if (type === ChartTools.ChartType.Bar_Horizontal) {
+                const params = new URLSearchParams({ chartType: type, searchDayDate: dayDate, ...filters });
+                return searchEnginesQueryUrl + "/search/findByColumns?" + params;
             }
-
-            return tmpDefURL;
-        }
-
-        function setSearchEnginesSelect(inputData) {
-            let searchEngineSelect =  document.getElementById("searchEngineSelect");
-            //Remove all options except the default one
-            while(searchEngineSelect.options.length > 1)
-                searchEngineSelect.remove(1);
-            //Add new options
-            for(let i = 0; i < inputData.length; i++)
-                searchEngineSelect.add(new Option(inputData[i]['serverName'], inputData[i]['serverName']));
-            //Refresh object
-            $("#searchEngineSelect").selectpicker('refresh');
-        }
-
-        function setWebPagesSelect(mapOfDirs) {
-            //Get object, select
-            let webPageSelect = document.getElementById('webPageSelect');
-            //Remove all options except the default one
-            while(webPageSelect.options.length > 1)
-                webPageSelect.remove(1);
-            //Add new options
-            for (const [key, value] of Object.entries(mapOfDirs)) {
-                webPageSelect.add(new Option(value, key));
-            }
-            //Refresh object
-            $("#webPageSelect").selectpicker('refresh');
+            const { searchRootDir: rootDir, searchWebPage: webPage } = filters;
+            if (type === "webPageSelect") return searchEnginesQueryUrl + "/webPageSelect?" + new URLSearchParams({ rootDir });
+            return searchEnginesQueryUrl + "/searchEnginesSelect?" + new URLSearchParams({ rootDir, webPage, dayDate });
         }
     });
 

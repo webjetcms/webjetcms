@@ -22,6 +22,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.*;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.users.groups_approve.GroupsApproveEntity;
 import sk.iway.iwcm.components.users.groups_approve.GroupsApproveRepository;
@@ -54,6 +55,7 @@ abstract class EditorImmediateApprovalContract {
     private Identity actor;
     private MockHttpServletRequest request;
     private EditorService editor;
+    private final PageKeywordsService phrases = mock(PageKeywordsService.class);
     private ApproveService approvals;
     private int currentGroup;
 
@@ -114,6 +116,7 @@ abstract class EditorImmediateApprovalContract {
             group.setParentGroupId(0);
             group.setDomainName(id == 22 ? "shared-b.example.invalid" : "shared-a.example.invalid");
             when(groups.getGroup(id)).thenReturn(group);
+            when(groups.getDomain(id)).thenReturn(group.getDomainName());
             when(groups.getParents(id)).thenReturn("0");
         }
         when(groups.getGroupNamePath(anyInt())).thenReturn("/Dummy");
@@ -152,6 +155,7 @@ abstract class EditorImmediateApprovalContract {
             call.<GroupDetails>getArgument(0).getGroupId() != 33 ? List.of(assignment) : List.of());
         approvals = new ApproveService(assignments, histories, request);
         editor = new EditorService();
+        ReflectionTestUtils.setField(editor, "pageKeywords", phrases);
         ReflectionTestUtils.setField(editor, "currentUser", actor);
         ReflectionTestUtils.setField(editor, "docRepo", documents);
         ReflectionTestUtils.setField(editor, "historyRepo", histories);
@@ -191,7 +195,7 @@ abstract class EditorImmediateApprovalContract {
 
     static Stream<Arguments> allowedCases() {
         return cases("both-folders", "explicit-current", "global-folders", "linked-current", "explicit-in-place",
-            "linked-in-place", "move-a-to-b", "shared-editor-module", "access-groups",
+            "linked-in-place", "move-a-to-b", "seo-failure", "shared-editor-module", "access-groups",
             "planned-enabled-ordinary", "planned-disabled-publicable");
     }
 
@@ -250,6 +254,7 @@ abstract class EditorImmediateApprovalContract {
         verify(cache, never()).publishDocHistory(any());
         verify(cache, never()).readPagesToPublic();
         verify(cache, never()).updateInternalCaches(anyInt());
+        verifyNoInteractions(phrases);
         docStatics.verify(() -> DocDB.saveDoc(any(DocDetails.class)), never());
         docStatics.verify(() -> DocDB.udpdatePerexGroupDoc(anyInt(), any()), never());
         docStatics.verify(() -> DocDB.changeGroupTitle(anyInt(), anyInt(), anyString()), never());
@@ -298,6 +303,10 @@ abstract class EditorImmediateApprovalContract {
                 histories.saveAndFlush(history);
                 when(actor.getEditableGroups(true)).thenReturn("11,22");
             }
+            case "seo-failure" -> {
+                when(actor.getEditableGroups(true)).thenReturn("11,22");
+                doThrow(new IllegalStateException("SEO unavailable")).when(phrases).sync(any(), eq(11), isNull());
+            }
             case "planned-enabled-ordinary" -> {
                 planned.when(PlannedAccess::enabled).thenReturn(true);
                 when(actor.getEditableGroups(true)).thenReturn("11,22");
@@ -310,6 +319,7 @@ abstract class EditorImmediateApprovalContract {
             }
             default -> when(actor.getEditableGroups(true)).thenReturn("11,22");
         }
+        int originalGroupId = pages().stream().filter(row -> row.getDocId() == 101).findFirst().orElseThrow().getGroupId();
         Map<String, String> before = snapshot();
         DocHistory history = target();
         List<WebjetEventType> published = new ArrayList<>();
@@ -343,6 +353,9 @@ abstract class EditorImmediateApprovalContract {
         assertNull(approved.getAwaitingApprove());
         assertNull(approved.getDisapprovedBy());
         assertTrue(approved.getActual());
+        if (originalGroupId != saved.getGroupId()) {
+            verify(phrases).sync(argThat(doc -> doc.getDocId() == 101), eq(saved.getGroupId()), isNull());
+        } else verifyNoInteractions(phrases);
         assertEquals(new Date(NOW), approved.getApproveDate());
         verify(cache).getDoc(101, -1, false);
         verify(cache).updateInternalCaches(101);
@@ -378,6 +391,7 @@ abstract class EditorImmediateApprovalContract {
         }
         assertEquals(future ? -1 : 101, folder.getDefaultDocId());
         verify(groups, times(future ? 0 : 1)).setGroup(folder);
+        if (future) verifyNoInteractions(phrases);
     }
 
     /** Publish approved content and access rules to existing copies before completing approval. */

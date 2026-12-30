@@ -31,6 +31,7 @@ import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -94,6 +95,8 @@ public class EditorService {
 	//service
 	private MediaService mediaService;
 	private ApproveService approveService;
+	@Autowired
+	private PageKeywordsService pageKeywords;
 
 	//autowired
 	private HttpServletRequest request;
@@ -193,6 +196,11 @@ public class EditorService {
         return doc;
     }
 
+    public void loadKeyphrases(DocDetails doc, DocEditorFields fields) {
+        if (currentUser == null || !currentUser.isEnabledItem("menuWebpages")) return;
+        pageKeywords.load(doc, fields);
+    }
+
 	/**
 	 * Ulozi DocDetials do databazy vratane vsetkych akcii spojenych s ulozenim web stranky (schvalovanie, nastavenie adresara...)
 	 * @param editedDoc
@@ -203,6 +211,9 @@ public class EditorService {
 
 		// Authorize the stored page before events or client-supplied changes can have side effects.
 		checkSavePermissions(currentUser, editedDoc);
+        if (editedDoc.getEditorFields().getSeoKeyphrases() != null && !currentUser.isEnabledItem("menuWebpages")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
 		validatePageAttributes(editedDoc);
 
 		//first update savedate and author, check permissions need this
@@ -221,8 +232,9 @@ public class EditorService {
 		}
 
 		//over, ci sa nezmenil adresar, ak ano, musis spravit reload stromu
+		int oldGroupId = editedDoc.getGroupId();
 		if(editedDoc.getDocId() > 0) {
-			int oldGroupId = docRepo.getGroupId(editedDoc.getDocId()).intValue();
+			oldGroupId = docRepo.getGroupId(editedDoc.getDocId()).intValue();
 			if (oldGroupId > 0 && oldGroupId != editedDoc.getGroupId()) forceReload = true;
 		}
 
@@ -330,6 +342,9 @@ public class EditorService {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, prop.getText("editor.historyRequired"));
 		}
 
+        // A pending folder change does not move the page yet.
+        int storedGroupId = isNewPage || (requestPublish && !scheduledPublish) ? editedDoc.getGroupId() : oldGroupId;
+        List<String> phrases = pageKeywords.prepare(editedDoc, storedGroupId, prop);
 		DocHistory editedHistory = DocDetailsToDocHistoryMapper.INSTANCE.docDetailsToDocHistory(editedDoc);
         // The mapper copies the source revision's ID via setHistoryId(); clear it so every save inserts a new history record instead of overwriting the source revision.
         editedHistory.setId(null);
@@ -464,6 +479,9 @@ public class EditorService {
 
 		/*Ulozenie poznamky*/
 		saveRedactorNote(editedDoc, historyId);
+        if (phrases != null || storedGroupId != oldGroupId) {
+            pageKeywords.sync(editedDoc, storedGroupId, phrases);
+        }
 		dt.diff("after instances");
 
 		/*Finish*/
@@ -603,6 +621,10 @@ public class EditorService {
 		}
 
 		WebpagesService.processFromEntity(editedDoc, ProcessItemAction.GETONE, request, true);
+        // A tree move saves the copy itself and must not submit the master's phrases.
+        if (!ignoreMultigroupMapping) {
+            loadKeyphrases(editedDoc, editedDoc.getEditorFields());
+        }
 		if (masterId > 0) {
 			editedDoc.setDocId(docId);
 			DocDetails slave = docDB.getBasicDocDetails(docId, false);
@@ -1579,9 +1601,17 @@ public class EditorService {
 
 		(new WebjetEvent<>(editedDoc, WebjetEventType.ON_START)).publishEvent();
 
-		//Do update itself
+        int originalGroupId = docRepo.getGroupId(editedDoc.getDocId()).intValue();
 		updateWebpage(editedDoc, dt);
 		if (editedDoc.getEditorFields().isRequestPublish()) {
+            if (PageKeywordsService.changedDomain(originalGroupId, editedDoc.getGroupId())) {
+                try {
+                    pageKeywords.sync(editedDoc, editedDoc.getGroupId(), null);
+                } catch (RuntimeException ex) {
+                    Logger.error(EditorService.class, "Failed to update SEO keywords for page " + editedDoc.getDocId()
+                        + " after move from folder " + originalGroupId + " to " + editedDoc.getGroupId(), ex);
+                }
+            }
 			DocPublishService.syncExistingCopies(docDB, editedDoc.getDocId());
 		}
 
@@ -1722,6 +1752,7 @@ public class EditorService {
 			if (trashGroupDetails == null) {
 				//Permanent DOC delete
 				docRepo.deleteById(Long.valueOf(delDocId));
+                pageKeywords.removePage(delDocId);
 
 				//Every docHistory record awaiting for approve is canceled (DOC is deleted so changes waiting for approve are irelevant)
 				historyRepo.updateAwaitingApprove("", delDocId);
@@ -1760,6 +1791,7 @@ public class EditorService {
 					MultigroupMappingDB.deleteSlaves(delDocId);
 
 					//Perform HARD (permanent) delete of slave pages
+                    for (Long id : slaveIds) pageKeywords.removePage(id.intValue());
 					docRepo.deleteByDocIdIn(slaveIds);
 
 					for (Long slaveId : slaveIds) {

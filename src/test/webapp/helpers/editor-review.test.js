@@ -48,7 +48,7 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
         WJ: { translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
     });
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
-    vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, words, phraseCount}); }`, context);
+    vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, parseKeyphrases, phraseRange}); }`, context);
     const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, t: reviewText}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
@@ -350,8 +350,34 @@ test('Word and keyphrase checks handle diacritics, sibling blocks and hidden cod
     const f = fixture(t, '<main><h1>Žltý kôň</h1><p>Žltý kôň</p><p>beží.</p><script>hidden secret</script><div hidden>hidden text</div></main>');
     assert.equal(f.analyze().metrics.words, 5);
     assert.equal(f.analyze().issues.find(x => x.id === 'wordCount').status, 'info');
-    assert.equal(f.phraseCount('Žltý kôň a žltý koník', 'zlty kon'), 1);
-    assert.equal(f.phraseCount('website web', 'web'), 1);
+    const result = f.analyze({ keyphrase: 'zlty kon, kon bezi, hidden' });
+    assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), [2, 0, 0]);
+});
+
+test('Literal phrases retain punctuation and skip hidden text and parts of compound words', t => {
+    const f = fixture(t, '<main><p>C, C# a C<strong>++</strong> C++x e-mail SEO-friendly a.b axb</p>' +
+        '<p style="display: none !important">C++</p><p style="color:red; visibility: hidden">C#</p></main>');
+    f.preview.title = 'C, axb a SEO-friendly';
+    const result = f.analyze({ keyphrase: 'C++, C#, mail, SEO, a.b' });
+    const groups = result.overview.phraseCount;
+    assert.deepEqual(Array.from(groups, group => group.matches.length), [1, 1, 0, 0, 1]);
+    const match = groups[0].matches[0];
+    assert.equal(f.phraseRange(match.element, match).toString(), 'C++');
+    assert.equal(result.issues.find(i => i.id === 'phraseTitle').status, 'review');
+});
+
+test('Word counts, metadata and highlights agree on decomposed accents and whole words', t => {
+    const text = 'Žltý kôň'.normalize('NFD');
+    const f = fixture(t, '<main><p>' + text + ' a žltý koník, website web e-mail O’Connor</p></main>');
+    f.preview.title = text;
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="O’Connor">');
+    const result = f.analyze({ keyphrase: 'absent, zlty kon, web, mail, e-mail, O’Connor' });
+    assert.equal(result.metrics.words, 9);
+    assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), [0, 1, 1, 0, 1, 1]);
+    const match = result.overview.phraseCount[1].matches[0];
+    assert.equal(f.phraseRange(match.element, match).toString(), text);
+    assert.equal(result.issues.find(i => i.id === 'phraseTitle').status, 'pass');
+    assert.equal(result.issues.find(i => i.id === 'phraseDescription').status, 'pass');
 });
 
 test('Preview marking preserves fragment styles and scripts and complete HTML document metadata', t => {
@@ -522,12 +548,13 @@ test('Counts without occurrences have no button, chevron or empty sheet, includi
     f.review.phrase.value = 'Review';
     await check(f);
     const metrics = f.review.results.querySelector('[data-section=metrics]');
-    for (const id of ['wordCount', 'phraseCount', 'external', 'imagesCount']) {
+    for (const id of ['wordCount', 'external', 'imagesCount']) {
         const row = metrics.querySelector('[data-metric="' + id + '"]');
         assert.equal(row.tagName, 'DIV');
         assert.equal(row.querySelector('i'), null);
     }
-    assert.equal(metrics.querySelectorAll('button.review-metric').length, 1);
+    assert.equal(metrics.querySelectorAll('button.review-metric').length, 2);
+    f.review.phrase.value = '';
     f.preview.querySelector('a').remove();
     await check(f);
     assert.equal(f.review.results.querySelector('button.review-metric'), null);
@@ -634,10 +661,7 @@ test('Edits invalidate results; SEO uses the resolved URL and domain instead of 
     const run = f.review.run(); await tick();
     f.requests[0].deferred.resolve({ ...previewResponse, virtualPath: '/moved/renamed.html', domainName: 'moved.test' });
     await until(() => f.requests.length === 2);
-    f.editor.set('title', 'Changed during scan');
     f.requests[1].deferred.resolve({}); await run;
-    assert.equal(f.review.stale, true);
-    assert.match(f.review.status.textContent, /stale/);
     f.review.results.querySelector('.review-site').click();
     assert.equal(f.review.sheet.querySelector('.wj-editor-review__url').textContent, 'https://moved.test/moved/renamed.html');
 });
@@ -918,4 +942,132 @@ test('Failed SEO preserves WCAG results and unavailable HTTP headers cannot show
     assert.equal(f.review.empty.hidden, true);
     f.review.filters.firstChild.click();
     assert.equal(f.review.empty.hidden, true);
+});
+
+test('Independent keyphrases match whole words in one readable block and one of four locations each', t => {
+    const f = fixture(t, '<main><h1>Ako čítajú nevidiaci</h1><p><br></p><div hidden><p>nevidiaci</p></div>' +
+        '<p>Internet pre <strong>nevidiacich</strong> uľahčuje prácu.</p>' +
+        '<p>Nevidiaci používajú čítačky. Nevidiaci pracujú aj s telefónom.</p></main>');
+    f.preview.title = 'Digitálna prístupnosť';
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="Internet pre nevidiacich">');
+    const keyphrase = ' nevidiaci, Internet  pre nevidiacich, digitalna pristupnost, , NEVIDIACI';
+    const analyze = () => f.analyze({keyphrase});
+    const checks = seo => Array.from(seo.issues.filter(i => i.id.startsWith('phrase') && i.status !== 'info'), i => i.status);
+    const counts = seo => Array.from(seo.overview.phraseCount, group => group.matches.length);
+    assert.deepEqual(checks(analyze()), ['pass', 'pass', 'pass', 'pass']);
+    assert.deepEqual(counts(analyze()), [3, 1, 0]);
+    const [first, second] = analyze().overview.phraseCount;
+    const ranges = first.matches.map(m => f.phraseRange(m.element, m));
+    assert.ok(ranges[1].startOffset !== ranges[2].startOffset);
+    assert.equal(f.phraseRange(second.matches[0].element, second.matches[0]).toString(), 'Internet pre nevidiacich');
+    f.preview.querySelectorAll('p')[2].textContent = 'Internet vhodný pre nevidiacich.';
+    assert.deepEqual(checks(analyze()), ['pass', 'pass', 'pass', 'review']);
+    assert.deepEqual(counts(analyze()), [3, 0, 0]);
+    f.preview.body.innerHTML = '<main><h1>Internet</h1><h1>pre nevidiacich</h1><p>internet</p><p>pre nevidiacich</p><p>nevidiacich pre internet</p></main>';
+    assert.deepEqual(counts(analyze()), [0, 0, 0]);
+    assert.deepEqual(checks(analyze()), ['pass', 'pass', 'review', 'review']);
+    assert.deepEqual(checks(f.analyze({keyphrase: ', ,'})), []);
+});
+
+test('Normalize NFC and spaces, keep accents, reject invalid items without truncating the list', t => {
+    const f = fixture(t);
+    const long = 'a'.repeat(100);
+    assert.deepEqual(Array.from(f.parseKeyphrases('Žltý  kôň, žltý kôň, zlty kon, Žltý kôň'.normalize('NFD') + ', ' + long).names),
+        ['Žltý kôň', 'zlty kon', long]);
+    assert.equal(f.parseKeyphrases('valid, ' + long + 'b').invalid, 2);
+    assert.equal(f.parseKeyphrases(',,, !!!').invalid, 4);
+    assert.equal(f.parseKeyphrases('2026, C++, \u0301').invalid, 3);
+});
+
+test('Zero matches still open a list and only matching phrases expand into highlighted context', async t => {
+    const f = fixture(t, '<main><p>Word <strong>word</strong> word</p></main>');
+    f.review.phrase.value = 'word, absent';
+    await check(f);
+    f.review.results.querySelector('button[data-metric=phraseCount]').click();
+    assert.equal(f.review.sheet.querySelectorAll('summary').length, 1);
+    f.review.sheet.querySelector('summary').click();
+    assert.equal(f.review.sheet.querySelectorAll('mark').length, 3);
+    assert.match(f.review.sheet.textContent, /absent0/);
+    f.review.hideDetail();
+    f.review.phrase.value = 'absent';
+    await check(f);
+    f.review.results.querySelector('button[data-metric=phraseCount]').click();
+    assert.equal(f.review.sheet.querySelector('summary'), null);
+});
+
+test('A late scan cannot replace the last result after a phrase edit', async t => {
+    const f = fixture(t);
+    const run = f.review.run(); await tick();
+    f.requests[0].deferred.resolve(previewResponse); await until(() => f.requests.length === 2);
+    f.review.phrase.value = 'Changed during scan';
+    f.review.phrase.dispatchEvent(new f.window.Event('input'));
+    f.requests[1].deferred.resolve({}); await run;
+    assert.equal(f.review.stale, true);
+    assert.match(f.review.status.textContent, /stale/);
+    assert.equal(f.review.lastSnapshot, null);
+});
+
+test('Submitting an untouched panel omits assignments, clearing it sends an explicit empty list', t => {
+    const f = fixture(t);
+    f.WJ.hasPermission = () => true;
+    f.review.bindEvents();
+    const open = action => f.window.dispatchEvent(new f.window.CustomEvent('WJ.DTE.opened', { detail: { id: 'pages', action } }));
+    const submit = () => {
+        const row = { editorFields: {} };
+        f.$(f.editor).triggerHandler('preSubmit', [{ data: { 42: row } }, 'edit']);
+        return row.editorFields;
+    };
+    f.editor.currentJson.editorFields = { seoKeyphrases: ['one'] };
+    open('edit');
+    assert.equal(f.review.phrase.value, 'one');
+    assert.deepEqual(submit(), {});
+    assert.equal(f.reviewSnapshot(f.editor).editorFields.seoKeyphrases, undefined);
+    f.review.phrase.value = '';
+    assert.equal(f.review.isDirty(), true);
+    assert.deepEqual(JSON.parse(JSON.stringify(submit())), { seoKeyphrases: [], seoOriginal: ['one'] });
+    f.editor.currentJson = { id: -1, docId: -1, editorFields: {} };
+    open('create');
+    f.review.phrase.value = 'unsubmitted page';
+    open('create');
+    assert.equal(f.review.phrase.value, '');
+});
+
+test('A successful draft save refreshes the comparison list without changing the open revision', t => {
+    const f = fixture(t);
+    f.WJ.hasPermission = () => true;
+    f.editor.add({ name: 'historyId' });
+    f.editor.set('historyId', '7');
+    f.review.bindEvents();
+    f.window.dispatchEvent(new f.window.CustomEvent('WJ.DTE.opened', { detail: { id: 'pages', action: 'edit' } }));
+    const submit = () => {
+        const row = { editorFields: {} };
+        f.$(f.editor).triggerHandler('preSubmit', [{ data: { 42: row } }, 'edit']);
+        return JSON.parse(JSON.stringify(row.editorFields));
+    };
+    f.review.phrase.value = 'first, FIRST';
+    assert.deepEqual(submit(), { seoKeyphrases: ['first'], seoOriginal: [] });
+    f.$(f.editor).triggerHandler('submitSuccess', [{ data: [{ historyId: 8, editorFields: { seoKeyphrases: ['first'] } }] }]);
+    assert.equal(f.editor.get('historyId'), '7');
+    assert.equal(f.review.phrase.value, 'first');
+    assert.equal(f.review.isDirty(), false);
+    assert.deepEqual(submit(), {});
+    f.review.phrase.value = 'second';
+    assert.deepEqual(submit(), { seoKeyphrases: ['second'], seoOriginal: ['first'] });
+    f.review.phrase.value = 'second, third';
+    f.review.phrase.dispatchEvent(new f.window.Event('input'));
+    f.$(f.editor).triggerHandler('submitSuccess', [{ data: [{ historyId: 9, editorFields: { seoKeyphrases: ['second'] } }] }]);
+    assert.equal(f.review.phrase.value, 'second, third');
+    assert.equal(f.review.isDirty(), true);
+    assert.deepEqual(submit(), { seoKeyphrases: ['second', 'third'], seoOriginal: ['second'] });
+});
+
+test('Generated phrase matches keep their context without a misleading jump', async t => {
+    const f = fixture(t, '<main><p>Generated text</p></main>');
+    f.editor.set('data', '<main><p>Source placeholder</p></main>');
+    f.preview.querySelector('p').setAttribute(f.REVIEW_MARKER, '1');
+    f.review.phrase.value = 'generated';
+    await check(f);
+    f.review.results.querySelector('button[data-metric=phraseCount]').click();
+    assert.equal(f.review.sheet.querySelector('mark').textContent, 'Generated');
+    assert.equal(f.review.sheet.querySelector('.review-focus-source'), null);
 });

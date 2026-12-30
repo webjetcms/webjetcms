@@ -7,6 +7,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +26,12 @@ import sk.iway.iwcm.PkeyGenerator;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.components.seo.jpa.ManagementKeywordsEntity;
+import sk.iway.iwcm.components.seo.jpa.ManagementKeywordsRepository;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.doc.DocDB;
+import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
@@ -44,6 +50,7 @@ class GroupDomainRenameTest extends BaseWebjetTest {
     private final RequestBean requestBean = new RequestBean();
     private final Identity user = mock(Identity.class);
     private final ApproveService approval = mock(ApproveService.class);
+    private final PageKeywordsService phrases = mock(PageKeywordsService.class);
     private final GroupsRestController controller = new GroupsRestController(null, null, null, approval, null);
     private Object savedGroups;
     private RequestBean savedRequest;
@@ -67,6 +74,10 @@ class GroupDomainRenameTest extends BaseWebjetTest {
         Constants.setBoolean("enableStaticFilesExternalDir", true);
         Constants.setString("cloudStaticFilesDir", storage + File.separator);
         requestBean.setDomain(source);
+        var spring = mock(org.springframework.context.ApplicationContext.class);
+        when(spring.containsBean("pageKeywordsService")).thenReturn(true);
+        when(spring.getBean("pageKeywordsService", PageKeywordsService.class)).thenReturn(phrases);
+        requestBean.setSpringContext(spring);
         SetCharacterEncodingFilter.setCurrentRequestBean(requestBean);
         var request = new MockHttpServletRequest();
         when(user.getUserId()).thenReturn(1);
@@ -76,6 +87,7 @@ class GroupDomainRenameTest extends BaseWebjetTest {
 
     @AfterEach
     void cleanup() {
+        query.execute("DELETE FROM seo_keywords WHERE name=?", prefix);
         query.execute("DELETE FROM documents WHERE title=?", prefix);
         query.execute("DELETE FROM url_redirect WHERE old_url=?", "/" + prefix);
         query.execute("DELETE FROM groups WHERE domain_name IN (?, ?, ?)", source, target, other);
@@ -109,6 +121,7 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             Files.createDirectories(logo.getParent());
             Files.writeString(logo, prefix);
             rename(cz, all, settings);
+            verify(phrases).renameDomain(source, target);
             // Files follow the new domain even when redirects stay on the original domain.
             assertEquals(prefix, Files.readString(Path.of(Tools.getRealPath("/images/logo.png"))));
             assertFalse(Files.exists(logo));
@@ -152,6 +165,158 @@ class GroupDomainRenameTest extends BaseWebjetTest {
             assertEquals(target, domain(cz));
             assertEquals(target, domain(system));
             assertEquals(system, GroupsService.getSystemGroupDetails().getGroupId());
+        }
+    }
+
+    /** A nested hostname is valid even when only the parent has an entry in the domain ID map. */
+    @Test
+    void nestedHostWithoutARootHasNoKeywordPartition() {
+        try (var cluster = mockStatic(ClusterDB.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS)) {
+            Constants.setBoolean("multiDomainEnableNested", true);
+            int root = folder("Root", 0, source);
+            int child = folder("Child", root, other);
+            GroupsDB.getInstance(true);
+            assertEquals(root, CloudToolsForCore.findDomainIdForGroup(root));
+            assertNull(CloudToolsForCore.findDomainIdForGroup(child));
+            assertThrows(IllegalStateException.class, () -> CloudToolsForCore.getDomainIdForGroup(child));
+        }
+    }
+
+    /** A forced rename replaces nested hosts only inside the affected subtree, including a separate System. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void renamesNestedKeywordsOnlyInAffectedFolders(boolean inSystem) {
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
+             var history = mockStatic(GroupPublisher.class); var docs = mockStatic(DocDB.class, RETURNS_MOCKS);
+             var events = mockStatic(WebjetEventPublisher.class)) {
+            Constants.setBoolean("multiDomainEnableNested", true);
+            Constants.setBoolean("enableStaticFilesExternalDir", false);
+            Constants.setBoolean("templatesUseDomainLocalSystemFolder", inSystem);
+            int root = folder("Root", 0, source);
+            int parent = inSystem ? folder("System", 0, source) : root;
+            int products = folder("Products", parent, other);
+            folder("Details", products, other);
+            int outside = folder("Outside", 0, other);
+            GroupsDB.getInstance(true);
+
+            var cache = mock(DocDB.class);
+            docs.when(DocDB::getInstance).thenReturn(cache);
+            var moved = trackedKeyword(cache, 42, products);
+            var unchanged = trackedKeyword(cache, 43, outside);
+            var keywords = mock(ManagementKeywordsRepository.class);
+            when(keywords.findAssignmentsForRename(other, target)).thenReturn(List.of(moved, unchanged));
+            when(requestBean.getSpringContext().getBean("pageKeywordsService", PageKeywordsService.class))
+                .thenReturn(new PageKeywordsService(keywords, null, null));
+
+            rename(root, false, true);
+
+            assertEquals(target, domain(products));
+            assertEquals(other, domain(outside));
+            verify(keywords).findAssignmentsForRename(source, target);
+            verify(keywords).findAssignmentsForRename(other, target);
+            verify(keywords).save(argThat(row -> Integer.valueOf(42).equals(row.getDocId())
+                && target.equals(row.getDomain()) && row.getTrackPosition() && row.getActualPosition() == null));
+            assertNull(moved.getDocId());
+            assertFalse(moved.getTrackPosition());
+            assertEquals(5, moved.getActualPosition());
+            verify(keywords, never()).save(unchanged);
+            assertEquals(other, unchanged.getDomain());
+            assertEquals(43, unchanged.getDocId());
+            assertTrue(unchanged.getTrackPosition());
+        }
+    }
+
+    private ManagementKeywordsEntity trackedKeyword(DocDB cache, int docId, int groupId) {
+        var page = new DocDetails();
+        page.setGroupId(groupId);
+        when(cache.getBasicDocDetails(docId, false)).thenReturn(page);
+        var row = new ManagementKeywordsEntity();
+        row.setId((long) docId);
+        row.setDocId(docId);
+        row.setName(prefix);
+        row.setDomain(other);
+        row.setDomainId(1);
+        row.setSearchBot("google.sk");
+        row.setActualPosition(5);
+        row.setTrackPosition(true);
+        return row;
+    }
+
+    /** Renaming the oldest root changes the owner of the other language, but not its measurement. */
+    @ParameterizedTest
+    @ValueSource(strings = {"immediate", "approved", "scheduled"})
+    void retainsAssignmentsOnTheRemainingLanguageRoot(String mode) throws CloneNotSupportedException {
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class);
+             var docs = mockStatic(DocDB.class, RETURNS_MOCKS); var events = mockStatic(WebjetEventPublisher.class)) {
+            Constants.setBoolean("templatesUseDomainLocalSystemFolder", false);
+            when(user.isAdmin()).thenReturn(true);
+            int sk = folder("SK", 0, source);
+            int en = folder("EN", 0, source);
+            var cache = mock(DocDB.class);
+            docs.when(DocDB::getInstance).thenReturn(cache);
+            docs.when(() -> DocDB.getInstance(true)).thenReturn(cache);
+            var groups = GroupsDB.getInstance(true);
+            assertEquals(sk, GroupsDB.getDomainId(source));
+            var page = new DocDetails();
+            page.setGroupId(en);
+            when(cache.getBasicDocDetails(42, false)).thenReturn(page);
+            var row = new ManagementKeywordsEntity();
+            row.setId(123L);
+            row.setDocId(42);
+            row.setDomain(source);
+            row.setDomainId(sk);
+            row.setActualPosition(5);
+            row.setTrackPosition(true);
+            var keywords = mock(ManagementKeywordsRepository.class);
+            when(keywords.findAssignmentsForRename(source, target)).thenReturn(List.of(row));
+            var service = new PageKeywordsService(keywords, null, null);
+            when(requestBean.getSpringContext().getBean("pageKeywordsService", PageKeywordsService.class)).thenReturn(service);
+            try {
+                if ("immediate".equals(mode)) {
+                    rename(sk, false, false);
+                } else {
+                    GroupDetails change = (GroupDetails)groups.getGroup(sk).clone();
+                    change.setDomainName(target);
+                    if ("approved".equals(mode)) {
+                        assertTrue(groups.publishGroupChange(change, false));
+                    } else {
+                        assertTrue(GroupPublisher.addRecord(change, new java.util.Date(), 1));
+                        verifyNoInteractions(keywords);
+                        int history = query.forInt("SELECT MAX(schedule_id) FROM groups_scheduler WHERE group_id=?", sk);
+                        assertEquals(Boolean.TRUE, org.springframework.test.util.ReflectionTestUtils.invokeMethod(GroupPublisher.class, "publish", history));
+                    }
+                }
+                assertEquals(en, GroupsDB.getDomainId(source));
+                assertEquals(sk, GroupsDB.getDomainId(target));
+                verify(keywords).save(row);
+                assertEquals(en, row.getDomainId());
+                assertEquals(source, row.getDomain());
+                assertEquals(5, row.getActualPosition());
+                assertTrue(row.getTrackPosition());
+                assertEquals(42, row.getDocId());
+            } finally {
+                query.execute("DELETE FROM groups_scheduler WHERE group_id=?", sk);
+            }
+        }
+    }
+
+    /** The trash cleaner removes page assignments throughout the subtree, keeping measured expressions. */
+    @Test
+    void permanentFolderDeletionRetiresKeywordsInChildren() {
+        try (var cluster = mockStatic(ClusterDB.class); var audit = mockStatic(Adminlog.class)) {
+            int root = folder("Root", 0, source);
+            int parent = folder("Parent", root, source);
+            int child = folder("Child", parent, source);
+            query.execute("INSERT INTO documents (title, data, data_asc, navbar, group_id) VALUES (?, ?, ?, ?, ?)", prefix, prefix, prefix, prefix, child);
+            int docId = query.forInt("SELECT doc_id FROM documents WHERE title=?", prefix);
+            String insert = "INSERT INTO seo_keywords (doc_id, name, actual_position, track_position) VALUES (?, ?, ?, ?)";
+            query.execute(insert, docId, prefix, 0, true);
+            query.execute(insert, docId, prefix, 6, true);
+            GroupsDB.getInstance(true);
+            assertTrue(GroupsDB.deleteGroup(parent, true, true, false, true, false));
+            assertEquals(0, query.forInt("SELECT COUNT(*) FROM documents WHERE doc_id=?", docId));
+            assertEquals(1, query.forInt("SELECT COUNT(*) FROM seo_keywords WHERE name=?", prefix));
+            assertEquals(6, query.forInt("SELECT actual_position FROM seo_keywords WHERE name=? AND doc_id IS NULL AND track_position=?", prefix, false));
         }
     }
 

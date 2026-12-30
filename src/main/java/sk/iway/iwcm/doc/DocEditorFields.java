@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -158,6 +159,11 @@ public class DocEditorFields extends BaseEditorFields {
     // The page editor needs the CSS styles in JSON only.
     @Setter(onMethod_ = {@java.beans.Transient, @JsonIgnore(false)})
     List<Map<String, String>> styleComboList;
+
+    // Null means the editor omitted the list. An empty list explicitly removes all assignments.
+    private List<String> seoKeyphrases;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private List<String> seoOriginal;
 
     //true - verejne publikovat
     //false - ulozit pracovnu verziu do historie

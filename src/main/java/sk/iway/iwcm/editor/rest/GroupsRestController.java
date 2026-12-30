@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +55,7 @@ import sk.iway.iwcm.components.structuremirroring.MirroringService;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyEntity;
 import sk.iway.iwcm.components.translation_keys.jpa.TranslationKeyRepository;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
@@ -663,6 +665,11 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             forceReload = true;
         }
 
+        Set<String> originalDomains = new LinkedHashSet<>();
+        if (namedDomainChanged && Constants.getBoolean("multiDomainEnabled")) {
+            originalDomains.add(oldGroupDetails.getDomainName());
+        }
+
         int parGroupId = entity.getParentGroupId();
         boolean domainRenamed = false;
         if ((parGroupId < 1 || Constants.getBoolean("multiDomainEnableNested")) && Tools.isNotEmpty(entity.getDomainName()) && (changeDomainSettings || renameAll))
@@ -686,6 +693,15 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
             } else {
                 // A single-branch rename also includes a top-level System if the target has none.
                 String groupIds = groupsDB.getSubgroupsIds(entity.getGroupId());
+                if (!originalDomains.isEmpty() && Constants.getBoolean("multiDomainEnableNested")) {
+                    // The root is already saved. Capture the nested hosts before the subtree updates overwrite them.
+                    String affectedIds = systemGroupIds == null ? groupIds : groupIds + "," + systemGroupIds;
+                    for (int folderId : Tools.getTokensInt(affectedIds, ",")) {
+                        GroupDetails folder = groupsDB.getGroup(folderId);
+                        if (folder != null && Tools.isNotEmpty(folder.getDomainName())) originalDomains.add(folder.getDomainName());
+                    }
+                    originalDomains.remove(entity.getDomainName());
+                }
                 Adminlog.add(Adminlog.TYPE_GROUP, "Force domain to subgroups: " + groupIds, entity.getGroupId(), entity.getTempId());
                 new SimpleQuery().execute("UPDATE groups SET domain_name=? WHERE " + DB.getInCondition("group_id", groupIds),entity.getDomainName());
 
@@ -746,6 +762,14 @@ public class GroupsRestController extends DatatableRestControllerV2<GroupDetails
 
             getRequest().getSession().setAttribute("preview.editorDomainName", entity.getDomainName());
             setForceReload(true);
+        }
+
+        if (!originalDomains.isEmpty()) {
+            if (!domainRenamed) groupsDB = GroupsDB.getInstance(true);
+            PageKeywordsService keywords = PageKeywordsService.getInstance();
+            for (String originalDomain : originalDomains) {
+                keywords.renameDomain(originalDomain, entity.getDomainName());
+            }
         }
 
         boolean restoreControllerDomain = false;

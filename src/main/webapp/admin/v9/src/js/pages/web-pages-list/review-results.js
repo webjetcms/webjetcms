@@ -53,7 +53,15 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
     }
 
     function metric(id, value, hint) {
-        const entries = (seo.overview?.[id] || []).map(({ element, ...data }) => ({ ...data, ...position(element) }));
+        const rows = seo.overview?.[id] || [];
+        const entries = id === 'phraseCount' ? rows.map(({ name, matches }) => ({
+            name, matches: matches.map(({ element, ...range }) => {
+                const { source, location } = position(element);
+                // Do not offer a jump to text inserted by a component inside an original element.
+                const exact = source && source.text === element.textContent;
+                return { range, location, source: exact ? { ...source, range } : null };
+            })
+        })) : rows.map(({ element, ...data }) => ({ ...data, ...position(element) }));
         metrics.push({ id, title: t('metric.' + id), value, hint, entries });
     }
 

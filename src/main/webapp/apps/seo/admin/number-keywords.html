@@ -26,7 +26,7 @@
     window.getSearchAll = function (order) {
         let keywordName = numberKeywordsDataTable.DATA.json.data[order - 1]['name'];
         let groupId = $('#rootDir').val();
-        window.location.href="/admin/skins/webjet6/searchall.jsp?text=" + keywordName + "&groupId=" + groupId;
+        window.location.href="/admin/skins/webjet6/searchall.jsp?text=" + encodeURIComponent(keywordName) + "&groupId=" + groupId;
     }
 
     window.domReady.add(async function () {
@@ -37,6 +37,7 @@
         $("div#numberKeywordsDataTable_extfilter").appendTo("#pills-dateRange-tab");
 
         const defaultSearch = await ChartTools.initReportingFilter();
+        const chartsReady = window.initAmcharts();
         numberKeywordsDataTable = WJ.DataTable({
             url: url,
             serverSide: false,
@@ -48,14 +49,28 @@
             onPreXhr: function(TABLE, e, settings, data) {
                 data.fixed_searchRootDir = $('#rootDir').val();
                 data.fixed_searchWebPage = $('#webPageSelect').val();
+            },
+            onXhr: async function(TABLE, e, settings, json) {
+                try {
+                    if (!json?.data) return;
+                    await chartsReady;
+                    // getSearchAll uses the original row order. Sort only the chart's copy.
+                    const data = [...json.data].sort((a, b) => b.numberOfKeywords - a.numberOfKeywords);
+                    if (barChartKeywordsNumber) {
+                        barChartKeywordsNumber.chartData = data;
+                        await ChartTools.updateChart(barChartKeywordsNumber);
+                    } else {
+                        barChartKeywordsNumber = new ChartTools.BarChartForm("name", "numberOfKeywords", '[[#{components.seo.keywords.searchengines.graph.title2}]]', "numberKeywords-barKeywords", data);
+                        await ChartTools.createAmchart(barChartKeywordsNumber);
+                    }
+                } finally {
+                    WJ.hideLoader();
+                }
             }
         });
         numberKeywordsDataTable.hideButtons(["create", "edit", "remove", "celledit", "import", "duplicate"]);
 
-        ChartTools.setWebPagesSelect(getUrl("webPageSelect"), $('#webPageSelect').val());
-
-        //Create and set amcharts
-        createAmcharts();
+        ChartTools.setWebPagesSelect(webPagesUrl(), $('#webPageSelect').val());
 
         //Onchange events - update amcharts
         $("#numberKeywordsDataTable_extfilter").on("click", "button.filtrujem", function() {
@@ -70,30 +85,11 @@
             updateTablesAndCharts("webPageSelect");
         });
 
-        async function createAmcharts() {
-            window.initAmcharts().then(module => {
-                $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                    barChartKeywordsNumber = new ChartTools.BarChartForm("name", "numberOfKeywords", '[[#{components.seo.keywords.searchengines.graph.title2}]]', "numberKeywords-barKeywords", result);
-                    ChartTools.createAmchart(barChartKeywordsNumber);
-
-                    WJ.hideLoader();
-                }});
-            });
-        }
-
         async function updateTablesAndCharts(refreshType) {
             if(refreshType == "rootDir")
-                await ChartTools.setWebPagesSelect(getUrl("webPageSelect"), null);
+                await ChartTools.setWebPagesSelect(webPagesUrl(), null);
 
-            //Reload bar chart data
             WJ.showLoader();
-            await $.ajax({url: getUrl(ChartTools.ChartType.Bar_Horizontal), success: function(result) {
-                barChartKeywordsNumber.chartData = result;
-                ChartTools.updateChart(barChartKeywordsNumber);
-            }});
-            WJ.hideLoader();
-
-            //Update values and reload table
             numberKeywordsDataTable.setAjaxUrl(WJ.urlUpdateParam(numberKeywordsDataTable.getAjaxUrl(), "searchRootDir", $('#rootDir').val()));
             numberKeywordsDataTable.setAjaxUrl(WJ.urlUpdateParam(numberKeywordsDataTable.getAjaxUrl(), "searchWebPage", $('#webPageSelect').val()));
             numberKeywordsDataTable.ajax.reload();
@@ -101,19 +97,8 @@
             ChartTools.saveSearchCriteria(numberKeywordsDataTable.DATA);
         }
 
-        //Get url for bar chart
-        function getUrl(type) {
-            //Load values
-            let selectedPage = $('#webPageSelect').val();
-            let rootDir = $('#rootDir').val();
-
-            if(type == ChartTools.ChartType.Bar_Horizontal) {
-                let tmpDefURL = url + "/barChartData?rootDir=" + $('#rootDir').val();;
-                tmpDefURL += "&webPage=" + selectedPage;
-                return tmpDefURL;
-            }
-
-            return "/admin/rest/seo/stat-keywords/webPageSelect?rootDir=" + rootDir;
+        function webPagesUrl() {
+            return "/admin/rest/seo/stat-keywords/webPageSelect?rootDir=" + $('#rootDir').val();
         }
     });
 </script>

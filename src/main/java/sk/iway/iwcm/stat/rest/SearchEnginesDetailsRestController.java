@@ -22,7 +22,7 @@ import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 
 @RestController
 @RequestMapping("/admin/rest/stat/search-engines-details")
-@PreAuthorize("@WebjetSecurityService.hasPermission('cmp_stat')")
+@PreAuthorize("@WebjetSecurityService.hasPermission('cmp_stat|cmp_seo')")
 @Datatable
 public class SearchEnginesDetailsRestController extends DatatableRestControllerV2<SearchEnginesDetailsDTO, Long> {
 
@@ -51,8 +51,11 @@ public class SearchEnginesDetailsRestController extends DatatableRestControllerV
 
     private List<SearchEnginesDetailsDTO> convertColumnsIntoItems() {
 
-        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(getUser()));
-        List<Column> columns = StatTableDB.getQueries(filter.getDateFrom(), filter.getDateTo(), filter.getUrl());
+        var user = getUser();
+        FilterHeaderDto filter = StatService.processRequestToStatFilter(getRequest(), null, GroupsTreeScope.reporting(user));
+        boolean currentDomainOnly = !user.isEnabledItem("cmp_stat")
+            || Boolean.parseBoolean(getRequest().getParameter("currentDomainOnly"));
+        List<Column> columns = StatTableDB.getQueries(filter, currentDomainOnly);
 
         List<SearchEnginesDetailsDTO> items = new ArrayList<>();
 

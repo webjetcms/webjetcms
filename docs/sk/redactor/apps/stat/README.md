@@ -70,7 +70,9 @@ Hodnota **Neznámy** alebo **???** sa zobrazuje pre neznáme prehliadače a pre 
 
 Zoznam vyhľadávaných výrazov na vašom web sídle, ale aj na externých vyhľadávačoch ```Google```, ```Seznam``` atď. Kliknutím na hľadaný výraz zobrazíte detailný zoznam časov a použitého vyhľadávača pre hľadanie daného výrazu. V stĺpci adresa počítača sa zobrazuje IP adresa/doménové meno počítača z ktorého bolo vykonané hľadanie. Hodnota ```0.0.0.0``` sa zobrazí ak návštevník nedal súhlas na zbieranie štatistických cookies.
 
-Graf a tabuľku môžete ďalej v hlavnom hornom filtri filtrovať podľa vyhľadávača a prípadne stránky kde sa nachádzajú výsledky vyhľadávania (alebo bol prechod na danú stránku z externého vyhľadávača).
+V [hornom filtri](external-filter.md) môžete vybrať obdobie, priečinok, stránku a vyhľadávač. Po kliknutí na výraz sa v detaile použijú rovnaké filtre. Ak v detaile zmeníte výraz alebo obdobie, výber priečinka, stránky a vyhľadávača zostane zachovaný.
+
+Ak máte prístup ku všetkým priečinkom a zvolíte **Všetky (zo všetkých domén)**, zoznam aj detail zahŕňajú návštevy zo všetkých dostupných domén. V [štatistike kľúčových slov](../seo/README.md#štatistika-kľúčových-slov) sa pri oddelených údajoch zobrazujú iba návštevy aktuálnej domény.
 
 ![](search-engines-page.png)
 

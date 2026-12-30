@@ -14,6 +14,7 @@ import sk.iway.iwcm.components.forum.rest.ForumGroupService;
 import sk.iway.iwcm.components.perex_groups.PerexGroupBeanToPerexGroupsEntityMapper;
 import sk.iway.iwcm.components.perex_groups.PerexGroupsEntity;
 import sk.iway.iwcm.components.perex_groups.PerexGroupsService;
+import sk.iway.iwcm.components.seo.SeoManager;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.editor.*;
 import sk.iway.iwcm.editor.service.EditorService;
@@ -3278,17 +3279,19 @@ public class DocDB extends DB
 			if (doc!=null && publishEvents) (new WebjetEvent<DocDetails>(doc, WebjetEventType.ON_DELETE)).publishEvent();
 
 			db_conn = DBPool.getConnection();
+			List<Integer> deletedIds = new ArrayList<>(slaves);
+			deletedIds.add(docId);
+			SeoManager.removePageKeywords(db_conn, deletedIds);
 			ps = db_conn.prepareStatement("DELETE FROM documents WHERE doc_id=?");
 			ps.setInt(1, docId);
 			ps.execute();
-			ps.close();
-
 			// zmazanie namapovanych stranok
 			for (Integer slave : slaves) {
 				 ps.setInt(1, slave);
 				 ps.execute();
 				 DocDB.getInstance().updateInternalCaches(slave);
 			}
+			ps.close();
 
 			//zmazem aj pripadne zaznamy z perex_group_doc
 			ps = db_conn.prepareStatement("DELETE FROM perex_group_doc WHERE doc_id=?");

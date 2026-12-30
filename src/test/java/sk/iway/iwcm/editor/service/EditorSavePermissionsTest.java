@@ -21,6 +21,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
@@ -63,6 +64,7 @@ import sk.iway.spirit.model.Media;
 /** Checks authorization against stored pages independently of submitted destinations. */
 class EditorSavePermissionsTest {
     private EditorService editor;
+    private final PageKeywordsService phrases = mock(PageKeywordsService.class);
     private final DocAtrDefRepository definitions = mock(DocAtrDefRepository.class);
     private Identity user;
     private DocDB documents;
@@ -103,6 +105,7 @@ class EditorSavePermissionsTest {
         constants.when(() -> Constants.getBoolean("adminCheckUserGroups")).thenReturn(false);
 
         editor = new EditorService();
+        ReflectionTestUtils.setField(editor, "pageKeywords", phrases);
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
         ReflectionTestUtils.setField(editor, "docAtrDefRepository", definitions);
@@ -328,6 +331,8 @@ class EditorSavePermissionsTest {
         submitted.setEditorFields(fields);
         fields.toDocDetails(submitted);
 
+        submitted.getEditorFields().setSeoKeyphrases(List.of("autotest"));
+        when(phrases.prepare(eq(submitted), eq(10), any())).thenReturn(List.of("autotest"));
         try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
              var planning = mockStatic(PlannedChangesService.class);
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
@@ -341,6 +346,7 @@ class EditorSavePermissionsTest {
         var saved = ArgumentCaptor.forClass(DocHistory.class);
         verify(history).saveAndFlush(saved.capture());
         var revision = saved.getValue();
+        verify(phrases).sync(submitted, 10, List.of("autotest"));
         assertEquals(start, revision.getPublishStart());
         assertFalse(revision.getActual());
         assertEquals(requestPublish, revision.getPublicable());
@@ -377,6 +383,8 @@ class EditorSavePermissionsTest {
         submitted.setPublishAfterStart(mode.equals("scheduled"));
         if (submitted.isPublishAfterStart()) submitted.setPublishStart(System.currentTimeMillis() + 60000);
 
+        submitted.getEditorFields().setSeoKeyphrases(List.of("autotest"));
+        when(phrases.prepare(eq(submitted), eq(10), any())).thenReturn(List.of("autotest"));
         try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
              var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
@@ -385,6 +393,7 @@ class EditorSavePermissionsTest {
             assertEquals(123, service.saveEditedDoc(submitted));
             boolean publish = mode.equals("publish") || mode.equals("sync-disabled");
             verify(pages, times(publish ? 1 : 0)).save(submitted);
+            verify(phrases).sync(submitted, 10, List.of("autotest"));
             docAccess.verify(() -> DocDB.changeGroupTitle(10, 42, "New title"), times(mode.equals("publish") ? 1 : 0));
             assertEquals(mode.equals("publish"), service.isForceReload());
         }
@@ -458,6 +467,8 @@ class EditorSavePermissionsTest {
         submitted.setPublishAfterStart(mode.equals("scheduled"));
         if (submitted.isPublishAfterStart()) submitted.setPublishStart(System.currentTimeMillis() + 60000);
 
+        submitted.getEditorFields().setSeoKeyphrases(List.of("autotest"));
+        when(phrases.prepare(eq(submitted), eq(10), any())).thenReturn(List.of("autotest"));
         try (var events = mockStatic(WebjetEventPublisher.class); var access = mockStatic(PlannedAccess.class);
              var facade = mockStatic(EditorFacade.class); var utils = mockStatic(EditorUtils.class);
              var cloud = mockStatic(CloudToolsForCore.class); var groupService = mockStatic(GroupsService.class)) {
@@ -467,10 +478,12 @@ class EditorSavePermissionsTest {
                 assertEquals(400, error.getStatusCode().value());
                 assertEquals("editor.historyRequired", error.getReason());
                 verify(pages, never()).save(any());
+                verify(phrases, never()).sync(any(), anyInt(), any());
                 verify(approval, never()).sendEmails(any(), anyInt(), any());
             } else {
                 service.saveEditedDoc(submitted);
                 verify(pages).save(submitted);
+                verify(phrases).sync(argThat(doc -> doc.getDocId() > 0), eq(10), eq(List.of("autotest")));
                 assertEquals(mode.equals("publish"), submitted.isAvailable());
             }
             verifyNoInteractions(history, definitions);
@@ -903,6 +916,11 @@ class EditorSavePermissionsTest {
         when(user.isEnabledItem(permission)).thenReturn(true);
         assertTrue(EditorService.hasPagePermission(user, original));
         assertDoesNotThrow(() -> editor.checkSavePermissions(user, page(42, 25)));
+
+        // Product imports resubmit the loaded fields, including any empty phrase list.
+        var fields = new DocEditorFields();
+        editor.loadKeyphrases(original, fields);
+        verify(phrases, "menuWebpages".equals(permission) ? times(1) : never()).load(original, fields);
     }
 
     private static void assertHiddenLocation(ParentGroupsResult location) {

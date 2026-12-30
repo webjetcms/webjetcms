@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.seo.jpa;
 
 import java.util.Date;
 
+import jakarta.persistence.Cacheable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -9,6 +10,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import sk.iway.iwcm.admin.layout.DocDetailsDto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -22,6 +25,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 
 @Entity
 @Table(name = "seo_keywords")
+@Cacheable(false) // The scheduler and permanent page deletion also update these rows directly via JDBC.
 @Getter
 @Setter
 @EntityListeners(sk.iway.iwcm.system.adminlog.AuditEntityListener.class)
@@ -43,8 +47,37 @@ public class ManagementKeywordsEntity {
     @Size(max = 100)
     private String name;
 
-    //Beware !!
-    //This is not lasic domain id value, it's string, so we dont use DomainRepo
+    @Column(name = "domain_id")
+    private Integer domainId;
+
+    @Column(name = "doc_id")
+    private Integer docId;
+
+    @Transient
+    @DataTableColumn(inputType = DataTableColumnType.JSON, title = "components.seo.keywords.page",
+        className = "dt-tree-page-null", filter = true, orderable = false,
+        editor = @DataTableColumnEditor(attr = @DataTableColumnEditorAttr(key = "data-dt-import-hidden", value = "true")))
+    private KeywordPage webPage;
+
+    /** The tree sends an object. Its Excel export contains just the display path. */
+    public static class KeywordPage extends DocDetailsDto {
+        public KeywordPage() {}
+
+        public KeywordPage(String path) {
+            setFullPath(path);
+        }
+    }
+
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean pageSubmitted;
+
+    public void setWebPage(KeywordPage page) {
+        this.webPage = page;
+        pageSubmitted = true;
+    }
+
+    // The measured host is independent of the owner, e.g. for competitor monitoring.
     @Column(name = "domain")
 	@DataTableColumn(
         inputType = DataTableColumnType.TEXT,
@@ -59,7 +92,6 @@ public class ManagementKeywordsEntity {
 			)
 		}
     )
-    @NotBlank
     @Size(max = 255)
 	private String domain;
 
@@ -81,6 +113,10 @@ public class ManagementKeywordsEntity {
     @Size(max = 150)
     private String searchBot;
 
+    @Column(name = "track_position")
+    @DataTableColumn(inputType = DataTableColumnType.BOOLEAN, title = "components.seo.keywords.track")
+    private Boolean trackPosition;
+
     @Column(name = "created_time")
 	@DataTableColumn(
         inputType = DataTableColumnType.DATETIME,
@@ -100,7 +136,7 @@ public class ManagementKeywordsEntity {
     @Column(name = "actual_position")
     @DataTableColumn(
         inputType = DataTableColumnType.NUMBER,
-        title="components.seo.keywords.actual.position",
+        title="components.seo.keywords.position",
         hiddenEditor = true
     )
     private Integer actualPosition;

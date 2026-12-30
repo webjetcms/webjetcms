@@ -75,11 +75,13 @@ public class SearchEnginesRestController extends DatatableRestControllerV2<Searc
             @RequestParam("rootDir") Integer rootDir,
             @RequestParam("webPage") Integer webPage) {
 
-        return SeoService.getSearchEnginesSelectValues(dayDate, rootDir, webPage);
+        int groupId = StatService.getReportingRootGroupId(rootDir, getUser());
+        return SeoService.getSearchEnginesSelectValues(dayDate, groupId, webPage, false);
     }
 
     @RequestMapping(value="/webPageSelect", params={"rootDir"})
     public Map<Integer, String> getWebPageSelectValues(@RequestParam("rootDir") int rootGroupId) {
-        return SeoService.getWebPageSelectValues(rootGroupId, docDetailsRepository);
+        int groupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
+        return SeoService.getWebPageSelectValues(groupId, docDetailsRepository, false);
     }
 }

@@ -2,10 +2,14 @@
 export const REVIEW_MARKER = 'data-wj-review-node';
 
 const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
-const normalize = value => clean(value).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+const normalize = value => clean(value).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const wordPattern = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’\-][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+// Keep punctuation literal (C++, C#, a.b) and each whitespace run as a single separator.
+const phrasePattern = new RegExp(wordPattern.source + '|\\s+|\\S', 'gu');
+const hasWord = value => /[\p{L}\p{N}]/u.test(value);
 
 export function words(value) {
-    return clean(value).match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) || [];
+    return clean(value).match(wordPattern) || [];
 }
 
 export function httpUrl(value, base) {
@@ -16,30 +20,99 @@ export function httpUrl(value, base) {
     } catch (error) { return null; }
 }
 
-/** Counts whole words/phrases, avoiding substring matches such as "web" in "website". */
-export function phraseCount(text, phrase) {
-    const haystack = words(normalize(text));
-    const needle = words(normalize(phrase));
-    if (!needle.length) return 0;
-    return haystack.reduce((count, word, index) => count + Number(needle.every((part, offset) => haystack[index + offset] === part)), 0);
+/** Use the same identity as the server. Accent folding belongs only to content matching. */
+export function parseKeyphrases(value) {
+    const names = [], seen = new Set();
+    for (const [index, raw] of value.split(',').entries()) {
+        const name = clean(raw).normalize('NFC');
+        if (!name) continue;
+        if (name.length > 100 || !hasWord(name)) return { names, invalid: index + 1 };
+        const key = name.toLowerCase();
+        if (!seen.has(key)) names.push(name);
+        seen.add(key);
+    }
+    return { names };
 }
 
-/** Keep inline formatting within a sentence, but never join a heading to the next paragraph. */
+function tokens(text) {
+    return Array.from(text.matchAll(phrasePattern),
+        match => ({ word: normalize(match[0]), start: match.index, end: match.index + match[0].length }));
+}
+
+function occurrences(haystack, needle) {
+    if (!needle.length) return [];
+    const result = [];
+    haystack.forEach(({ start }, index) => {
+        if (!needle.every((part, offset) => haystack[index + offset]?.word === part.word)) return;
+        // A phrase ending in punctuation must still stop at a word boundary (C++ vs C++x).
+        if (hasWord(haystack[index - 1]?.word || '') || hasWord(haystack[index + needle.length]?.word || '')) return;
+        result.push({ start, end: haystack[index + needle.length - 1].end });
+    });
+    return result;
+}
+
+/** Keep original text offsets across inline formatting and separate sibling blocks. */
 function readableBlocks(root) {
     const blocks = [];
+    const counts = new Map();
     function visit(node, block) {
         if (node.nodeType === 3) {
-            if (blocks.at(-1)?.element !== block) blocks.push({ element: block, text: '' });
-            blocks.at(-1).text += node.nodeValue;
+            if (blocks.at(-1)?.element !== block) {
+                const index = counts.get(block) || 0;
+                counts.set(block, index + 1);
+                blocks.push({ element: block, index, text: '', nodes: [] });
+            }
+            const current = blocks.at(-1);
+            current.nodes.push({ node, offset: current.text.length });
+            current.text += node.nodeValue;
             return;
         }
-        if (node.nodeType !== 1 || node.matches('script,style,noscript,template,[hidden],[aria-hidden="true"]')) return;
-        if (node.matches('p,div,section,article,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption,dt,dd')) block = node;
-        if (node.matches('br') && blocks.length) blocks.at(-1).text += ' ';
+        if (node.nodeType !== 1 || node.matches('script,style,noscript,template,[hidden],[aria-hidden="true"]') ||
+            node.style?.display === 'none' || node.style?.visibility === 'hidden') return;
+        if (node.matches('p,div,section,article,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption,dt,dd,pre,header,footer,aside,nav')) block = node;
+        if (node.matches('br') && blocks.at(-1)?.element === block) blocks.at(-1).text += ' ';
         for (const child of node.childNodes) visit(child, block);
     }
     visit(root, root);
     return blocks;
+}
+
+/** Resolve the same block again in the live iframe. Never guess after a preview transformation. */
+export function phraseRange(element, { index, text, start, end }) {
+    const block = readableBlocks(element).find(b => b.element === element && b.index === index);
+    if (block?.text !== text) return null;
+    const first = block.nodes.findLast(n => n.offset <= start);
+    const last = block.nodes.findLast(n => n.offset < end);
+    if (!first || !last) return null;
+    const range = element.ownerDocument.createRange();
+    range.setStart(first.node, start - first.offset);
+    range.setEnd(last.node, end - last.offset);
+    return range;
+}
+
+function checkPhrases(names, blocks, title, titles, description, descriptions, h1, add) {
+    const groups = names.map(name => ({ name, needle: tokens(name), matches: [] }));
+    const intro = blocks.find(block => block.element.matches('p') && hasWord(block.text));
+    for (const { element, index, text } of blocks) {
+        const haystack = tokens(text);
+        for (const { needle, matches } of groups) {
+            for (const range of occurrences(haystack, needle)) matches.push({ element, index, text, ...range });
+        }
+    }
+    const contains = value => {
+        const haystack = tokens(value);
+        return groups.some(group => occurrences(haystack, group.needle).length);
+    };
+    const matched = predicate => groups.some(group => group.matches.some(predicate));
+    const checks = [
+        ['phraseTitle', contains(title), titles, 'title'],
+        ['phraseDescription', contains(description), descriptions, 'description'],
+        ['phraseHeading', matched(m => m.element.matches('h1')), h1, null],
+        ['phraseIntro', matched(m => m.element === intro?.element), intro ? [intro.element] : [], null]
+    ];
+    checks.forEach(([id, found, elements, field]) => add(id, found ? 'pass' : 'review', [], elements, field));
+    add('phraseCount', 'info', [groups.length]);
+    return groups.map(({ name, matches }) => ({ name, matches }));
 }
 
 function readableText(element) {
@@ -51,7 +124,7 @@ function readableText(element) {
  * @param {Document} doc - Rendered unsaved preview.
  * @param {Object} [options={}] - Public page context; length ranges are editorial guidance.
  * @param {string} [options.pageUrl] - Public page URL used to resolve links and the search snippet.
- * @param {string} [options.keyphrase=''] - Optional focus phrase, matched by whole words.
+ * @param {string} [options.keyphrase=''] - Optional comma-separated phrases, matched by whole words.
  * @param {string} [options.robotsHeader=''] - X-Robots-Tag for the public page, not the preview route.
  * @param {boolean} [options.headersChecked=false] - Whether response-header directives were checked successfully.
  * @returns {{issues: Object[], snippet: Object, metrics: Object}} Translation keys, source elements and descriptive metrics.
@@ -153,17 +226,9 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     }
     if (overview.longSentences.length) add('longSentences', 'info', [overview.longSentences.length]);
 
-    if (clean(keyphrase)) {
-        const occurrences = phraseCount(text, keyphrase);
-        const intro = paragraphs.find(node => readableText(node));
-        const phraseChecks = [
-            ['phraseTitle', title, titles, 'title'],
-            ['phraseDescription', description, descriptions, 'description'],
-            ['phraseHeading', h1.map(node => node.textContent).join(' '), h1, null],
-            ['phraseIntro', intro?.textContent || '', intro ? [intro] : [], null]
-        ];
-        phraseChecks.forEach(([id, value, elements, field]) => add(id, phraseCount(value, keyphrase) ? 'pass' : 'review', [], elements, field));
-        add('phraseCount', 'info', [occurrences]);
+    const { names, invalid } = parseKeyphrases(keyphrase);
+    if (names.length && !invalid) {
+        overview.phraseCount = checkPhrases(names, blocks, title, titles, description, descriptions, h1, add);
     }
 
     const structured = [...doc.querySelectorAll('script[type="application/ld+json"]')];

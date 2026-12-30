@@ -21,6 +21,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.seo.jpa.GooglePositionRepository;
+import sk.iway.iwcm.components.seo.jpa.ManagementKeywordsEntity;
+import sk.iway.iwcm.components.seo.jpa.ManagementKeywordsRepository;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.doc.*;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.facade.EditorFacade;
@@ -138,6 +142,7 @@ abstract class EditorHistoryIdentityContract {
         // The client-selected unrelated folder must never become read authority.
         request.setParameter("groupId", "66");
         editor = new EditorService();
+        ReflectionTestUtils.setField(editor, "pageKeywords", mock(PageKeywordsService.class));
         ReflectionTestUtils.setField(editor, "docRepo", documents);
         ReflectionTestUtils.setField(editor, "historyRepo", histories);
         ReflectionTestUtils.setField(editor, "docDB", cache);
@@ -270,6 +275,27 @@ abstract class EditorHistoryIdentityContract {
         assertEquals(before, snapshot());
         verify(documents, never()).save(any()); verify(histories, never()).save(any());
         audit.verifyNoInteractions(); mail.verifyNoInteractions(); events.verifyNoInteractions();
+    }
+
+    /** A tree move saves the copy itself, while a normal edit uses the master's phrases. */
+    @Test
+    void movingLinkedCopyDoesNotSubmitMasterPhrases() {
+        var keywords = mock(ManagementKeywordsRepository.class);
+        var phrase = new ManagementKeywordsEntity();
+        phrase.setName("internet");
+        when(keywords.findAllByDomainIdAndDocIdOrderByIdAsc(1, 202)).thenReturn(List.of(phrase));
+        var phrases = new PageKeywordsService(keywords, mock(GooglePositionRepository.class), documents);
+        ReflectionTestUtils.setField(editor, "pageKeywords", phrases);
+
+        try (var fields = isolatedFields(); var historyDb = mockConstruction(HistoryDB.class)) {
+            DocDetails edit = facade.getDocForEditor(101, -1, -1);
+            assertEquals(List.of("internet"), edit.getEditorFields().getSeoKeyphrases());
+
+            facade.setIgnoreMultigroupMapping(true);
+            DocDetails move = facade.getDocForEditor(101, -1, -1);
+            assertEquals(101, move.getDocId());
+            assertNull(phrases.prepare(move, 33, Prop.getInstance(request)));
+        }
     }
 
     private void explicitGrant() {

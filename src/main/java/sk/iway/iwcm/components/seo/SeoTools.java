@@ -2,9 +2,18 @@ package sk.iway.iwcm.components.seo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Scanner;
+import java.util.regex.Pattern;
 
-import sk.iway.Html2Text;
+import org.apache.commons.lang3.StringUtils;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
+import org.jsoup.select.NodeVisitor;
+
+import sk.iway.iwcm.common.SearchTools;
 
 @SuppressWarnings("java:S1659")
 public class SeoTools
@@ -16,6 +25,37 @@ public class SeoTools
 		//utility class
 	}
 
+	private static final Pattern HIDDEN_STYLE = Pattern.compile(
+		"(?i)(?:^|;)\\s*(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden)\\s*(?:!\\s*important\\s*)?(?:;|$)");
+
+	public static Element visibleBody(String html) {
+		Element body = Jsoup.parseBodyFragment(SearchTools.removeCommands(html)).body();
+		body.select("script,style,noscript,template,[hidden],[aria-hidden=true]").remove();
+		for (Element element : body.select("[style]")) {
+			if (HIDDEN_STYLE.matcher(element.attr("style")).find()) element.remove();
+		}
+		return body;
+	}
+
+	/** Preserve inline text and separate blocks so a phrase cannot span two paragraphs. */
+	public static String keywordText(Element body) {
+		StringBuilder text = new StringBuilder();
+		body.traverse(new NodeVisitor() {
+			@Override
+			public void head(Node node, int depth) {
+				if (node instanceof TextNode part) text.append(part.text());
+				else if (node instanceof Element tag && tag.isBlock()) text.append('\n');
+				else if (node.nameIs("br")) text.append(' ');
+			}
+
+			@Override
+			public void tail(Node node, int depth) {
+				if (node instanceof Element tag && tag.isBlock()) text.append('\n');
+			}
+		});
+		return text.toString().replaceAll("\\h+", " ");
+	}
+
 	/**
 	 * Metoda vracia zoznam objektov typu Density, ktory je vhodny na zobrazenie v tabulke.
 	 *
@@ -24,68 +64,38 @@ public class SeoTools
 	 * @return
 	 */
 	public static List<Density> getKeywordDensityTable(String html, String [] keywords){
-
-		Html2Text html2Text = new Html2Text(html);
-
-		List<String> h1Elements = html2Text.getTextByElement("h1");
-		List<String> h2Elements = html2Text.getTextByElement("h2");
-		List<String> h3Elements = html2Text.getTextByElement("h3");
-		List<String> strongElements = html2Text.getTextByElement("strong,b");
-		List<String> italicElements = html2Text.getTextByElement("i,em");
-		List<String> linkElements = html2Text.getTextByElement("a");
-
 		List<Density> keywordDensityList = new ArrayList<>();
+		if (keywords == null || keywords.length == 0) return keywordDensityList;
+
+		Element body = visibleBody(html);
+
+		List<String> h1Elements = body.select("h1").eachText();
+		List<String> h2Elements = body.select("h2").eachText();
+		List<String> h3Elements = body.select("h3").eachText();
+		List<String> strongElements = body.select("strong,b").eachText();
+		List<String> italicElements = body.select("i,em").eachText();
+		List<String> linkElements = body.select("a").eachText();
+
+		String source = keywordText(body).toLowerCase(Locale.ROOT);
 		for(String keyword : keywords){
-			keyword = keyword.toLowerCase();
+			if (StringUtils.isBlank(keyword)) continue;
+			keyword = keyword.strip().toLowerCase(Locale.ROOT);
 			Density keywordDensity = new Density(keyword);
-
-			for(String e : h1Elements){
-				keywordDensity.incrementH1(countOccurences(e.toLowerCase(), keyword));
-			}
-
-			for(String e : h2Elements){
-				keywordDensity.incrementH2(countOccurences(e.toLowerCase(), keyword));
-			}
-
-			for(String e : h3Elements){
-				keywordDensity.incrementH3(countOccurences(e.toLowerCase(), keyword));
-			}
-
-			for(String e : strongElements){
-				keywordDensity.incrementStrong(countOccurences(e.toLowerCase(), keyword));
-			}
-
-			for(String e : italicElements){
-				keywordDensity.incrementItalics(countOccurences(e.toLowerCase(), keyword));
-			}
-
-			for(String e : linkElements){
-				keywordDensity.incrementLink(countOccurences(e.toLowerCase(), keyword));
-			}
-
-
-			keywordDensity.incrementAlltogether(countOccurences(html.toLowerCase(), keyword));
-
+			keywordDensity.incrementH1(countOccurrences(h1Elements, keyword));
+			keywordDensity.incrementH2(countOccurrences(h2Elements, keyword));
+			keywordDensity.incrementH3(countOccurrences(h3Elements, keyword));
+			keywordDensity.incrementStrong(countOccurrences(strongElements, keyword));
+			keywordDensity.incrementItalics(countOccurrences(italicElements, keyword));
+			keywordDensity.incrementLink(countOccurrences(linkElements, keyword));
+			keywordDensity.incrementAlltogether(StringUtils.countMatches(source, keyword));
 			keywordDensityList.add(keywordDensity);
-
 		}
 
 		return keywordDensityList;
 	}
 
-	/**
-	 * Pomocna metoda pre metodu getKeywordDensityTable(String, String[])
-	 * @param text 		obsahuje usek prehladavaneho zdrojoveho kodu
-	 * @param keyword		klucove slovo
-	 * @return
-	 */
-	private static int countOccurences(String text, String keyword){
-		int count=0;
-		while(text.contains(keyword)){
-			count++;
-			text = text.replaceFirst(keyword, "");
-		}
-		return count;
+	private static int countOccurrences(List<String> texts, String keyword) {
+		return texts.stream().mapToInt(text -> StringUtils.countMatches(text.toLowerCase(Locale.ROOT), keyword)).sum();
 	}
 
 	public static void countSentences(String html, int middle, int max){

@@ -6,20 +6,22 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Objects;
+
+import org.apache.commons.lang3.StringUtils;
 
 import sk.iway.iwcm.DB;
+import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.database.ComplexQuery;
+import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.seo.rest.SeoService;
 import sk.iway.iwcm.stat.Column;
-import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.stat.StatNewDB;
 import sk.iway.iwcm.stat.StatWriteBuffer;
 import sk.iway.iwcm.users.UsersDB;
@@ -37,6 +39,31 @@ import sk.iway.iwcm.users.UsersDB;
 
 public class SeoManager
 {
+	// Legacy writes cannot create a replacement ID. Protect both stored positions and the last known rank.
+	private static final String UNMEASURED = " AND COALESCE(actual_position, -1) <= 0"
+		+ " AND NOT EXISTS (SELECT 1 FROM seo_google_position WHERE keyword_id=seo_keywords.seo_keyword_id)";
+	private static final String UNMEASURED_STANDALONE = " WHERE doc_id IS NULL AND seo_keyword_id = ? AND domain_id = ?" + UNMEASURED;
+
+	/** Remove assignments on the same connection as the permanent page deletion. */
+	public static void removePageKeywords(Connection connection, List<Integer> docIds) throws SQLException {
+		removeAssignments(connection, DB.getInCondition("doc_id", docIds));
+	}
+
+	/** Run before deleting the documents, while the folder subtree can still be resolved in SQL. */
+	public static void removeGroupKeywords(Connection connection, String groupIds) throws SQLException {
+		removeAssignments(connection, "doc_id IN (SELECT doc_id FROM documents WHERE " + DB.getInCondition("group_id", groupIds) + ")");
+	}
+
+	private static void removeAssignments(Connection connection, String condition) throws SQLException {
+		try (PreparedStatement delete = connection.prepareStatement("DELETE FROM seo_keywords WHERE " + condition + UNMEASURED)) {
+			delete.executeUpdate();
+		}
+		try (PreparedStatement detach = connection.prepareStatement("UPDATE seo_keywords SET doc_id=NULL, track_position=? WHERE " + condition)) {
+			detach.setBoolean(1, false);
+			detach.executeUpdate();
+		}
+	}
+
 	/**
 	 * Toto sa vola z crontabu raz za den, kontroluje pozicie klucovych slov na
 	 * google.com pre stranku Constants.getString("webSiteGooglePosition")
@@ -168,8 +195,9 @@ public class SeoManager
 		try
 		{
 			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT seo_keyword_id FROM seo_keywords WHERE name = ?");
+			ps = db_conn.prepareStatement("SELECT seo_keyword_id FROM seo_keywords WHERE name = ? AND domain_id = ?");
 			ps.setString(1, seoKeywordName);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 			rs = ps.executeQuery();
 
 			while (rs.next())
@@ -223,10 +251,13 @@ public class SeoManager
 		{
 			db_conn = DBPool.getConnection();
 
-			String sql = "SELECT position, search_datetime FROM seo_google_position WHERE keyword_id = ? ORDER BY search_datetime DESC";
+			String sql = "SELECT position, search_datetime FROM seo_google_position WHERE keyword_id = ?"
+				+ " AND keyword_id IN (SELECT seo_keyword_id FROM seo_keywords WHERE domain_id = ?)"
+				+ " ORDER BY search_datetime DESC";
 
 			ps = StatNewDB.prepareStatement(db_conn, sql);
 			ps.setInt(1, seoKeywordId);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 			rs = ps.executeQuery();
 
 			if (rs.next())
@@ -282,8 +313,9 @@ public class SeoManager
 		try
 		{
 			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT name FROM seo_keywords WHERE seo_keyword_id = ?");
+			ps = db_conn.prepareStatement("SELECT name FROM seo_keywords WHERE seo_keyword_id = ? AND domain_id = ?");
 			ps.setInt(1, seoKeywordId);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 			rs = ps.executeQuery();
 
 			while (rs.next())
@@ -336,11 +368,9 @@ public class SeoManager
 		try
 		{
 			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT * FROM seo_keywords WHERE seo_keyword_id = ?");
-
-			int psCounter = 1;
-
-			ps.setInt(psCounter, seoKeywordId);
+			ps = db_conn.prepareStatement("SELECT * FROM seo_keywords WHERE seo_keyword_id = ? AND domain_id = ?");
+			ps.setInt(1, seoKeywordId);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 			rs = ps.executeQuery();
 
 			while (rs.next())
@@ -471,149 +501,80 @@ public class SeoManager
 	 *
 	 * @return 	zoznam klucovych slov, ak je identifikator autora -1, vrati vsetky zaznamy klucovych slov
 	 */
-	public static List<SeoKeyword> getSeoKeywords(int author, String domain, String searchBot)
-	{
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
+    public static List<SeoKeyword> getSeoKeywords(int author, String domain, String searchBot) {
+        String sql = "SELECT * FROM seo_keywords WHERE seo_keyword_id > 0 AND domain_id=?";
+        List<Object> params = new ArrayList<>();
+        params.add(CloudToolsForCore.getDomainId());
+        if (author > 0) {
+            sql += " AND author=?";
+            params.add(author);
+        }
+        // The legacy zero-author option ignores the domain filter.
+        if (author != 0 && Tools.isNotEmpty(domain)) {
+            sql += " AND domain=?";
+            params.add(domain);
+        }
+        if (Tools.isNotEmpty(searchBot)) {
+            sql += " AND search_bot=?";
+            params.add(searchBot);
+        }
+        return new ComplexQuery().setSql(sql + " ORDER BY created_time DESC").setParams(params.toArray()).list(rs -> {
+            SeoKeyword keyword = readKeyword(rs);
+            keyword.setAuthor(UsersDB.getUser(rs.getInt("author")));
+            return keyword;
+        });
+    }
 
-		if (domain == null)
-			domain = "";
-		if (searchBot == null)
-			searchBot = "";
+    /** The scheduler has no selected administration domain. */
+    public static List<SeoKeyword> getTrackedKeywords() {
+        String sql = "SELECT k.*, d.group_id AS page_group_id FROM seo_keywords k LEFT JOIN documents d ON d.doc_id=k.doc_id "
+            + "WHERE k.seo_keyword_id > 0 AND k.track_position=? ORDER BY k.created_time DESC";
+        return new ComplexQuery().setSql(sql).setParams(true).list(rs -> {
+            // Legacy rows may lack one of the values needed for a position lookup.
+            if (Tools.isEmpty(rs.getString("name")) || Tools.isEmpty(rs.getString("domain"))
+                    || Tools.isEmpty(rs.getString("search_bot"))) return null;
+            // A scheduled folder move can change the live host without an editor save.
+            if (rs.getInt("doc_id") > 0) {
+                int groupId = rs.getInt("page_group_id");
+                GroupsDB groups = GroupsDB.getInstance();
+                if (groupId < 1 || groups.isInTrash(groupId)
+                        || !Objects.equals(CloudToolsForCore.findDomainIdForGroup(groupId), rs.getInt("domain_id"))) return null;
+                String host = groups.getDomain(groupId);
+                if (Tools.isNotEmpty(host) && !host.equalsIgnoreCase(rs.getString("domain"))) return null;
+            }
+            return readKeyword(rs);
+        });
+    }
 
-		List<SeoKeyword> seoKeywords = new ArrayList<>();
-		String sql = "SELECT * FROM seo_keywords WHERE seo_keyword_id > 0";
+    private static SeoKeyword readKeyword(ResultSet rs) throws SQLException {
+        SeoKeyword keyword = new SeoKeyword();
+        keyword.setSeoKeywordId(rs.getInt("seo_keyword_id"));
+        keyword.setName(rs.getString("name"));
+        keyword.setDomain(rs.getString("domain"));
+        keyword.setCreatedTime(rs.getTimestamp("created_time"));
+        keyword.setSearchBot(rs.getString("search_bot"));
+        return keyword;
+    }
 
-		if (author > 0 && Tools.isNotEmpty(domain))
-			sql +=" AND author=? AND domain=?";
-		else if (author > 0 && Tools.isEmpty(domain))
-			sql +=" AND author=?";
-		else if (author < 0 && Tools.isNotEmpty(domain))
-			sql +=" AND domain=?";
-
-		if(Tools.isNotEmpty(searchBot))
-			sql += " AND search_bot=?";
-
-		sql += " ORDER BY created_time DESC";
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
-			int psCounter = 1;
-			if (author > 0 && Tools.isNotEmpty(domain))
-			{
-				ps.setInt(psCounter++, author);
-				ps.setString(psCounter++, domain);
-			}
-			else if (author > 0 && Tools.isEmpty(domain))
-				ps.setInt(psCounter++, author);
-			else if (author < 0 && Tools.isNotEmpty(domain))
-				ps.setString(psCounter++, domain);
-			if(Tools.isNotEmpty(searchBot))
-				ps.setString(psCounter++, searchBot);
-
-			rs = ps.executeQuery();
-
-			while (rs.next())
-			{
-				SeoKeyword seoKeyword = new SeoKeyword();
-				seoKeyword.setSeoKeywordId(rs.getInt("seo_keyword_id"));
-				seoKeyword.setName(rs.getString("name"));
-				seoKeyword.setDomain(rs.getString("domain"));
-				seoKeyword.setCreatedTime(rs.getTimestamp("created_time"));
-				seoKeyword.setAuthor(UsersDB.getUser(rs.getInt("author")));
-				seoKeyword.setSearchBot(rs.getString("search_bot"));
-
-				seoKeywords.add(seoKeyword);
-			}
-
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
-
-		return (seoKeywords);
-	}
 
 	/**
 	 * Funkcia, ktora vrati vsetky ROZNE klucove slova podla mena pouzivane pri SEO z tabulky seo_keywords
 	 *
 	 * @return 	zoznam ROZNYCH klucovych slov podla mena
 	 */
-	public static List<String> getDistinctSeoKeywords()
-	{
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
+    public static List<String> getDistinctSeoKeywords() {
+        return keywordValues("SELECT DISTINCT name FROM seo_keywords WHERE domain_id=? ORDER BY name ASC");
+    }
 
-		List<String> seoKeywords = new ArrayList<>();
-		String sql;
+    private static List<String> keywordValues(String sql) {
+        try {
+            return new SimpleQuery().forListString(sql, CloudToolsForCore.getDomainId());
+        } catch (IllegalStateException ex) {
+            Logger.error(ex);
+            return new ArrayList<>();
+        }
+    }
 
-		sql ="SELECT DISTINCT name FROM seo_keywords ORDER BY name ASC";
-
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
-
-			rs = ps.executeQuery();
-
-			while (rs.next())
-				seoKeywords.add(rs.getString("name"));
-
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-
-		return (seoKeywords);
-	}
 
 	/**
 	 * Funkcia, ktora vrati vsetky klucove slova, ktore maju rovnake meno, ale lisia sa v domene a su pouzivane pri SEO z tabulky seo_keywords
@@ -631,15 +592,15 @@ public class SeoManager
 		List<SeoKeyword> seoKeywords = new ArrayList<>();
 		String sql;
 
-		sql ="SELECT * FROM seo_keywords WHERE name = ?";
+		sql = "SELECT * FROM seo_keywords WHERE name = ? AND domain_id = ?";
 
 		try
 		{
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);
 
-			int psCounter = 1;
-			ps.setString(psCounter++, name);
+			ps.setString(1, name);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 
 			rs = ps.executeQuery();
 
@@ -701,140 +662,22 @@ public class SeoManager
 	 */
 	public static List<Column> getFilterSeoKeywords(java.util.Date from, java.util.Date to, String serverName, int searchDocId, String groupIdsQuery)
 	{
-		Map<String, Number> map = new HashMap<>();
-		List<String> seoKeywords = SeoManager.getDistinctSeoKeywords();
-
-		Connection db_conn = null;
-		ResultSet rs = null;
-		PreparedStatement ps = null;
-
-		if (from != null && to != null)
-		{
-			String[] suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-			for (int s=0; s<suffixes.length; s++)
-			{
-				for (String seoKeyword : seoKeywords)
-				{
-					db_conn = DBPool.getConnection();
-					try
-					{
-						String sql = "SELECT query, COUNT(query) AS total FROM stat_searchengine"+suffixes[s]+" WHERE doc_id >= 0 AND query = ?";
-
-						//if (from != null && to != null)
-						   sql += " AND search_date >= ? AND search_date <= ? ";
-
-						if (Tools.isNotEmpty(serverName))
-							sql += " AND server = ? ";
-
-						if (searchDocId > 0)
-							sql += " AND doc_id = ? ";
-						if (groupIdsQuery != null)
-							sql += groupIdsQuery;
-
-						sql += " GROUP BY query";
-						sql += " ORDER BY total DESC";
-						//System.out.println("\n"+seoKeyword+"\n" + sql + "\n\n");
-						ps = db_conn.prepareStatement(sql);
-						int psCounter = 1;
-
-						ps.setString(psCounter++, seoKeyword);
-
-//						if (from != null && to != null)
-//						{
-							ps.setTimestamp(psCounter++, new Timestamp(from.getTime()));
-							ps.setTimestamp(psCounter++, new Timestamp(to.getTime()));
-//						}
-						if (Tools.isNotEmpty(serverName))
-							ps.setString(psCounter++, serverName);
-
-						if (searchDocId > 0)
-							ps.setInt(psCounter++, searchDocId);
-
-						rs = ps.executeQuery();
-
-						boolean isAdded = false;
-						while(rs.next())
-						{
-							String key = seoKeyword.toLowerCase();
-							Number currentValue = map.get(key);
-
-							if (currentValue == null) map.put(key, Integer.valueOf(rs.getInt("total")));
-							else map.put(key, Integer.valueOf(rs.getInt("total")+currentValue.intValue()));
-
-							isAdded = true;
-						}
-						if(!isAdded)
-						{
-							String key = seoKeyword.toLowerCase();
-							Number currentValue = map.get(key);
-
-							if (currentValue == null) map.put(key, 0);
-						}
-
-						rs.close();
-						ps.close();
-						db_conn.close();
-
-						rs = null;
-						ps = null;
-						db_conn = null;
-
-					}
-					catch (Exception ex)
-					{
-						sk.iway.iwcm.Logger.error(ex);
-					}
-					finally
-					{
-						try
-						{
-							if (rs != null)
-								rs.close();
-							if (ps != null)
-								ps.close();
-							if (db_conn != null)
-								db_conn.close();
-						}
-						catch (Exception ex2)
-						{
-							sk.iway.iwcm.Logger.error(ex2);
-						}
-					}
-
-				}
-			}
-		}
-
-		List<Column> filterSeoKeywords = new ArrayList<>();
-
-		try
-		{
-			//je mozne, ze tam mame viac ako max zaznamov, upracme a povazujme to za "ostatne"
-			map = StatDB.sortByValue(map);
-
-			Set<Map.Entry<String, Number>> set = map.entrySet();
-			for (Map.Entry<String, Number> me : set){
-				String key = me.getKey();
-				Number value = me.getValue();
-
-				Logger.debug(StatDB.class, "getFilterSeoKeywords: key="+key+" value="+value);
-
-				Column col = new Column();
-				col.setColumn1(key);
-				col.setIntColumn1(value.intValue());
-
-				filterSeoKeywords.add(col);
-			}
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-
-
-
-		return (filterSeoKeywords);
-	}
+        if (from == null || to == null) return new ArrayList<>();
+        FilterHeaderDto filter = new FilterHeaderDto();
+        filter.setDateFrom(from);
+        filter.setDateTo(to);
+        filter.setSearchEngineName(serverName);
+        filter.setWebPageId(searchDocId);
+        if (groupIdsQuery != null) filter.setRootGroupIdQuery(groupIdsQuery);
+        List<Column> result = new ArrayList<>();
+        for (var entry : SeoService.getStatKeywordsTableData(filter)) {
+            Column col = new Column();
+            col.setColumn1(entry.getQueryName());
+            col.setIntColumn1(entry.getQueryCount());
+            result.add(col);
+        }
+        return result;
+    }
 
 	/**
 	 * Funkcia, ktora vrati List, v ktorom budu ulozene dvojice: nazov klucoveho slova a pocet vyskytov na stranke resp. skupiny stranok
@@ -846,110 +689,26 @@ public class SeoManager
 	 */
 	public static List<Column> getNumberSeoKeywordsOnPage(int searchDocId, String groupIdsQuery)
 	{
-		List<Column> filterSeoKeywords = new ArrayList<>();
-		List<String> seoKeywords = SeoManager.getDistinctSeoKeywords();
-
-		if(seoKeywords.isEmpty() || groupIdsQuery == null)
-			return filterSeoKeywords;
-
-		int counter = 0;
-		int tempCount = 0;
-
-		Connection db_conn = DBPool.getConnection();
-		ResultSet rs = null;
-		PreparedStatement ps = null;
-
-		try
-		{
-			for (String seoKeyword : seoKeywords)
-			{
-				String sql = "SELECT data_asc, title FROM documents WHERE (data_asc LIKE ? OR title LIKE ?) ";
-
-				if (searchDocId > 0)
-					sql += " AND doc_id = ? ";
-				else if (Tools.isNotEmpty(groupIdsQuery) && groupIdsQuery != null)
-					sql += (" " + groupIdsQuery);
-
-				ps = StatNewDB.prepareStatement(db_conn, sql);
-
-				int psCounter = 1;
-				ps.setString(psCounter++, "%"+DB.internationalToEnglish(seoKeyword.toLowerCase())+"%");
-				ps.setString(psCounter++, "%"+seoKeyword+"%");
-
-				if (searchDocId > 0)
-					ps.setInt(psCounter++, searchDocId);
-
-				rs = ps.executeQuery();
-
-				//data.clear();
-				tempCount = 0;
-				counter = 0;
-				int counter2 = 0;
-				while (rs.next())
-				{
-					counter += Tools.getNumberSubstring((DB.internationalToEnglish(rs.getString("title")) + " " + DB.getDbString(rs, "data_asc")), DB.internationalToEnglish(seoKeyword.toLowerCase()));
-					counter2 += getNumberSubstringNoBoundary((DB.internationalToEnglish(rs.getString("title")) + " " + DB.getDbString(rs, "data_asc")), DB.internationalToEnglish(seoKeyword.toLowerCase()));
-					tempCount++;
-				}
-
-				Column col = new Column();
-				col.setColumn1(seoKeyword.toLowerCase());
-				col.setIntColumn2(tempCount);
-				col.setIntColumn1(counter);
-				col.setIntColumn3(counter2);
-
-				filterSeoKeywords.add(col);
-			}
-
-			if (rs != null) rs.close();
-			if (ps != null) ps.close();
-			db_conn.close();
-
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
-
-		return (filterSeoKeywords);
+        if (groupIdsQuery == null) return new ArrayList<>();
+        FilterHeaderDto filter = new FilterHeaderDto();
+        filter.setWebPageId(searchDocId);
+        filter.setRootGroupIdQuery(groupIdsQuery);
+        List<Column> result = new ArrayList<>();
+        for (var row : SeoService.getNumberKeywordsTableData(filter)) {
+            Column col = new Column();
+            col.setColumn1(row.getName());
+            col.setIntColumn2(row.getNumberOfPages());
+            col.setIntColumn1(row.getNumberOfKeywords());
+            col.setIntColumn3(row.getNumberOfKeywordsSubstring());
+            result.add(col);
+        }
+        return result;
 	}
 
-	public static int getNumberSubstringNoBoundary(String src, String subString)
-	{
-		if (src == null)
-			return (-1);
+    public static int getNumberSubstringNoBoundary(String src, String subString) {
+        return src == null ? -1 : StringUtils.countMatches(src, subString);
+    }
 
-		if (src.indexOf(subString) == -1 || src.isEmpty() || subString.isEmpty())
-			return (0);
-
-	   int counter = 0;
-	   Pattern p = Pattern.compile(subString);
-	   Matcher m = p.matcher(src); // v com sa to ma matchovat
-
-	   while(m.find())
-	   	counter++;
-
-		return (counter);
-	}
 
 	/**
 	 * Funkcia, ktora vrati vsetkych roznych pouzivatelov, ktori pridali klucove slovo kvoli moznosti filtracie
@@ -963,13 +722,14 @@ public class SeoManager
 		ResultSet rs = null;
 
 		List<Column> seoUsers = new ArrayList<>();
-		String sql ="SELECT DISTINCT author FROM seo_keywords";
+		String sql = "SELECT DISTINCT author FROM seo_keywords WHERE domain_id = ?";
 		int tempAuthor;
 
 		try
 		{
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);
+			ps.setInt(1, CloudToolsForCore.getDomainId());
 			rs = ps.executeQuery();
 
 			while (rs.next())
@@ -1017,106 +777,21 @@ public class SeoManager
 	 *
 	 * @return zoznam unikatnych domen, pre ktore sa pridali klucove slova
 	 */
-	public static List<String> getUniqueDomains()
-	{
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
+    public static List<String> getUniqueDomains() {
+        return keywordValues("SELECT DISTINCT domain FROM seo_keywords WHERE domain_id=?");
+    }
 
-		List<String> seoDomains = new ArrayList<>();
-		String sql ="SELECT DISTINCT domain FROM seo_keywords";
-
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
-			rs = ps.executeQuery();
-
-			while (rs.next())
-				seoDomains.add(rs.getString("domain"));
-
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-
-		return (seoDomains);
-	}
 
 	/**
 	 * Funkcia, ktora vrati vsetky rozne vyhladavace, pre ktore sa pridali klucove slova kvoli moznosti filtracie
 	 *
 	 * @return zoznam unikatnych vyhladavacov, pre ktore sa pridali klucove slova
 	 */
-	public static List<String> getUniqueSearchBots()
-	{
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
+    public static List<String> getUniqueSearchBots() {
+        return new ComplexQuery().setSql("SELECT DISTINCT search_bot FROM seo_keywords WHERE domain_id=?")
+            .setParams(CloudToolsForCore.getDomainId()).list(rs -> DB.getDbString(rs, "search_bot"));
+    }
 
-		List<String> seoSearchBots = new ArrayList<>();
-		String sql ="SELECT DISTINCT search_bot FROM seo_keywords";
-
-		try
-		{
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement(sql);
-			rs = ps.executeQuery();
-
-			while (rs.next())
-				seoSearchBots.add(DB.getDbString(rs, "search_bot"));
-
-			rs.close();
-			ps.close();
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-
-		return (seoSearchBots);
-	}
 
 	/**
  	 * Vymaze klucove slovo z tabulky seo_keywords
@@ -1133,10 +808,9 @@ public class SeoManager
 		try
 		{
 			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("DELETE FROM seo_keywords WHERE seo_keyword_id = ?");
-
-			int psCounter = 1;
-			ps.setInt(psCounter++, seoKeywordId);
+			ps = db_conn.prepareStatement("DELETE FROM seo_keywords" + UNMEASURED_STANDALONE);
+			ps.setInt(1, seoKeywordId);
+			ps.setInt(2, CloudToolsForCore.getDomainId());
 
 			int delRows = ps.executeUpdate();
 
@@ -1187,7 +861,7 @@ public class SeoManager
 		PreparedStatement ps = null;
 		try
 		{
-			String sql = "INSERT INTO seo_keywords (name, domain, created_time, author, search_bot) VALUES (?, ?, ?, ?, ?)";
+			String sql = "INSERT INTO seo_keywords (name, domain, created_time, author, search_bot, domain_id) VALUES (?, ?, ?, ?, ?, ?)";
 
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);
@@ -1198,6 +872,7 @@ public class SeoManager
 			ps.setTimestamp(psCounter++, new Timestamp(Tools.getNow()));
 			ps.setInt(psCounter++, loggedUserId);
 			ps.setString(psCounter++, seoKeyword.getSearchBot());
+			ps.setInt(psCounter, CloudToolsForCore.getDomainId());
 
 			int insRows = ps.executeUpdate();
 
@@ -1252,7 +927,8 @@ public class SeoManager
 		PreparedStatement ps = null;
 		try
 		{
-			String sql = "UPDATE seo_keywords SET name = ?, domain = ?, created_time = ?, author = ?, search_bot = ? WHERE seo_keyword_id = ?";
+			String sql = "UPDATE seo_keywords SET name = ?, domain = ?, created_time = ?, author = ?, search_bot = ?"
+				+ UNMEASURED_STANDALONE;
 
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);
@@ -1264,6 +940,7 @@ public class SeoManager
 			ps.setInt(psCounter++, loggedUserId);
 			ps.setString(psCounter++, seoKeyword.getSearchBot());
 			ps.setInt(psCounter++, seoKeywordId);
+			ps.setInt(psCounter, CloudToolsForCore.getDomainId());
 
 			int insRows = ps.executeUpdate();
 
@@ -1313,7 +990,7 @@ public class SeoManager
 		ResultSet rs = null;
 		try
 		{
-			String sql = "SELECT * FROM seo_keywords WHERE name = ? AND domain = ? AND search_bot = ?";
+			String sql = "SELECT * FROM seo_keywords WHERE name = ? AND domain = ? AND search_bot = ? AND domain_id = ?";
 
 			db_conn = DBPool.getConnection();
 			ps = db_conn.prepareStatement(sql);
@@ -1321,6 +998,7 @@ public class SeoManager
 			ps.setString(1, seoKeyword.getName());
 			ps.setString(2, seoKeyword.getDomain());
 			ps.setString(3, seoKeyword.getSearchBot());
+			ps.setInt(4, CloudToolsForCore.getDomainId());
 
 			rs = ps.executeQuery();
 			if (rs.next())
@@ -1366,16 +1044,7 @@ public class SeoManager
 	 */
 	public static String getKeywordsInQuery()
 	{
-		StringBuilder returnString = new StringBuilder("(");
-
-		List<String> seoKeywords = SeoManager.getDistinctSeoKeywords();
-		if (seoKeywords.size() == 0)
-			return ("('')");
-		for (String seoKeyword : seoKeywords)
-		{
-			returnString.append('\'').append(seoKeyword).append("', ");
-		}
-		return (returnString.substring(0, (returnString.length() - 2)) + ")"); // odstrani poslednu ciarku a zakonci zatvorku
+		return "(SELECT name FROM seo_keywords WHERE domain_id = " + CloudToolsForCore.getDomainId() + ")";
 	}
 
 	/**
@@ -1386,13 +1055,7 @@ public class SeoManager
 	 */
 	public static String[] getKeywordsNameInArray()
 	{
-		List<SeoKeyword> seoKeywords = SeoManager.getSeoKeywords(-1);
-		String[] returnArray = new String[seoKeywords.size()];
-
-		for (int i = 0; i < returnArray.length; i++)
-			returnArray[i] = seoKeywords.get(i).getName();
-
-		return (returnArray);
+		return getDistinctSeoKeywords().toArray(String[]::new);
 	}
 
 	/**

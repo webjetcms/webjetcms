@@ -3,10 +3,48 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
+const moment = require('moment');
+const vm = require('node:vm');
 
 const webapp = path.resolve(__dirname, '../../../main/webapp');
 const read = file => fs.readFileSync(path.join(webapp, file), 'utf8');
 const storageKey = 'webjet.apps.stat.filter';
+
+for (const [report, table] of [['stat/admin/search-engines', 'searchEnginesQueryDataTable'], ['seo/admin/stat-keywords', 'statKeywordsDataTable']]) {
+    test(report + ' keeps the selected folder, page, engine and time when opening visits', t => {
+        const dom = new JSDOM('<div class="md-breadcrumb"><input class="dt-filter-from-dayDate"><input class="dt-filter-to-dayDate"></div>' +
+            '<input id="rootDir" value="351"><input id="webPageSelect" value="687"><input id="searchEngineSelect" value="QA &amp; Find">' +
+            '<input id="searchQuery">', {url: 'https://example.invalid/', runScripts: 'outside-only'});
+        t.after(() => dom.window.close());
+        const w = dom.window;
+        const $ = w.$ = require('jquery')(w);
+        w.moment = moment;
+        $('.dt-filter-from-dayDate').val(moment('2026-12-21T13:00').format('L HH:mm'));
+        $('.dt-filter-to-dayDate').val(moment('2026-12-21T14:00').format('L HH:mm'));
+        const charts = read('admin/v9/src/js/libs/chart/chart-tools.js').replace(/^import .*;/m, '').replace(/^export /gm, '');
+        w.eval(charts + '\nwindow.ChartTools = {getDateRange, getSearchEngineFilters, getSearchEngineDetailFilters};');
+
+        // Capture navigation without loading a second page or initializing the charts.
+        const window = {location: {}, domReady: {add() {}}};
+        const script = read('apps/' + report + '.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+        const queryName = 'C++ & internet';
+        vm.runInNewContext(script, {window, URLSearchParams, WJ: {breadcrumb() {}}, ChartTools: w.ChartTools,
+            [table]: {DATA: {json: {data: [{queryName}]}}}});
+        window.getSearchEnginesDetails(1);
+        w.history.replaceState(null, '', window.location.href);
+        const {defaultSearch, applyFilters} = w.ChartTools.getSearchEngineDetailFilters();
+        assert.equal(defaultSearch['.dt-filter-from-dayDate'], $('.dt-filter-from-dayDate').val());
+        assert.equal(defaultSearch['.dt-filter-to-dayDate'], $('.dt-filter-to-dayDate').val());
+        const request = {};
+        applyFilters(null, null, null, request);
+        assert.deepEqual(request, {fixed_searchUrl: queryName, fixed_searchDayDate: w.ChartTools.getDateRange(null),
+            fixed_searchRootDir: '351', fixed_searchWebPage: '687', fixed_searchEngine: 'QA & Find'});
+        $('#searchQuery').val('another query');
+        applyFilters(null, null, null, request);
+        assert.equal(request.fixed_searchUrl, 'another query');
+        assert.equal(request.fixed_searchEngine, 'QA & Find');
+    });
+}
 
 /** Runs the Top pages filter and picker with deferred HTTP responses and records the first table and chart loads. */
 function openReport(t, savedCriteria) {

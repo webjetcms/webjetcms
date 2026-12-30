@@ -19,8 +19,10 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.i18n.Prop;
 
@@ -558,9 +560,15 @@ public class StatTableDB {
 
 	public static List<Column> getSearchEnginesQuery(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
 	{
-		if (groupIdsQuery == null)
-			groupIdsQuery = "";
+		return getSearchEnginesQuery(maxRows, from, to, " AND s.doc_id >= 0 " + (groupIdsQuery == null ? "" : groupIdsQuery), null);
+	}
 
+	public static List<Column> getSearchEnginesQuery(int maxRows, FilterHeaderDto filter) {
+		return getSearchEnginesQuery(maxRows, filter.getDateFrom(), filter.getDateTo(),
+			searchEngineScope(filter, false), filter.getSearchEngineName());
+	}
+
+	private static List<Column> getSearchEnginesQuery(int maxRows, java.util.Date from, java.util.Date to, String scope, String engine) {
 		Map<String, Number> map = new HashMap<>();
 
 		String[] suffixes;
@@ -577,21 +585,23 @@ public class StatTableDB {
 			try
 			{
 				db_conn = DBPool.getConnection();
-				String sql = "SELECT s.query, COUNT(s.query) AS total FROM stat_searchengine"+suffixes[s]+" s WHERE s.doc_id>=0 ";
+				String sql = "SELECT s.query, COUNT(s.query) AS total FROM stat_searchengine"+suffixes[s]+" s WHERE 1=1 ";
 				if (from != null && to != null)
 				{
 				   sql += " AND search_date >= ? AND search_date <= ? ";
 				}
-				sql += groupIdsQuery;
+				sql += scope;
 
 				if (sql.toLowerCase().indexOf("group by")==-1) sql += "GROUP BY s.query";
 
 				ps = db_conn.prepareStatement(sql);
+				int index = 1;
 				if (from != null && to != null)
 				{
-					ps.setTimestamp(1, new Timestamp(from.getTime()));
-					ps.setTimestamp(2, new Timestamp(to.getTime()));
+					ps.setTimestamp(index++, new Timestamp(from.getTime()));
+					ps.setTimestamp(index++, new Timestamp(to.getTime()));
 				}
+				if (Tools.isNotEmpty(engine)) ps.setString(index, engine);
 				rs = ps.executeQuery();
 				//iteruj cez riadky
 				while (rs.next() )
@@ -802,7 +812,8 @@ public class StatTableDB {
 		{
 			db_conn = DBPool.getConnection();
 
-			String sql = "SELECT position, search_datetime FROM seo_google_position WHERE seo_google_position_id >= 0 ";
+			String sql = "SELECT position, search_datetime FROM seo_google_position "
+				+ "WHERE keyword_id IN (SELECT seo_keyword_id FROM seo_keywords WHERE domain_id = ?)";
 
 			if (from != null && to != null)
 			   sql += " AND search_datetime >= ? AND search_datetime <= ? ";
@@ -815,6 +826,7 @@ public class StatTableDB {
 			ps = db_conn.prepareStatement(sql);
 
 			int psCount = 1;
+			ps.setInt(psCount++, CloudToolsForCore.getDomainId());
 			if (from != null && to != null)
 			{
 				ps.setTimestamp(psCount++, new Timestamp(from.getTime()));
@@ -1080,78 +1092,66 @@ public class StatTableDB {
 		return (ret);
 	}
 
-	/**
-	 *  zoznam vyhladavani pre danne query
-	 *
-	 *@return   List s nazvom servera a poctom pristupov
-	 */
-	public static List<Column> getQueries(java.util.Date from, java.util.Date to, String query)
-	{
-		List<Column> ret = new ArrayList<>();
+    // FilterHeaderDto already limits MultiWeb. A separate static directory also isolates ordinary installations.
+    public static String currentDomainQuery() {
+        if (InitServlet.isTypeCloud() || !Constants.getBoolean("enableStaticFilesExternalDir")) return "";
+        GroupsDB groups = GroupsDB.getInstance();
+        String domain = CloudToolsForCore.getDomainName();
+        var ids = groups.getGroupsAll().stream().map(GroupDetails::getGroupId)
+            .filter(id -> domain.equalsIgnoreCase(groups.getDomain(id))).toList();
+        return ids.isEmpty() ? " AND 1=0 " : " AND " + DB.getInCondition("group_id", ids);
+    }
 
-		String[] suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
+	/** Both reports respect the permitted folder. SEO additionally limits visits to the keyword domain. */
+	public static String searchEngineScope(FilterHeaderDto filter, boolean currentDomainOnly) {
+		StringBuilder sql = new StringBuilder(" AND s.doc_id >= 0 ");
+		if (Tools.isNotEmpty(filter.getSearchEngineName())) sql.append(" AND s.server = ? ");
+		if (filter.getWebPageId() > 0) sql.append(" AND s.doc_id = ").append(filter.getWebPageId()).append(" ");
+		sql.append(filter.getRootGroupIdQuery());
+		if (currentDomainOnly) sql.append(currentDomainQuery());
+		return sql.toString();
+	}
 
-				String sql = "SELECT * FROM stat_searchengine"+suffixes[s]+" s WHERE "+DB.fixAiCiCol("s.query")+" = ?";
+	public static String searchQueryWhere(FilterHeaderDto filter, boolean currentDomainOnly) {
+		return " WHERE " + DB.fixAiCiCol("s.query") + " = ? AND search_date >= ? AND search_date <= ? "
+			+ searchEngineScope(filter, currentDomainOnly);
+	}
 
+	public static Object[] searchQueryParams(FilterHeaderDto filter) {
+		List<Object> params = new ArrayList<>();
+		params.add(DB.fixAiCiValue(filter.getUrl()));
+		params.add(filter.getDateFrom());
+		params.add(filter.getDateTo());
+		if (Tools.isNotEmpty(filter.getSearchEngineName())) params.add(filter.getSearchEngineName());
+		return params.toArray();
+	}
 
-				sql += " AND search_date >= ? AND search_date <= ? ";
+	public static List<Column> getQueries(java.util.Date from, java.util.Date to, String query) {
+		FilterHeaderDto filter = new FilterHeaderDto();
+		filter.setDateFrom(from);
+		filter.setDateTo(to);
+		filter.setUrl(query);
+		return getQueries(filter, false);
+	}
 
-
-				sql += "ORDER BY search_date ASC";
-
-				ps = db_conn.prepareStatement(sql);
-				ps.setString(1, DB.fixAiCiValue(query));
-
-				ps.setTimestamp(2, new Timestamp(from.getTime()));
-				ps.setTimestamp(3, new Timestamp(to.getTime()));
-
-
-				rs = ps.executeQuery();
-				//iteruj cez riadky
-				Column col;
-				GroupsDB groupsDB = GroupsDB.getInstance();
-				int docId;
-				DocDB docDB = DocDB.getInstance();
-				DocDetails bdd;
-				while (rs.next())
-				{
-					col = new Column();
-
-					docId = rs.getInt("doc_id");
-					bdd = docDB.getBasicDocDetails(docId, true);
-					col.setDateColumn1(rs.getTimestamp("search_date"));
-					col.setColumn1(rs.getString("server"));
-					col.setColumn2(groupsDB.getPath(bdd.getGroupId())+"/"+bdd.getTitle());
-					col.setColumn3(rs.getString("remote_host"));
-
-					ret.add(col);
-
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				db_conn = null;
-				rs = null;
-				ps = null;
-			}
-			catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-			finally{
-				try{
-					if (rs != null) rs.close();
-					if (ps != null) ps.close();
-					if (db_conn != null) db_conn.close();
-				}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-			}
+	public static List<Column> getQueries(FilterHeaderDto filter, boolean currentDomainOnly) {
+		List<Column> visits = new ArrayList<>();
+		GroupsDB groups = GroupsDB.getInstance();
+		DocDB docs = DocDB.getInstance();
+		String where = searchQueryWhere(filter, currentDomainOnly);
+		for (String suffix : StatNewDB.getTableSuffix("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
+			String sql = "SELECT search_date, server, doc_id, remote_host FROM stat_searchengine" + suffix + " s " + where + " ORDER BY search_date ASC";
+			visits.addAll(new ComplexQuery().setSql(sql).setParams(searchQueryParams(filter)).list(rs -> {
+				DocDetails page = docs.getBasicDocDetails(rs.getInt("doc_id"), true);
+				Column visit = new Column();
+				visit.setDateColumn1(rs.getTimestamp("search_date"));
+				visit.setColumn1(rs.getString("server"));
+				visit.setColumn2(groups.getPath(page.getGroupId()) + "/" + page.getTitle());
+				visit.setColumn3(rs.getString("remote_host"));
+				return visit;
+			}));
 		}
-		return (ret);
+		return visits;
 	}
 
 	private static void logError(Exception ex) {

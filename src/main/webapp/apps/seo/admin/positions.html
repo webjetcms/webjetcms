@@ -18,6 +18,10 @@
             renderFormatLinkTemplate: "javascript:openDetails('{{id}}')",
             className: "required"
         });
+        WJ.DataTable.mergeColumns(columns, {
+            name: "actualPosition",
+            render: (value, type) => type === "display" && !(value > 0) ? "–" : value
+        });
 
         positionsDataTable = WJ.DataTable({
             url: url,

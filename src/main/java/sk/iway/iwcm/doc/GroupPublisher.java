@@ -146,8 +146,7 @@ public class GroupPublisher
 
 			for (Number id : rowIds)
 			{
-				publish(id.intValue());
-				markAsPublished(id.intValue());
+				if (publish(id.intValue())) markAsPublished(id.intValue());
 			}
 
 			GroupsDB.getInstance(true);
@@ -159,7 +158,7 @@ public class GroupPublisher
 		}
 	}
 
-	private static void publish(int historyId)
+	private static boolean publish(int historyId)
 	{
 		GroupsDB groupsDB = GroupsDB.getInstance();
 		GroupDetails group = getGroupFromGroupsHistory(historyId);
@@ -174,11 +173,11 @@ public class GroupPublisher
 	      Prop propSystem = Prop.getInstance(Constants.getString("defaultLanguage"));
 	      String trashDirName = propSystem.getText("config.trash_dir");
 
-	   	if (navbarNoHref.startsWith(DB.internationalToEnglish(trashDirName).toLowerCase())==false)
-	      {
-	   		GroupsDB.getInstance().setGroup(group);
-	      }
+			if (!navbarNoHref.startsWith(DB.internationalToEnglish(trashDirName).toLowerCase())) {
+				return groupsDB.publishGroupChange(group, true);
+			}
 		}
+		return true;
 	}
 
 

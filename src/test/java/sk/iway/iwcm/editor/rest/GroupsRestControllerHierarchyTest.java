@@ -29,6 +29,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.components.users.groups_approve.GroupsApproveRepository;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -489,11 +490,42 @@ class GroupsRestControllerHierarchyTest {
             when(repository.save(pending)).thenReturn(pending);
             when(repository.countByGroupId(FOLDER_ID)).thenReturn(1);
             request.setParameter("approveAction", "approve");
+            when(groups.publishGroupChange(any(), eq(false))).thenReturn(true);
             var service = new ApproveService(mock(GroupsApproveRepository.class), null, request);
 
             assertTrue(service.approveGroupAction(pending, repository, groups).getFirst());
             assertEquals(pageGroupId == FOLDER_ID, page.isAvailable());
             documents.verify(() -> DocDB.saveDoc(any(DocDetails.class)), pageGroupId == FOLDER_ID ? times(1) : never());
+        }
+    }
+
+    /** A failed keyword update must not leave an already renamed folder awaiting approval. */
+    @Test
+    void completesFolderApprovalWhenKeywordRenameFails() {
+        try (var documents = mockStatic(DocDB.class); var mail = mockStatic(SendMail.class);
+             var users = mockStatic(UsersDB.class); var seo = mockStatic(PageKeywordsService.class)) {
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
+            when(user.getUserId()).thenReturn(42);
+            request.setParameter("approveAction", "approve");
+            var pending = GroupSchedulerDtoMapper.INSTANCE.groupToGroupSchedulerDto(tree.get(ORIGINAL_PARENT));
+            pending.setUserId(1);
+            pending.setAwaitingApprove(",42,");
+            pending.setDomainName("new.invalid");
+            var repository = mock(GroupSchedulerDtoRepository.class);
+            when(repository.save(pending)).thenReturn(pending);
+            when(groups.publishGroupChange(any(), eq(false))).thenCallRealMethod();
+            when(groups.setGroup(any(), eq(true), eq(false))).thenReturn(true);
+            when(groups.getDomain(ORIGINAL_PARENT)).thenReturn("old.invalid", "new.invalid");
+            var phrases = mock(PageKeywordsService.class);
+            seo.when(PageKeywordsService::getInstance).thenReturn(phrases);
+            doThrow(new IllegalStateException("SEO unavailable")).when(phrases).renameDomain("old.invalid", "new.invalid");
+
+            var service = new ApproveService(mock(GroupsApproveRepository.class), null, request);
+            assertTrue(service.approveGroupAction(pending, repository, groups).getFirst());
+            verify(phrases).renameDomain("old.invalid", "new.invalid");
+            verify(repository).save(pending);
+            assertNull(pending.getAwaitingApprove());
+            assertEquals(42, pending.getApprovedBy());
         }
     }
 

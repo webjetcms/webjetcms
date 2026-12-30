@@ -59,9 +59,9 @@ export class WebPagesDatatable {
             ],
             newPageTitleKey: defaultTitleKey,
             showPageTitleKey: "history.showPage",
-            onClose: function(TABLE, EDITOR, e) {
+            onClose: (TABLE, EDITOR, e) => {
                 try {
-                    var isDirty = EDITOR.field("data").isDirty();
+                    const isDirty = this.review?.isDirty() || EDITOR.field("data").isDirty();
                     //console.log("isDirty=", isDirty);
                     if (isDirty && window.confirm(WJ.translate('editor.confirmExitMessage'))==false) {
                         //do not close dialog

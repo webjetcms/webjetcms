@@ -1,5 +1,5 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
-import { analyzeSeo, REVIEW_MARKER, httpUrl } from './review-seo';
+import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
 import { reviewResults, reviewText as t } from './review-results';
 import { reviewActions } from './review-fields';
 
@@ -50,6 +50,11 @@ const button = (label, action, symbol, className = 'btn btn-sm btn-outline-secon
  */
 export function reviewSnapshot(editor) {
     const snapshot = JSON.parse(JSON.stringify(editor.currentJson || {}));
+    // Review uses the local input. Stored assignments never belong in the HTML preview request.
+    if (snapshot.editorFields) {
+        delete snapshot.editorFields.seoOriginal;
+        delete snapshot.editorFields.seoKeyphrases;
+    }
     for (const name of editor.fields()) {
         const parts = name.split('.');
         if (parts.some(part => ['__proto__', 'constructor', 'prototype'].includes(part))) continue;
@@ -105,7 +110,7 @@ function markElements(root, locations) {
         const key = signature(element), occurrence = occurrences.get(key) || 0;
         occurrences.set(key, occurrence + 1);
         const id = String(index);
-        sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, occurrence, line: locations.get(element)?.startLine });
+        sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, text: element.textContent, occurrence, line: locations.get(element)?.startLine });
         element.setAttribute(REVIEW_MARKER, id);
     });
     return sources;
@@ -139,7 +144,6 @@ export class EditorReview {
         this.editor = datatable.EDITOR;
         this.generation = 0;
         this.requests = new Set();
-        this.keyphrases = new Map();
     }
 
     /** Attach the sidebar only when the user can preview pages and edit the current content. */
@@ -150,6 +154,28 @@ export class EditorReview {
             if (event.detail.id === this.table.DATA.id && ['edit', 'create'].includes(event.detail.action) &&
                 this.table.hasPermission(event.detail.action) && this.editor.fields().includes('data')) this.mount();
         });
+        this.editor.on('preSubmit.review', (event, data, action) => {
+            if (!['create', 'edit'].includes(action) || !this.panel?.isConnected) return;
+            const rows = Object.values(data.data);
+            if (rows.length !== 1 || !rows[0].editorFields) return;
+            const fields = rows[0].editorFields;
+            this.submittedPhrase = { input: this.phrase, value: this.phrase.value };
+            const { names, invalid } = parseKeyphrases(this.submittedPhrase.value);
+            if (invalid) {
+                this.showInvalidPhrase();
+                return false;
+            }
+            if (this.phrase.value !== this.initialPhrase || (action === 'create' && names.length)) {
+                fields.seoKeyphrases = names;
+                fields.seoOriginal = this.original;
+            }
+        });
+        this.editor.on('submitSuccess.review', (event, json) => {
+            const saved = json.data?.[0];
+            if (!this.panel?.isConnected || this.submittedPhrase?.input !== this.phrase || !saved?.editorFields?.seoKeyphrases) return;
+            // A work copy keeps the dialog open. Only replace the submitted text if it is still current.
+            this.loadPhrases(saved.editorFields, this.phrase.value !== this.submittedPhrase.value);
+        });
         this.editor.on('close.review', () => this.dispose());
     }
 
@@ -159,7 +185,6 @@ export class EditorReview {
         this.body = this.modal?.querySelector('.DTE_Body');
         const dialogButtons = this.modal?.querySelector('.dialog-buttons');
         if (!this.body || !dialogButtons) return;
-        this.pageKey = `${this.editor.currentJson?.groupId}:${this.editor.currentJson?.docId}`;
         this.controller = new AbortController();
         this.panel = node('aside', 'wj-editor-review');
         this.panel.id = `${this.table.DATA.id}-review`;
@@ -234,6 +259,26 @@ export class EditorReview {
         }, 2000);
     }
 
+    isDirty() {
+        return this.panel?.isConnected && this.phrase.value !== this.initialPhrase;
+    }
+
+    loadPhrases(fields, keepInput = false) {
+        this.original = fields?.seoKeyphrases || [];
+        this.initialPhrase = this.original.join(', ');
+        if (keepInput) return;
+        if (this.phrase.value !== this.initialPhrase) this.markStale();
+        this.phrase.value = this.initialPhrase;
+        this.updatePhrase();
+    }
+
+    showInvalidPhrase() {
+        if (this.panel.hidden) this.toggle(true);
+        if (!this.sheet.hidden) this.hideDetail();
+        if (this.phrase.parentElement.hidden) this.footer.querySelector('.review-key').click();
+        this.phrase.focus();
+    }
+
     mountPhrase() {
         const box = part('phrase');
         box.hidden = true;
@@ -241,13 +286,11 @@ export class EditorReview {
         const label = node('label', '', t('keyphrase'));
         this.phrase = node('input', 'form-control');
         this.phrase.type = 'text';
-        this.phrase.maxLength = 100;
         this.phrase.id = this.panel.id + '-phrase';
         label.htmlFor = this.phrase.id;
         const hint = part('hint', 'p', t('keyphraseHint'));
         hint.id = this.phrase.id + '-hint';
         this.phrase.setAttribute('aria-describedby', hint.id);
-        this.phrase.value = this.keyphrases.get(this.pageKey) || '';
         const toggle = button('', () => {
             box.hidden = !box.hidden;
             toggle.setAttribute('aria-expanded', String(!box.hidden));
@@ -257,16 +300,19 @@ export class EditorReview {
         toggle.setAttribute('aria-expanded', 'false');
         const text = node('span');
         toggle.append(text);
-        const update = () => {
-            const phrase = this.phrase.value.trim();
+        hint.setAttribute('aria-live', 'polite');
+        this.updatePhrase = () => {
+            const { names, invalid } = parseKeyphrases(this.phrase.value);
+            hint.textContent = invalid ? t('phraseInvalid', invalid) : t('keyphraseHint');
+            this.phrase.setAttribute('aria-invalid', String(!!invalid));
+            const phrase = names.length > 1 ? t('phrase') + ' (' + names.length + ')' : names[0];
             text.textContent = phrase || t('phrase');
             toggle.classList.toggle('is-used', !!phrase);
-            toggle.setAttribute('aria-label', phrase ? t('phrase') + ' · ' + phrase : t('phrase'));
+            toggle.setAttribute('aria-label', names.length === 1 ? t('phrase') + ' · ' + phrase : text.textContent);
         };
-        update();
+        this.loadPhrases(this.editor.currentJson?.editorFields);
         this.phrase.addEventListener('input', () => {
-            this.keyphrases.set(this.pageKey, this.phrase.value);
-            update();
+            this.updatePhrase();
             this.markStale();
         });
         this.phrase.addEventListener('keydown', event => {
@@ -337,11 +383,12 @@ export class EditorReview {
     }
 
     markStale() {
-        if (!this.lastSnapshot || this.stale) return;
+        if ((!this.lastSnapshot && !this.busy) || (this.stale && !this.busy)) return;
+        this.clearPhraseHighlight?.();
         this.stale = true;
         if (this.empty) this.empty.hidden = true;
         this.setStatus('stale', 'alert-triangle');
-        this.panel.querySelectorAll('.review-focus-source').forEach(button => button.disabled = true);
+        this.panel.querySelectorAll('.review-focus-source, .wj-editor-review__match .wj-editor-review__location').forEach(button => button.disabled = true);
         this.panel.classList.add('is-stale');
     }
 
@@ -421,7 +468,8 @@ export class EditorReview {
      * @returns {Promise<void>} Resolves after updating the panel or discarding an obsolete scan.
      */
     async run() {
-        if (this.busy) return;
+        if (this.phrase.getAttribute('aria-invalid') === 'true') return this.showInvalidPhrase();
+        if (this.busy) { this.recheck = true; return; }
         const generation = ++this.generation;
         this.busy = true;
         this.refresh.setAttribute('aria-disabled', 'true');
@@ -480,6 +528,10 @@ export class EditorReview {
             } catch (error) { console.warn('Editor accessibility review failed', error); }
             if (generation !== this.generation) return;
             if (!seo && !accessibility) throw new Error('Review engines unavailable');
+            if (this.phrase.value !== phrase || JSON.stringify(reviewSnapshot(this.editor)) !== serialized) {
+                this.markStale();
+                return;
+            }
             this.previewSource = previewSource;
             const { docId, tempId, title, fieldR, fieldS, htmlData } = snapshot;
             this.snapshot = { docId, tempId, title, fieldR, fieldS, htmlData };
@@ -487,10 +539,16 @@ export class EditorReview {
             this.lastSnapshot = serialized;
             this.stale = false;
             this.panel.classList.remove('is-stale');
+            // Template expansion may duplicate a marker. Its source is then ambiguous.
+            const seen = new Set();
+            for (const element of doc.querySelectorAll(`[${REVIEW_MARKER}]`)) {
+                const id = element.getAttribute(REVIEW_MARKER);
+                if (seen.has(id)) marked.sources.delete(id);
+                seen.add(id);
+            }
             this.render(seo, accessibility, locations, marked.sources);
             if (this.partial) this.setStatus('partial', 'alert-triangle');
             else this.setStatus('checked', 'clock', new Date().toLocaleTimeString(window.userLng === 'sk' ? 'sk' : undefined, { hour: '2-digit', minute: '2-digit' }));
-            if (JSON.stringify(reviewSnapshot(this.editor)) !== serialized || this.phrase.value !== phrase) this.markStale();
         } catch (error) {
             if (generation === this.generation) {
                 this.markStale();
@@ -506,6 +564,7 @@ export class EditorReview {
                 this.results.removeAttribute('aria-busy');
                 this.frame?.remove();
                 this.frame = null;
+                if (this.recheck) { this.recheck = false; this.run(); }
             }
         }
     }
@@ -659,6 +718,11 @@ export class EditorReview {
         const list = node('ol');
         for (const entry of metric.entries) {
             const item = part('entry', 'li');
+            if (metric.id === 'phraseCount') {
+                item.append(this.phraseGroup(entry));
+                list.append(item);
+                continue;
+            }
             if (metric.id === 'imagesCount') {
                 item.append(this.imageSummary(entry));
             } else if (metric.id === 'longSentences') {
@@ -666,15 +730,39 @@ export class EditorReview {
             } else {
                 item.append(node('strong', '', entry.label || t('metric.noLabel')), part('address', 'p', entry.url));
             }
-            const actions = part('actions');
-            if (entry.location) actions.append(this.locationButton(entry.location, true));
-            if (entry.source) actions.append(this.sourceButton(entry.source, true));
-            else actions.append(node('span', '', t('generated')));
-            item.append(actions);
+            item.append(this.entryActions(entry));
             list.append(item);
         }
         content.append(part('hint', 'p', metric.hint), list);
         this.showDetail(trigger, metric.title, content, metric.entries.length);
+    }
+
+    entryActions(entry) {
+        const actions = part('actions');
+        if (entry.location) actions.append(this.locationButton(entry.location, true));
+        if (entry.source) actions.append(this.sourceButton(entry.source, true));
+        else actions.append(node('span', '', t('generated')));
+        return actions;
+    }
+
+    phraseGroup({ name, matches }) {
+        const heading = part('phrase-title', matches.length ? 'summary' : 'div');
+        heading.append(node('strong', '', name), part('count', 'span', matches.length));
+        if (!matches.length) return heading;
+        heading.append(icon('ti-chevron-down'));
+        const details = node('details');
+        details.append(heading);
+        for (const match of matches) {
+            const { text, start, end } = match.range;
+            const row = part('match');
+            const context = node('p');
+            context.append((start > 55 ? '…' : '') + text.slice(Math.max(0, start - 55), start),
+                node('mark', '', text.slice(start, end)), text.slice(end, end + 55) + (text.length > end + 55 ? '…' : ''));
+            row.append(context, this.entryActions(match));
+            if (this.stale) row.querySelectorAll('button').forEach(button => button.disabled = true);
+            details.append(row);
+        }
+        return details;
     }
 
     imageSummary({ src, alt }) {
@@ -901,7 +989,43 @@ export class EditorReview {
         target.tab.click();
     }
 
+    highlightPhrase(element, source, root) {
+        const range = phraseRange(element, source.range);
+        const doc = element.ownerDocument;
+        const view = doc.defaultView;
+        if (!range || !range.getClientRects().length) {
+            this.status.textContent = t('elementUnavailable');
+            return false;
+        }
+        this.clearPhraseHighlight?.();
+        element.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const top = range.getBoundingClientRect().top;
+        const scroller = root.closest('.cke_editable')?.parentElement;
+        if (scroller?.scrollHeight > scroller?.clientHeight && view.getComputedStyle(scroller).overflowY === 'auto') {
+            scroller.scrollTop += top - scroller.getBoundingClientRect().top - scroller.clientHeight / 2;
+        } else view.scrollBy({ top: top - view.innerHeight / 2, behavior: 'instant' });
+        if (!view.CSS?.highlights) {
+            view.getSelection().removeAllRanges();
+            view.getSelection().addRange(range);
+            return true;
+        }
+        // A constructed sheet and a CSS Highlight leave content, selection and undo untouched.
+        const sheet = new view.CSSStyleSheet();
+        sheet.replaceSync('::highlight(wj-phrase) { background: #ffda66; color: #161b27; }');
+        doc.adoptedStyleSheets.push(sheet);
+        view.CSS.highlights.set('wj-phrase', new view.Highlight(range));
+        this.clearPhraseHighlight = () => {
+            clearTimeout(this.phraseTimer);
+            view.CSS.highlights.delete('wj-phrase');
+            doc.adoptedStyleSheets = doc.adoptedStyleSheets.filter(item => item !== sheet);
+            this.clearPhraseHighlight = null;
+        };
+        this.phraseTimer = setTimeout(this.clearPhraseHighlight, 2400);
+        return true;
+    }
+
     cancelFocus() {
+        this.clearPhraseHighlight?.();
         if (this.pendingTab) $(this.pendingTab).off('.editorReview');
         if (this.focusFrame) window.cancelAnimationFrame(this.focusFrame);
         clearTimeout(this.highlightTimer);
@@ -931,6 +1055,7 @@ export class EditorReview {
             const matches = [...root.querySelectorAll(source.tag)].filter(element => signature(element) === source.signature);
             const element = matches[source.occurrence];
             if (!element) { this.status.textContent = t('elementUnavailable'); return; }
+            if (source.range) return this.highlightPhrase(element, source, root);
             element.scrollIntoView({ block: 'center', behavior: 'instant' });
             if (!pb) {
                 const ck = wjeditor.ckEditorInstance;
@@ -967,6 +1092,8 @@ export class EditorReview {
         this.detailTrigger = this.snapshot = this.snippet = null;
         this.panel?.remove(); this.toggleButton?.remove();
         this.modal?.classList.remove('wj-editor-review-open');
+        this.recheck = false;
+        this.submittedPhrase = null;
         this.lastSnapshot = null; this.previewSource = null; this.busy = false; this.stale = false;
     }
 }

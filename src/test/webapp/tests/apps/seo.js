@@ -103,12 +103,12 @@ Scenario("management-keywords", ({ I, DT, DTE }) => {
 
     DT.filterContains("name", "Redakčný systém WebJET");
 
-    DT.checkTableRow("managementKeywordsDataTable", 1, ["9", "Redakčný systém WebJET", "www.webjetcms.sk", "bing.com", "15.08.2023 08:37:35", "Tester Playwright", "5"]);
-    DT.checkTableRow("managementKeywordsDataTable", 2, ["17", "Redakčný systém WebJET", "www.interway.sk", "bing.com", "15.08.2023 08:55:23", "Tester Playwright", "4"]);
+    DT.checkTableRow("managementKeywordsDataTable", 1, ["9", "Redakčný systém WebJET", "Nepriradená", "www.webjetcms.sk", "bing.com", "Áno", "15.08.2023 08:37:35", "Tester Playwright", "5"]);
+    DT.checkTableRow("managementKeywordsDataTable", 2, ["17", "Redakčný systém WebJET", "Nepriradená", "www.interway.sk", "bing.com", "Áno", "15.08.2023 08:55:23", "Tester Playwright", "4"]);
 
     DT.filterContains("domain", "www.webjetcms.sk");
     I.dontSee("www.interway.sk");
-    DT.checkTableRow("managementKeywordsDataTable", 1, ["9", "Redakčný systém WebJET", "www.webjetcms.sk", "bing.com", "15.08.2023 08:37:35", "Tester Playwright", "5"]);
+    DT.checkTableRow("managementKeywordsDataTable", 1, ["9", "Redakčný systém WebJET", "Nepriradená", "www.webjetcms.sk", "bing.com", "Áno", "15.08.2023 08:37:35", "Tester Playwright", "5"]);
 
     //Test create/update/delete
 
@@ -180,12 +180,25 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
 
     DT.checkTableRow("statKeywordsDataTable", 1, ["3", "archiv", "11", "26,83"]);
 
+    const selectedRoot = await I.grabValueFrom("#rootDir");
+    I.assertAbove(Number(selectedRoot), 0);
     I.forceClick(locate("#statKeywordsDataTable td div.datatable-column-width a").withText("archiv"));
 
     I.waitForElement("#statKeywordsDetailsDataTable", 30);
     I.seeElement("#statKeywordsDetails-pieAccessCount");
     I.seeElement("#enginesCountDataTable");
 
+    I.waitForVisible("#statKeywordsDetails-pieAccessCount canvas", 20);
+    I.assertEqual(await I.executeScript(() => new URLSearchParams(location.search).get("searchRootDir")), selectedRoot);
+    function checkDetailTotal(count) {
+        I.waitForFunction(expected => {
+            const visits = statKeywordsDetailsDataTable.DATA.json.data;
+            const totals = enginesCountDataTable.DATA.json.data;
+            return visits.length === expected && totals.reduce((sum, row) => sum + row.accesCount, 0) === expected
+                && pieKeywordsEngines.chartData.reduce((sum, row) => sum + row.accesCount, 0) === expected;
+        }, [count], 15);
+    }
+    checkDetailTotal(11);
     DT.checkExtfilterDates( "10.07.2021", dayDateTo);
 
     DT.checkTableRow("statKeywordsDetailsDataTable", 1, ["1", "10.07.2021 02:26:15", "WebJET", "//??? docId=7047", "msnbot-40-77-167-63.search.msn.com"]);
@@ -201,6 +214,7 @@ Scenario("stat-keywords", async ({ I, DT, Browser, Document }) => {
 
     navigateAndSetDates(I, DT, "#statKeywordsDetailsDataTable_extfilter", false, "27.07.2021 00:00", "27.07.2021 15:00");
 
+    checkDetailTotal(2);
     DT.checkTableRow("statKeywordsDetailsDataTable", 1, ["1", "27.07.2021 09:10:29", "WebJET", "//??? docId=7047", "msnbot-207-46-13-165.search.msn.com"]);
     DT.checkTableRow("statKeywordsDetailsDataTable", 2, ["2", "27.07.2021 14:31:58", "WebJET", "//??? docId=7047", "msnbot-40-77-167-72.search.msn.com"]);
 });
