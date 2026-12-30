@@ -1,8 +1,40 @@
 Feature('admin.elFinder');
 
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
 Before(({ I, login }) => {
     login('admin');
 });
+
+for (const file of ['/files/test-stavov/site-browser/download.png', '/files/test-stavov/autotest-download.zip']) {
+    const name = path.posix.basename(file);
+    Scenario(`Explorer download - ${name}`, async ({ I }) => {
+        const folder = Buffer.from(path.posix.dirname(file)).toString('base64').replaceAll('=', '_E');
+        I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_' + folder);
+        I.waitForVisible(getFileSelector(name), 15);
+        I.click('Nástroje');
+        I.click(getFileSelector(name));
+
+        await I.usePlaywrightTo('compare the download with the original file', async ({ page }) => {
+            const [download] = await Promise.all([
+                page.waitForEvent('download', { timeout: 15000 }),
+                page.locator('#finder .elfinder-toolbar .elfinder-button-icon-download').click()
+            ]);
+            assert.equal(await download.failure(), null);
+            assert.equal(download.suggestedFilename(), name);
+            const url = new URL(download.url());
+            assert.ok(url.pathname.endsWith('/admin/elfinder-connector/'));
+            assert.equal(url.searchParams.get('cmd'), 'file');
+            assert.equal(url.searchParams.get('download'), '1');
+
+            const expected = await fs.readFile(path.join(__dirname, '../../../../main/webapp', file));
+            const actual = await fs.readFile(await download.path());
+            assert.ok(actual.equals(expected), 'Downloaded content differs for ' + name);
+        });
+    });
+}
 
 function getFileUsage(I, DT, loader) {
 
