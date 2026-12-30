@@ -1721,9 +1721,8 @@ public class PathFilter implements Filter
 		}
 		if (requireReferer && Tools.isEmpty(remoteReferrerServer)) return false;
 
-		for(String trustedReferrer : trustedXsrfReferers.split(","))
+		for(String trustedReferrer : getXsrfReferers(trustedXsrfReferers))
 		{
-			trustedReferrer = trustedReferrer.trim();
 			if(trustedReferrer.equalsIgnoreCase(Constants.SERVER_NAME_MACRO))
 			{
 				trustedReferrer = Tools.getServerName(request, false);
@@ -1744,6 +1743,19 @@ public class PathFilter implements Filter
 		Adminlog.add(Adminlog.TYPE_XSRF, "Possible XSRF attack from: " + remoteReferrer, -1, -1);
 
 		return false;
+	}
+
+	// Expand only the two legacy defaults without changing the stored configuration.
+	private static List<String> getXsrfReferers(String configured)
+	{
+		List<String> referers = new ArrayList<>();
+		for (String referer : Tools.getTokens(configured, ",", true))
+		{
+			if ("%pixlr.com".equalsIgnoreCase(referer)) referers.addAll(Constants.XSRF_PIXLR_REFERERS);
+			else if ("%.google.%".equalsIgnoreCase(referer)) referers.addAll(Constants.XSRF_GOOGLE_REFERERS);
+			else referers.add(referer);
+		}
+		return referers;
 	}
 
 	/**

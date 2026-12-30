@@ -12,8 +12,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
@@ -168,6 +168,62 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             assertEquals(allowed, MonitoringManager.isCacheBypassEnabled(request));
             verify(chain).doFilter(request, response);
         }
+    }
+
+    @Test
+    void defaultXsrfReferersAllowOnlyExpectedPixlrAndGoogleDomains() {
+        String referers = Constants.getString("xsrfReferers");
+        assertFalse(referers.contains("%pixlr.com"));
+        assertFalse(referers.contains("%.google.%"));
+        assertTrue(isTrustedReferer("localhost"));
+        assertAllowedAndRejectedReferers();
+    }
+
+    @Test
+    void legacyXsrfReferersAreExpandedOnlyForTheCurrentCheck() {
+        String original = Constants.getString("xsrfReferers");
+        String legacy = " %pixlr.com ,client.example, %.google.% ";
+        try {
+            Constants.setString("xsrfReferers", legacy);
+            assertAllowedAndRejectedReferers();
+            assertTrue(isTrustedReferer("client.example"));
+            assertEquals(legacy, Constants.getString("xsrfReferers"));
+        } finally {
+            Constants.setString("xsrfReferers", original);
+        }
+    }
+
+    @Test
+    void customXsrfReferersDoNotInheritExtraDomains() {
+        String original = Constants.getString("xsrfReferers");
+        try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
+            Constants.setString("xsrfReferers", "%pixlr.com.example,%.google.sk");
+            assertTrue(isTrustedReferer("editor.pixlr.com.example"));
+            assertTrue(isTrustedReferer("www.google.sk"));
+            assertFalse(isTrustedReferer("pixlr.com"));
+            assertFalse(isTrustedReferer("www.google.cz"));
+        } finally {
+            Constants.setString("xsrfReferers", original);
+        }
+    }
+
+    private void assertAllowedAndRejectedReferers() {
+        assertTrue(isTrustedReferer("pixlr.com"));
+        assertTrue(isTrustedReferer("editor.pixlr.com"));
+        for (String suffix : new String[]{"com", "sk", "cz", "at", "hu", "pl", "de", "com.ua"}) {
+            assertTrue(isTrustedReferer("www.google." + suffix), suffix);
+        }
+        try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
+            assertFalse(isTrustedReferer("evilpixlr.com"));
+            assertFalse(isTrustedReferer("x.google.attacker.example"));
+            assertFalse(isTrustedReferer("www.google.fr"));
+        }
+    }
+
+    private boolean isTrustedReferer(String host) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/test/");
+        request.addHeader("Referer", "https://" + host + "/");
+        return PathFilter.checkWebAccess(request, request.getRequestURI());
     }
 
     // --- Tests for isPathBlocked ---
