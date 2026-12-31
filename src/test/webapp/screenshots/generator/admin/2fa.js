@@ -5,6 +5,24 @@ const { confirmEnrollment } = require('../../../pages/TwoFactor');
 var randomLogin;
 const passwordRequirementsErr_nonAdmin = 'Vaše heslo nespĺňa bezpečnostné nastavenia aplikácie';
 
+Scenario('2fa_part_4 - enrollment form', async ({ I, Document }) => {
+    I.relogin('admin');
+    I.amOnPage('/admin/2factorauth.jsp');
+    I.waitForEnabled('#gauthCheckbox', 10);
+
+    // Keep the published QR code independent of any account or enrollment key.
+    await I.usePlaywrightTo('show a documentation example', async ({ page }) => {
+        await page.route('**/admin/users/2factorauthNew*', route => route.fulfill({
+            json: { secret: 'DEMO-DEMO-DEMO-DEMO', url: 'https://docs.webjetcms.sk/' }
+        }), { times: 1 });
+    });
+    I.clickCss('#gauthCheckbox');
+    I.waitForText('DEMO-DEMO-DEMO-DEMO', 10, '#secret');
+    I.waitForVisible('#qrImage img[alt="Scan me!"]', 10);
+    I.waitForVisible('#newCode', 10);
+    Document.screenshot("/redactor/admin/2fa_part_4.png", 1280, 660);
+    I.logout();
+});
 
 Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document, i18n }) =>{
     I.say('Prihlasenie sa ako admin');
@@ -41,10 +59,6 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Docume
     Document.screenshot("/redactor/admin/2fa_part_3.png", 1280, 450);
 
     I.clickCss('#gauthCheckbox');
-    I.waitForVisible('#qrImage img[alt="Scan me!"]', 10);
-
-    Document.screenshot("/redactor/admin/2fa_part_4.png", 1280, 600);
-
     await confirmEnrollment(I);
 
     I.say("Go to login for image");

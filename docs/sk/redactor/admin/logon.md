@@ -32,11 +32,9 @@ Kliknutím na ikonu odhlásenia sa odhlásite z WebJET CMS. Z dôvodu bezpečnos
 
 !>**Upozornenie:** Odporúčame nastaviť na všetky kontá, cez ktoré je možné spravovať používateľské účty a práva.
 
-Pre používanie **dvojstupňového overovania** musíte mať nastavenú konfiguračnú premennú `2factorAuthEnabled` na hodnotu `true`.
+Pri predvolenom nastavení `2factorAuthEnabled=true` si administrátori môžu spravovať dvojstupňové overovanie vo svojom profile. Ak správu overovania zabezpečuje napríklad externý poskytovateľ identity cez SSO, môžete nastaviť `2factorAuthEnabled=false`. WebJET skryje položku **Dvojstupňové overovanie** a zablokuje aj prístup k REST rozhraniu na správu zariadení.
 
-Ak používate overovanie voči `ActiveDirectory/SSO` serveru, môžete funkcionalitu vypnúť nastavením konf. premennej `2factorAuthEnabled` na hodnotu `false`.
-
-!>**Upozornenie:** ak chcete každého administrátora donútiť k využívaniu **dvojstupňového overovania**, stačí ak nastavíte konfiguračnú premennú `isGoogleAuthRequiredForAdmin` na hodnotu `true`.
+!> **Prihlásenie do WebJET-u sa tým nemení.** Ak už máte nastavené zariadenie, WebJET bude pri prihlásení naďalej vyžadovať kód. Pri `isGoogleAuthRequiredForAdmin=true` je overovanie povinné pre všetkých administrátorov. Tým, ktorí ešte nemajú nastavené zariadenie, WebJET pri prihlásení zobrazí QR kód.
 
 ### Nastavenie dvojstupňového overovania
 
@@ -62,9 +60,9 @@ ale môžete používať aj `Microsoft Authenticator` alebo inú aplikáciu podp
 - <a href="https://apps.apple.com/us/app/microsoft-authenticator/id983156458" target="_blank">Microsoft Authenticator pre iOS</a>
 - <a href="https://play.google.com/store/search?q=microsoft%20auth&c=apps" target="_blank">Microsoft Authenticator pre Android</a>
 
-Následne v okne zaškrtnite možnosť **Povoliť dvojstupňové overovanie**, čím sa Vám zobrazí `QR` kód. Pomocou mobilnej aplikácie naskenujte tento `QR` kód, prípadne pridajte overenie zadaním vygenerovaného kľúča.
+Zaškrtnite **Povoliť dvojstupňové overovanie**. V mobilnej aplikácii naskenujte QR kód zobrazený vo svojom profile alebo ručne zadajte kľúč pod ním. QR kód a kľúč na snímke sú iba ukážky.
 
-![](2fa_part_4.png)
+![Nastavenie dvojstupňového overovania s poľami na aktuálne heslo a kód z nového zariadenia](2fa_part_4.png)
 
 Zadajte **aktuálne heslo** do WebJET-u a **šesťmiestny kód z novej aplikácie**. Ak správca povolil [zapnutie bez opätovného zadania hesla](../../sysadmin/pentests/README.md#pravidlá-hesiel) (`2factorAuthAllowEnrollmentWithoutPassword=true`), pole pre heslo sa nezobrazí. Kód z aplikácie zadajte vždy.
 
