@@ -206,17 +206,6 @@ public class SeoService {
 		return getNumberSeoKeywordsOnPage(filter);
 	}
 
-	public static List<NumberKeywordsDTO> getNumberKeywordsBarChartData(FilterHeaderDto filter) {
-		List<NumberKeywordsDTO> barChartData = getNumberKeywordsTableData(filter);
-		//Neded soft (for better overal look)
-		Collections.sort(barChartData, new Comparator<NumberKeywordsDTO>() {
-			public int compare(NumberKeywordsDTO nkA, NumberKeywordsDTO nkB) {
-				return nkB.getNumberOfKeywords() - nkA.getNumberOfKeywords();
-			}
-		});
-		return barChartData;
-	}
-
 	private static String getNumberSeoKeywordsOnPageSql(FilterHeaderDto filter) {
 		StringBuilder sql = new StringBuilder("SELECT data, title FROM documents WHERE 1=1 ").append(StatTableDB.currentDomainQuery());
 

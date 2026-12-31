@@ -7,6 +7,7 @@
 ### Prelomové zmeny
 
 - **Viackrokové formuláre** – ak ste v názvoch alebo hodnotách ručne zadaných možností používali HTML entity, po aktualizácii skontrolujte pole **Povolené možnosti** na karte **Pokročilé**. Namiesto `&#44;` alebo `&euro;` zadajte priamo čiarku `,` alebo znak `€`. Skontrolujte aj nadväzujúce podmienky zobrazenia a povinnosti polí. Staršie zápisy `&#58;` a `&#124;` zostávajú podporované (#466).
+- **Štatistiky a SEO** – odstránili sme triedy `StatGraphNewDB` a `sk.iway.iwcm.components.seo.Bot` aj staršie metódy na čítanie štatistík a správu kľúčových slov. Vo vlastných aplikáciách a JSP použite na graf najnavštevovanejších stránok `StatNewDB.getTopPagesTimeData(...)` a na správu kľúčových slov `ManagementKeywordsRepository` a `PageKeywordsService`. Ďalšie zmeny nájdete v [prehľade odstránených metód a ich náhrad](#náhrady-metód-štatistík-a-seo) (#58890) (#429).
 
 ### Tvorba webových stránok priamo v AI Čete
 
@@ -151,6 +152,35 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 - Audit - nastavením `auditMaxChangeLength=0` možno zaznamenať celé zmenené hodnoty polí. Pre celý vstup a odpoveď AI použite `ai_auditMaxLength=2147483647`. Pri `ai_auditMaxLength=0` sa naďalej evidujú iba údaje o úspešnom volaní a spotrebe tokenov. Limit opisu pri zápise do databázy určuje nová premenná `adminlogDescriptionMaxLength` (predvolene `60000`). [Nastavenie auditu inštrukcií a odpovedí](redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí) (#452).
 - AI asistenti - po zapnutí `ai_auditFinalPrompt` nájdete v audite konkrétneho serverového volania aj inštrukcie po dosadení makier. [Ako dohľadať prompt pre konkrétnu odpoveď](redactor/ai/settings/README.md#ako-dohľadať-prompt-pre-konkrétnu-odpoveď)
 - AI asistenti - nastavením `ai_blockPromptInjection=true` môžete zastaviť požiadavku s rozpoznaným pokusom o prompt injection ešte pred odoslaním do OpenAI, Gemini alebo OpenRouter. Predvolene WebJET detekciu zaznamená a požiadavku odošle. [Ochrana proti zneužitiu AI](redactor/ai/settings/README.md#ochrana-proti-zneužitiu-ai)
+
+### Náhrady metód štatistík a SEO
+
+| Odstránené volanie | Ako upraviť vlastný kód |
+| --- | --- |
+| `StatNewDB.getTopPages`, `getHours`, `getDayViews`, `getWeekViews`, `getMonthViews`, `StatTableDB.getCountry`, `getNamedCountries`, `getBrowser` a `StatGraphDB.getBrowserTimeData` bez filtra robotov | Pridajte posledný parameter `false`, napríklad `StatNewDB.getDayViews(from, to, groupId, false)`. Hodnota `true` vylúči roboty. |
+| `StatGraphNewDB.getTimeData` | Pre najnavštevovanejšie stránky použite `StatNewDB.getTopPagesTimeData(maxSize, from, to, rootGroupId, withoutBots)`. Výber konkrétnych stránok cez `docList` nemá priamu náhradu. |
+| `StatGraphDB.getCountryTimeData`, `COUNTRY_NAMES_AS_TLD`, `FULL_COUNTRY_NAMES` | Volajte `StatGraphDB.getCountryTimeData(maxRows, from, to, groupIdsQuery, request, withoutBots)`. Graf používa preložené názvy krajín. Kódy krajín získate cez `StatTableDB.getCountry`. |
+| `StatGraphDB.getInquiryTimeData`, `getInquiryPieData` | Z údajov tabuľky ankety vytvorte graf cez `InquiryStatService.getLineChartData(page, dayDate)` alebo `getPieChartData(page)`. |
+| `StatGraphNewDB.getBotsTimeData` a trieda `Bot` | Pre graf použite `SeoService.getLineChartData(from, to, groupId)`, pre tabuľku `SeoService.getBotsTableData(from, to, groupId)`. Dátum poslednej návštevy v tabuľke vracia `BotsDTO.getDayDate()`. |
+| `StatTableDB.getSearchEnginesQuery`, `getQueries(from, to, query)` | Obdobie a priečinok nastavte v `FilterHeaderDto`. Volajte `StatTableDB.getSearchEnginesQuery(maxRows, filter)`. Pre detail nastavte aj `filter.setUrl(query)` a volajte `StatTableDB.getQueries(filter, currentDomainOnly)`. |
+| `StatTableDB.getSearchEnginesCount` s piatym parametrom `seoKeyword` | Pre konkrétny výraz v aktuálnej doméne nastavte `filter.setUrl(seoKeyword)` a použite `SeoService.getStatKeywordsDetailsTableData(filter)`. Pre súhrn za všetky výrazy vynechajte piaty parameter. |
+| `StatTableDB.getSearchEnginesNames`, `getDocTitleId` | Zoznam vyhľadávačov pre filter získate cez `SeoService.getSearchEnginesSelectValues(...)`, stránky vybraného priečinka cez `SeoService.getWebPageSelectValues(...)`. |
+| `SeoManager.getSeoKeyword`, `getSeoKeywordName`, `getSeoKeywords`, `getSameSeoKeywords`, `getSeoKeywordId` | V `ManagementKeywordsRepository` použite `findFirstByIdAndDomainId(id, domainId)` alebo `findAllByDomainId(domainId)`. Pri filtrovaní podľa názvu počítajte s tým, že rovnaký výraz môže mať viac ID. |
+| `SeoKeyword.getAuthor`, `setAuthor`, `getCreatedTime`, `setCreatedTime` | Použite `ManagementKeywordsEntity`. Metóda `getAuthor()` vracia ID používateľa typu `Integer` namiesto objektu `UserDetails`. |
+| `SeoManager.saveSeoKeyword`, `deleteSeoKeyword` | Po overení domény a práv na stránku použite `PageKeywordsService.saveKeyword(...)` a `retire(...)`. Pri zmene meraného výrazu pracujte s vráteným ID. Vyradenie výrazu s históriou meraní vypne sledovanie a zachová záznam. |
+| `SeoManager.getUniqueAuthors`, `getUniqueDomains`, `getUniqueSearchBots` | V `ManagementKeywordsRepository` použite `getDistinctUserIds(domainId)`, `getDistinctDomainsLike(domainId, "%")` a `getMostUsedBotsLike(domainId, "%")`. |
+| `SeoManager.getKeywordNames`, `getKeywordsNameInArray` | `SeoManager.getDistinctSeoKeywords()` vráti zoznam názvov v aktuálnej doméne. Podľa potreby ich spojte alebo preveďte na pole. |
+| `SeoManager.getNumberSubstringNoBoundary(src, text)` | Použite `StringUtils.countMatches(src, text)` z Apache Commons Lang. Ak potrebujete zachovať pôvodný výsledok `-1` pre `src == null`, ošetrite túto hodnotu pred volaním. |
+| `SeoManager.getActualPosition`, `StatTableDB.getGooglePositionsList`, `StatGraphNewDB.getPositionHistoryData` | Poslednú pozíciu čítajte z `ManagementKeywordsEntity.getActualPosition()`. Po overení príslušnosti výrazu k doméne získate históriu cez `GooglePositionRepository.findAllByKeywordIdAndDayDateBetween(...)`. |
+| `SeoManager.getFilterSeoKeywords`, `getNumberSeoKeywordsOnPage` | Použite `SeoService.getStatKeywordsTableData(filter)` pre vyhľadávania a `SeoService.getNumberKeywordsTableData(filter)` pre výskyty na stránkach. |
+| `SeoService.getNumberKeywordsBarChartData` a `NumberKeywordsRestController.getLineChartData` | Použite `SeoService.getNumberKeywordsTableData(filter)`. Vo vlastnej šablóne vynechajte volanie `/admin/rest/seo/number-keywords/barChartData` a pre graf zoraďte kópiu údajov tabuľky zostupne podľa `numberOfKeywords`. |
+| `StatDB.sortByKey` | Pre pôvodné zostupné poradie kľúčov skopírujte položky do `TreeMap` s komparátorom `Comparator.reverseOrder()`. |
+
+**Metódy bez priamej náhrady**
+
+- `StatNewDB` – `getTopPagesIn`, `getTopPagesOut`, `getUniqueUsersFromStatViews`, `getMonthViewsForDoc`, `amChartsData`.
+- `StatDB.getSearchCloudTags`, `StatTableDB.getSearchDocId`, `StatGraphNewDB.getMonitoringViewsTimeData` a `StatGraphNewDB.getViewMonthsTimeData`.
+- `SeoManager` – `getSearchEngineName`, `getKeywordsInQuery`, `isKeywordNonExist`, `cleanupDomain`.
 
 ## 2026.40
 

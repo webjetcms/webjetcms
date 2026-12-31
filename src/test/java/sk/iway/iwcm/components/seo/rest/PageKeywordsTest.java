@@ -65,13 +65,7 @@ class PageKeywordsTest {
     void punctuationIsLiteralInLocalStatistics() {
         for (String value : List.of("C++", "a.b", "%", "_", "a[b")) {
             assertEquals(1, SeoService.wholePhrase(value).matcher(" " + value + " axb").results().count());
-            assertEquals(1, SeoManager.getNumberSubstringNoBoundary(" " + value + " axb", value));
         }
-        assertEquals(-1, SeoManager.getNumberSubstringNoBoundary(null, "web"));
-        assertEquals(0, SeoManager.getNumberSubstringNoBoundary("web", ""));
-        assertEquals(0, SeoManager.getNumberSubstringNoBoundary("", "web"));
-        assertEquals(2, SeoManager.getNumberSubstringNoBoundary("aaaaa", "aa"));
-        assertEquals(2, SeoManager.getNumberSubstringNoBoundary("website web WEB", "web"));
     }
 
     @Test
@@ -302,6 +296,29 @@ class PageKeywordsTest {
             assertEquals(1, notifications.size());
             assertEquals("Measurements kept", ((sk.iway.iwcm.system.datatable.NotifyBean)notifications.get(0)).getText());
             assertFalse(table.delete(42L, row).getBody().containsKey("notify"));
+        }
+    }
+
+    @Test
+    void cannotEditOrDeleteAKeywordFromAnotherDomain() {
+        var repository = mock(ManagementKeywordsRepository.class);
+        var phrases = mock(PageKeywordsService.class);
+        var controller = spy(new ManagementKeywordsRestController(repository, null, phrases));
+        var prop = mock(Prop.class);
+        doReturn(prop).when(controller).getProp();
+        when(prop.getText("datatables.error.recordIsNotEditable")).thenReturn("Not editable");
+        var foreign = new ManagementKeywordsEntity();
+        foreign.setId(42L);
+        foreign.setDomainId(2);
+        when(repository.findFirstByIdAndDomainId(42L, 2)).thenReturn(Optional.of(foreign));
+        try (var domains = mockStatic(CloudToolsForCore.class)) {
+            domains.when(CloudToolsForCore::getDomainId).thenReturn(1);
+            var edit = assertThrows(RuntimeException.class, () -> controller.editItem(foreign, 42L));
+            var delete = assertThrows(RuntimeException.class, () -> controller.deleteItem(foreign, 42L));
+            assertEquals("Not editable", edit.getMessage());
+            assertEquals("Not editable", delete.getMessage());
+            verify(repository, times(2)).findFirstByIdAndDomainId(42L, 1);
+            verifyNoInteractions(phrases);
         }
     }
 

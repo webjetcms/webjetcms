@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
@@ -518,16 +519,11 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             .filter(row -> ids.contains(row.getSeoKeywordId())).map(row -> row.getName()).toList());
     }
 
-    /** Legacy null names and hosts are retained, while search bots use WebJET string conversion. */
+    /** Legacy rows can have a null name, but null authors must not appear in the filter. */
     @Test
     void preservesNullableKeywordFilterValues() {
-        var sql = new SimpleQuery();
-        int docId = page.getDocId();
-        String bot = page.getTitle() + ".invalid";
-        sql.execute("INSERT INTO seo_keywords (doc_id, search_bot, track_position) VALUES (?, ?, ?)", docId, "  " + bot + "  ", false);
+        new SimpleQuery().execute("INSERT INTO seo_keywords (doc_id, track_position) VALUES (?, ?)", page.getDocId(), false);
         assertTrue(SeoManager.getDistinctSeoKeywords().contains(null));
-        assertTrue(SeoManager.getUniqueDomains().contains(null));
-        assertTrue(SeoManager.getUniqueSearchBots().contains(bot));
         assertFalse(context.getBean(ManagementKeywordsRepository.class).getDistinctUserIds(1).contains(null));
     }
 
@@ -589,7 +585,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         sql.execute("INSERT INTO seo_keywords (doc_id, name, domain, search_bot, track_position) VALUES (?, ?, ?, ?, ?)",
             page.getDocId(), "Žltý kôň", "autotest.invalid", "google.sk", true);
         int id = sql.forInt("SELECT seo_keyword_id FROM seo_keywords WHERE doc_id=?", page.getDocId());
-        var keyword = SeoManager.getSeoKeyword(id);
+        var keyword = SeoManager.getTrackedKeywords().stream().filter(k -> k.getSeoKeywordId() == id).findFirst().orElseThrow();
         constants.when(() -> Constants.getString("seo.serpApiKey")).thenReturn("autotest");
         try (var manager = mockStatic(SeoManager.class);
              var clients = mockConstruction(org.springframework.web.client.RestTemplate.class, (client, ignored) ->
@@ -661,7 +657,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** The chart sorts by whole matches and still counts substrings separately for every phrase. */
+    /** The table counts whole phrases, substrings and matching pages independently of chart order. */
     @Test
     void countsLiteralPhrasesInOneDocument() {
         constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(false);
@@ -671,12 +667,16 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             "Autotest a.b, autotest axb, AUTOTEST C++ autotest C++ autotest c++x", page.getDocId());
         var filter = new FilterHeaderDto();
         filter.setWebPageId(page.getDocId());
-        var rows = SeoService.getNumberKeywordsBarChartData(filter).stream()
-            .filter(row -> row.getName().startsWith("autotest ")).toList();
-        assertEquals(List.of("autotest c++", "autotest a.b", "autotest absent"), rows.stream().map(row -> row.getName()).toList());
-        assertEquals(List.of(2, 1, 0), rows.stream().map(row -> row.getNumberOfKeywords()).toList());
-        assertEquals(List.of(3, 1, 0), rows.stream().map(row -> row.getNumberOfKeywordsSubstring()).toList());
-        assertEquals(List.of(1, 1, 0), rows.stream().map(row -> row.getNumberOfPages()).toList());
+        record Counts(int whole, int substrings, int pages) {}
+        var expected = Map.of(
+            "autotest c++", new Counts(2, 3, 1),
+            "autotest a.b", new Counts(1, 1, 1),
+            "autotest absent", new Counts(0, 0, 0));
+        var counts = SeoService.getNumberKeywordsTableData(filter).stream()
+            .filter(row -> expected.containsKey(row.getName()))
+            .collect(Collectors.toMap(row -> row.getName(), row ->
+                new Counts(row.getNumberOfKeywords(), row.getNumberOfKeywordsSubstring(), row.getNumberOfPages())));
+        assertEquals(expected, counts);
     }
 
     /** A search counts once even if two keywords compare equal without accents. */
@@ -782,6 +782,8 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
 
             assertEquals(2, StatService.getSearchEnginesTableData(filter).stream()
                 .filter(row -> query.equals(row.getQueryName())).findFirst().orElseThrow().getQueryCount());
+            var totals = StatService.getSearchEnginesPieChartData(filter.getDateFrom(), filter.getDateTo(), filter.getRootGroupIdQuery());
+            assertEquals(1, totals.stream().filter(row -> engine.equals(row.getServerName())).findFirst().orElseThrow().getAccesCount());
             assertEquals(2, StatTableDB.getQueries(filter, false).size());
             assertEquals(1, SeoService.getStatKeywordsTableData(filter).stream()
                 .filter(row -> query.equals(row.getQueryName())).findFirst().orElseThrow().getQueryCount());
@@ -805,7 +807,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** The editor, SEO filters, JDBC queries and statistics use the same domain ID. */
+    /** The editor, SEO filters, position chart and statistics use the same domain ID. */
     @ParameterizedTest
     @CsvSource({"false,1,1", "true,1,2", "true,2,1", "true,2,2"})
     void scopesKeywordQueriesToTheCurrentDomain(boolean separated, int domainId, int pageDomainId) {
@@ -822,6 +824,10 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         int docId = page.getDocId();
         String bot = name + ".invalid";
         boolean visible = domainId == pageDomainId;
+        var header = new FilterHeaderDto();
+        header.setDateFrom(new Date(System.currentTimeMillis() - 60000));
+        header.setDateTo(new Date(System.currentTimeMillis() + 60000));
+        header.setSearchEngineName("autotest");
         sql.execute("INSERT INTO seo_keywords (name, domain, search_bot, author, created_time, domain_id, doc_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
             name, group.getDomainName(), bot, docId, new Date(), pageDomainId, docId);
         int id = sql.forInt("SELECT seo_keyword_id FROM seo_keywords WHERE doc_id=? AND name=?", docId, name);
@@ -832,17 +838,21 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             assertEquals(visible, keywords.getDistinctUserIds(domainId).contains(docId));
             assertEquals(visible, keywords.getDistinctDomainsLike(domainId, group.getDomainName()).contains(group.getDomainName()));
             assertEquals(visible, keywords.getMostUsedBotsLike(domainId, bot).contains(bot));
-            assertEquals(visible ? name : null, SeoManager.getSeoKeywordName(id));
-            assertEquals(visible ? id : 0, SeoManager.getSeoKeywordId(name));
+            assertEquals(visible, keywords.findFirstByIdAndDomainId((long) id, domainId).isPresent());
             assertEquals(visible, SeoManager.getDistinctSeoKeywords().contains(name));
-            assertEquals(visible, SeoManager.getUniqueDomains().contains(group.getDomainName()));
-            assertEquals(visible, SeoManager.getUniqueSearchBots().contains(bot));
-            assertEquals(visible, SeoManager.getUniqueAuthors().stream().anyMatch(a -> a.getIntColumn1() == docId));
-            assertEquals(visible, SeoManager.getActualPosition(id).getIntColumn1() == 4);
-            assertEquals(visible ? 1 : 0, StatTableDB.getGooglePositionsList(10, null, null, id).size());
+
+            var chart = new GooglePositionRestController(context.getBean(GooglePositionRepository.class), keywords);
+            String range = "daterange:" + header.getDateFrom().getTime() + "-" + header.getDateTo().getTime();
+            var series = chart.getLineChartData(id, range);
+            assertEquals(visible ? 1 : 0, series.size());
+            if (visible) {
+                var measurements = series.values().iterator().next();
+                assertEquals(1, measurements.size());
+                assertEquals(4, measurements.get(0).getPosition());
+            }
+
             // Scheduled measurements have no selected administration domain.
             var tracked = SeoManager.getTrackedKeywords().stream().filter(k -> k.getSeoKeywordId() == id).findFirst().orElseThrow();
-            assertNull(tracked.getAuthor());
             assertEquals(name, tracked.getName());
             assertEquals(bot, tracked.getSearchBot());
             when(groupDB.isInTrash(1)).thenReturn(true);
@@ -853,10 +863,6 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
             phrases.load(page, fields);
             assertEquals(visible ? List.of(name) : null, fields.getSeoKeyphrases());
 
-            var header = new FilterHeaderDto();
-            header.setDateFrom(new Date(System.currentTimeMillis() - 60000));
-            header.setDateTo(new Date(System.currentTimeMillis() + 60000));
-            header.setSearchEngineName("autotest");
             // A second spelling in the same domain must not multiply visits in the statistics join.
             sql.execute("INSERT INTO seo_keywords (name, domain_id, track_position) VALUES (?, ?, ?)",
                 name.toUpperCase(Locale.ROOT), pageDomainId, false);
@@ -875,50 +881,32 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** Legacy SQL operations must not update or delete a different domain's standalone keyword. */
+    /** The selected domain owns the standalone keyword, even when it tracks a different host. */
     @Test
     void scopesStandaloneKeywordWritesToTheCurrentDomain() {
-        var keyword = new SeoKeyword();
-        keyword.setName(page.getTitle());
-        keyword.setDomain("competitor.invalid");
-        keyword.setSearchBot("bing.com");
+        var phrases = context.getBean(PageKeywordsService.class);
+        var keywords = context.getBean(ManagementKeywordsRepository.class);
+        var input = new ManagementKeywordsEntity();
+        input.setName(page.getTitle());
+        input.setDomain("competitor.invalid");
+        input.setSearchBot("bing.com");
         domains.when(CloudToolsForCore::getDomainId).thenReturn(2);
-        assertTrue(SeoManager.saveSeoKeyword(keyword, 1));
-        var sql = new SimpleQuery();
+        var prop = Prop.getInstance();
+        var id = phrases.saveKeyword(input, null, null, 1, prop).getId();
         try {
-            int id = SeoManager.getSeoKeywordId(keyword.getName());
-            assertTrue(id > 0);
-            assertFalse(SeoManager.isKeywordNonExist(keyword));
-            assertEquals(id, SeoManager.getSeoKeyword(id).getSeoKeywordId());
-            assertEquals(id, SeoManager.getSameSeoKeywords(keyword.getName()).get(0).getSeoKeywordId());
-            var result = SeoManager.getSeoKeywords(1, keyword.getDomain(), keyword.getSearchBot()).get(0);
-            assertEquals(id, result.getSeoKeywordId());
-            assertSame(user, result.getAuthor());
-            assertTrue(SeoManager.getSeoKeywords(1, null, null).stream().anyMatch(k -> k.getSeoKeywordId() == id));
-            assertTrue(SeoManager.getSeoKeywords(-1, keyword.getDomain()).stream().anyMatch(k -> k.getSeoKeywordId() == id));
-            assertTrue(SeoManager.getSeoKeywords(0, "other.invalid").stream().anyMatch(k -> k.getSeoKeywordId() == id));
-            assertTrue(SeoManager.getSeoKeywords(-1, "other.invalid").stream().noneMatch(k -> k.getSeoKeywordId() == id));
-            assertTrue(SeoManager.getSeoKeywords(2).stream().noneMatch(k -> k.getSeoKeywordId() == id));
-            assertTrue(SeoManager.getSeoKeywords(-1, "", "other.bot").stream().noneMatch(k -> k.getSeoKeywordId() == id));
+            assertTrue(keywords.findFirstByIdAndDomainId(id, 1).isEmpty());
+            var stored = keywords.findFirstByIdAndDomainId(id, 2).orElseThrow();
+            assertNull(stored.getDocId());
+            assertEquals("competitor.invalid", stored.getDomain());
 
-            domains.when(CloudToolsForCore::getDomainId).thenReturn(1);
-            assertTrue(SeoManager.isKeywordNonExist(keyword));
-            assertTrue(SeoManager.getSameSeoKeywords(keyword.getName()).isEmpty());
-            assertFalse(SeoManager.saveSeoKeyword(keyword, 2, id));
-            assertFalse(SeoManager.deleteSeoKeyword(id));
-
-            domains.when(CloudToolsForCore::getDomainId).thenReturn(2);
-            keyword.setSearchBot("google.sk");
-            sql.execute("UPDATE seo_keywords SET actual_position=7 WHERE seo_keyword_id=?", id);
-            assertFalse(SeoManager.saveSeoKeyword(keyword, 2, id));
-            assertFalse(SeoManager.deleteSeoKeyword(id));
-            assertEquals("bing.com", SeoManager.getSeoKeyword(id).getSearchBot());
-            sql.execute("UPDATE seo_keywords SET actual_position=NULL WHERE seo_keyword_id=?", id);
-            assertTrue(SeoManager.saveSeoKeyword(keyword, 2, id));
-            assertEquals("google.sk", SeoManager.getSeoKeyword(id).getSearchBot());
-            assertTrue(SeoManager.deleteSeoKeyword(id));
+            input.setSearchBot("google.sk");
+            phrases.saveKeyword(input, stored, null, 1, prop);
+            var updated = keywords.findFirstByIdAndDomainId(id, 2).orElseThrow();
+            assertEquals("google.sk", updated.getSearchBot());
+            assertTrue(phrases.retire(updated));
+            assertFalse(keywords.existsById(id));
         } finally {
-            sql.execute("DELETE FROM seo_keywords WHERE name=? AND domain_id=2", page.getTitle());
+            new SimpleQuery().execute("DELETE FROM seo_keywords WHERE name=?", page.getTitle());
         }
     }
 
@@ -926,14 +914,16 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
     @Test
     void scheduledMoveStartsANewMeasurementOnlyOnPublication() {
         access.when(PlannedAccess::enabled).thenReturn(false);
-        domains.when(() -> CloudToolsForCore.findDomainIdForGroup(2)).thenReturn(1);
+        // Groups 2, 3 and 4 trigger a template cache reload in the default configuration.
+        int targetGroupId = 42;
+        domains.when(() -> CloudToolsForCore.findDomainIdForGroup(targetGroupId)).thenReturn(1);
         when(groupDB.getDomain(1)).thenReturn("old.invalid");
-        when(groupDB.getDomain(2)).thenReturn("new.invalid");
+        when(groupDB.getDomain(targetGroupId)).thenReturn("new.invalid");
         var phrases = context.getBean(PageKeywordsService.class);
         tools.when(() -> Tools.getSpringBean("pageKeywordsService", PageKeywordsService.class)).thenReturn(phrases);
         var keywords = context.getBean(ManagementKeywordsRepository.class);
         var scheduled = revision(page);
-        scheduled.setGroupId(2);
+        scheduled.setGroupId(targetGroupId);
         scheduled = history.saveAndFlush(scheduled);
         phrases.sync(page, 1, List.of(page.getTitle()));
         var original = keywords.findAllByDocId(page.getDocId()).get(0);
@@ -942,7 +932,7 @@ class PlannedChangesIntegrationTest extends BaseWebjetTest {
         original.setActualPosition(3);
         keywords.saveAndFlush(original);
         try {
-            assertEquals(2, publish(scheduled.getId()).getGroupId());
+            assertEquals(targetGroupId, publish(scheduled.getId()).getGroupId());
             var active = keywords.findAllByDocId(page.getDocId());
             assertEquals(1, active.size());
             var moved = active.get(0);

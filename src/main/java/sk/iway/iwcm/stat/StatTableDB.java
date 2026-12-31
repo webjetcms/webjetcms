@@ -5,12 +5,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -41,11 +39,6 @@ public class StatTableDB {
 
 	protected StatTableDB() {
 		//utility class
-	}
-
-	public static List<Column> getCountry(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
-	{
-		return getCountry( maxRows, from, to, groupIdsQuery, false);
 	}
 
 	/**
@@ -151,11 +144,6 @@ public class StatTableDB {
 		return (ret);
 	}
 
-	public static List<Column> getNamedCountries(int max_size, java.util.Date from, java.util.Date to, String groupIdsQuery, String language)
-	{
-		return getNamedCountries(max_size, from, to, groupIdsQuery, language, false);
-	}
-
 	/**
 	 * The same as getCountry, except in country name terms.
 	 * The countries are not returned as a top level domain codes, but rather as
@@ -175,11 +163,6 @@ public class StatTableDB {
 		}
 
 		return ret;
-	}
-
-	public static List<Column> getBrowser(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
-	{
-		return getBrowser( maxRows, from, to, groupIdsQuery, false);
 	}
 
 	/**
@@ -558,11 +541,6 @@ public class StatTableDB {
 		return (ret);
 	}
 
-	public static List<Column> getSearchEnginesQuery(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
-	{
-		return getSearchEnginesQuery(maxRows, from, to, " AND s.doc_id >= 0 " + (groupIdsQuery == null ? "" : groupIdsQuery), null);
-	}
-
 	public static List<Column> getSearchEnginesQuery(int maxRows, FilterHeaderDto filter) {
 		return getSearchEnginesQuery(maxRows, filter.getDateFrom(), filter.getDateTo(),
 			searchEngineScope(filter, false), filter.getSearchEngineName());
@@ -674,22 +652,14 @@ public class StatTableDB {
 	 *
 	 *@return   List s nazvom servera a poctom pristupov
 	 */
-	public static List<Column> getSearchEnginesCount(int max_size, java.util.Date from, java.util.Date to, String groupIdsQuery)
-	{
-		return (StatTableDB.getSearchEnginesCount(max_size, from, to, groupIdsQuery, ""));
-	}
-
-	/**
-	 *  statistika pristupov podla nazvu servera
-	 *
-	 *@return   List s nazvom servera a poctom pristupov
-	 */
-	public static List<Column> getSearchEnginesCount(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery, String seoKeyword)
+	public static List<Column> getSearchEnginesCount(int maxRows, java.util.Date from, java.util.Date to, String groupIdsQuery)
 	{
 		Map<String, Number> map = new HashMap<>();
+		if (groupIdsQuery == null) groupIdsQuery = "";
+		boolean hasDateRange = from != null && to != null;
 
 		String[] suffixes;
-		if (from != null && to != null) suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
+		if (hasDateRange) suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
 		else suffixes = StatNewDB.getTableSuffix("stat_searchengine", 0, Tools.getNow());
 		for (int s=0; s<suffixes.length; s++)
 		{
@@ -699,31 +669,22 @@ public class StatTableDB {
 
 			try
 			{
-				if (groupIdsQuery == null)
-					groupIdsQuery = "";
-
 				db_conn = DBPool.getConnection();
 
 				String sql = "SELECT server, COUNT(server) AS total FROM stat_searchengine"+suffixes[s]+" WHERE doc_id >= 0 " + groupIdsQuery;
 
-				if (from != null && to != null)
-				   sql += " AND search_date >= ? AND search_date <= ? ";
-
-				if (seoKeyword != null && Tools.isNotEmpty(seoKeyword))
-					sql += " AND query = ? ";
+				if (hasDateRange)
+					sql += " AND search_date >= ? AND search_date <= ? ";
 
 				sql += " GROUP BY server";
 				sql += " ORDER BY total DESC";
 
 				ps = db_conn.prepareStatement(sql);
-				int psCount = 1;
-				if (from != null && to != null)
+				if (hasDateRange)
 				{
-					ps.setTimestamp(psCount++, new Timestamp(from.getTime()));
-					ps.setTimestamp(psCount++, new Timestamp(to.getTime()));
+					ps.setTimestamp(1, new Timestamp(from.getTime()));
+					ps.setTimestamp(2, new Timestamp(to.getTime()));
 				}
-				if (seoKeyword != null && Tools.isNotEmpty(seoKeyword))
-					ps.setString(psCount++, seoKeyword);
 
 				rs = ps.executeQuery();
 				//iteruj cez riadky
@@ -790,308 +751,6 @@ public class StatTableDB {
 		return (ret);
 	}
 
-	/**
-	 *	Vrati list, v ktorom budu ulozene bean s hodnotou datetime vyhladavania a pozicie
-	 *
-	 *	@param 	maxSize			maximalne kolko poslednych vyhladavani sa pouzije
-	 *	@param	from				od ktoreho datumu vyberame zaznamy
-	 *	@param	to					do ktoreho datumu vyberame zaznamy
-	 *	@param	seoKeywordId	identifikator klucoveho slova, pre ktore chceme vyfiltrovat zaznamy
-	 *
-	 *	@return  List s beanmi, ktore obsahuju datetime vyhladavania a poziciu pre poslednych maxSize vyhladavani
-	 */
-	public static List<Column> getGooglePositionsList(int maxSize, java.util.Date from, java.util.Date to, int seoKeywordId)
-	{
-		List<Column> ret = new ArrayList<>();
-
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-
-		try
-		{
-			db_conn = DBPool.getConnection();
-
-			String sql = "SELECT position, search_datetime FROM seo_google_position "
-				+ "WHERE keyword_id IN (SELECT seo_keyword_id FROM seo_keywords WHERE domain_id = ?)";
-
-			if (from != null && to != null)
-			   sql += " AND search_datetime >= ? AND search_datetime <= ? ";
-
-			if (seoKeywordId != 0)
-				sql += " AND keyword_id = ? ";
-
-			sql += " ORDER BY search_datetime DESC";
-
-			ps = db_conn.prepareStatement(sql);
-
-			int psCount = 1;
-			ps.setInt(psCount++, CloudToolsForCore.getDomainId());
-			if (from != null && to != null)
-			{
-				ps.setTimestamp(psCount++, new Timestamp(from.getTime()));
-				ps.setTimestamp(psCount++, new Timestamp(to.getTime()));
-			}
-			if (seoKeywordId != 0)
-				ps.setInt(psCount++, seoKeywordId);
-
-			rs = ps.executeQuery();
-			//iteruj cez riadky
-			Column col;
-			int count = 0;
-			while (rs.next() && count < maxSize)
-			{
-				col = new Column();
-				col.setDateColumn1(rs.getDate("search_datetime"));
-				col.setIntColumn1(rs.getInt("position"));
-				ret.add(col);
-				count++;
-			}
-
-			rs.close();
-			ps.close();
-			db_conn.close();
-
-			rs = null;
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-				sk.iway.iwcm.Logger.error(ex2);
-			}
-		}
-
-		return (ret);
-	}
-
-	/**
-	 *  zoznam vsetkych serverov pre docId
-	 *
-	 *@return   List s nazvom servera a poctom pristupov
-	 */
-	public static List<Column> getSearchEnginesNames(int docId, java.util.Date from, java.util.Date to, String groupIdsQuery)
-	{
-		List<String> map = new ArrayList<>();
-
-		String[] suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
-
-				String sql = "SELECT DISTINCT server FROM stat_searchengine"+suffixes[s]+" WHERE doc_id >= 0 " + groupIdsQuery;
-
-			   sql += " AND search_date >= ? AND search_date <= ? ";
-
-				if(docId!=-1)
-					sql += "AND doc_id = "+docId;
-
-				sql += " ORDER BY server";
-
-				ps = db_conn.prepareStatement(sql);
-
-
-				ps.setTimestamp(1, new Timestamp(from.getTime()));
-				ps.setTimestamp(2, new Timestamp(to.getTime()));
-
-
-				rs = ps.executeQuery();
-				while (rs.next())
-				{
-					String server = DB.getDbString(rs, "server");
-					if (map.contains(server)==false) map.add(server);
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				db_conn = null;
-				rs = null;
-				ps = null;
-			}
-			catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-			finally{
-				try{
-					if (rs != null) rs.close();
-					if (ps != null) ps.close();
-					if (db_conn != null) db_conn.close();
-				}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-			}
-		}
-
-		Collections.sort(map);
-
-		List<Column> ret = new ArrayList<>();
-		for (String server : map)
-		{
-			Column col = new Column();
-			col.setColumn1(server);
-			ret.add(col);
-		}
-
-		return (ret);
-	}
-	/**
-	 *  zoznam vsetkych docId a title k nim
-	 *
-	 *@return   List s nazvom servera a poctom pristupov
-	 */
-	public static List<Column> getSearchDocId(java.util.Date from, java.util.Date to, String server, String groupIdsQuery)
-	{
-		groupIdsQuery = Tools.replace(groupIdsQuery, "group_id", "s.group_id");
-
-		Map<String, Number> map = new HashMap<>();
-
-		String[] suffixes;
-		if (from != null && to != null) suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		else suffixes = StatNewDB.getTableSuffix("stat_searchengine", 0, Tools.getNow());
-
-		for (int s=0; s<suffixes.length; s++)
-		{
-
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
-
-				String sql = "SELECT DISTINCT s.doc_id, d.title FROM stat_searchengine"+suffixes[s]+" s, documents d WHERE s.doc_id = d.doc_id " + groupIdsQuery;
-
-				if (from != null && to != null)
-				{
-				   sql += " AND search_date >= ? AND search_date <= ? ";
-				}
-				if(server!=null&&!server.equals(""))
-					sql += "AND s.server = ? ";
-
-				sql += " ORDER BY d.title";
-
-				ps = db_conn.prepareStatement(sql);
-
-				if (from != null && to != null)
-				{
-					ps.setTimestamp(1, new Timestamp(from.getTime()));
-					ps.setTimestamp(2, new Timestamp(to.getTime()));
-				}
-				if(server!=null&&!server.equals(""))
-					ps.setString(3, server);
-
-				rs = ps.executeQuery();
-				//iteruj cez riadky
-				while (rs.next())
-				{
-					String key = DB.getDbString(rs, "title");
-					Number value = rs.getInt("doc_id");
-
-					if (map.containsValue(value)==false) map.put(key, value);
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				db_conn = null;
-				rs = null;
-				ps = null;
-			}
-			catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-			finally{
-				try{
-					if (rs != null) rs.close();
-					if (ps != null) ps.close();
-					if (db_conn != null) db_conn.close();
-				}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-			}
-		}
-
-		map = StatDB.sortByKey(map);
-
-		List<Column> ret = new ArrayList<>();
-
-		Set<Map.Entry<String, Number>> set = map.entrySet();
-		for (Map.Entry<String, Number> me : set){
-			String key = me.getKey();
-			Number value = me.getValue();
-
-			//Logger.debug(StatDB.class, "getSearchDocId: key="+key+" value="+value);
-
-			Column col = new Column();
-			col.setColumn2(key);
-			col.setColumn1(value.toString());
-			col.setIntColumn1(value.intValue());
-			ret.add(col);
-		}
-
-		return (ret);
-	}
-
-	/**
-	 * Funkcia, ktora vrati zoznam vsetkych existujucich docId a title k nim
-	 *
-	 *	@return   List s docId a title
-	 */
-	public static List<Column> getDocTitleId(String groupIdsQuery)
-	{
-		List<Column> ret = new ArrayList<>();
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
-		{
-			db_conn = DBPool.getConnection();
-
-			String sql = "SELECT doc_id, title FROM documents WHERE doc_id > 0" + groupIdsQuery;
-
-			sql += " ORDER BY title";
-
-			ps = db_conn.prepareStatement(sql);
-
-			rs = ps.executeQuery();
-			//iteruj cez riadky
-			Column col;
-			while (rs.next())
-			{
-				col = new Column();
-				col.setColumn2(DB.getDbString(rs, "title"));
-				col.setColumn1(DB.getDbString(rs, "doc_id"));
-				ret.add(col);
-			}
-			rs.close();
-			ps.close();
-			db_conn.close();
-			db_conn = null;
-			rs = null;
-			ps = null;
-		}
-		catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-		finally{
-			try{
-				if (rs != null) rs.close();
-				if (ps != null) ps.close();
-				if (db_conn != null) db_conn.close();
-			}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-		}
-		return (ret);
-	}
-
     // FilterHeaderDto already limits MultiWeb. A separate static directory also isolates ordinary installations.
     public static String currentDomainQuery() {
         if (InitServlet.isTypeCloud() || !Constants.getBoolean("enableStaticFilesExternalDir")) return "";
@@ -1124,14 +783,6 @@ public class StatTableDB {
 		params.add(filter.getDateTo());
 		if (Tools.isNotEmpty(filter.getSearchEngineName())) params.add(filter.getSearchEngineName());
 		return params.toArray();
-	}
-
-	public static List<Column> getQueries(java.util.Date from, java.util.Date to, String query) {
-		FilterHeaderDto filter = new FilterHeaderDto();
-		filter.setDateFrom(from);
-		filter.setDateTo(to);
-		filter.setUrl(query);
-		return getQueries(filter, false);
 	}
 
 	public static List<Column> getQueries(FilterHeaderDto filter, boolean currentDomainOnly) {
