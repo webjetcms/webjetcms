@@ -1,6 +1,6 @@
 # Zoznam zmien verzia 2026
 
-## 2026.0.x
+## 2026.0.53
 
 > Opravná verzia pôvodnej verzie 2026.0.
 
