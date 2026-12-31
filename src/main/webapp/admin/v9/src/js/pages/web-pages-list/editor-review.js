@@ -833,7 +833,7 @@ export class EditorReview {
         if (target?.location) actions.append(this.locationButton(target.location, true));
         if (target?.source) actions.append(this.sourceButton(target.source));
         else if (this.origin(item)) actions.append(node('span', '', this.origin(item)));
-        const edit = this.actions(item.field)[0];
+        const edit = this.primaryAction(item.field);
         if (edit) actions.append(this.editButton(item.field, edit));
         card.append(actions);
         return card;
@@ -921,8 +921,8 @@ export class EditorReview {
         site.title = t('details');
         preview.append(site);
 
-        const title = this.actions('title')[0];
-        const description = this.actions('description')[0];
+        const title = this.primaryAction('title');
+        const description = this.primaryAction('description');
         for (const [field, edit] of [['title', title], ['description', description]]) {
             const value = snippet[field];
             if (!value && edit && (edit.name === 'fieldS' || edit.name === 'fieldR')) {
@@ -962,6 +962,10 @@ export class EditorReview {
 
     actions(field) {
         return reviewActions(this.editor, this.modal, field, this.snapshot || {}, this.snippet || {});
+    }
+
+    primaryAction(field) {
+        return this.actions(field).find(action => !action.detailOnly);
     }
 
     editButton(field, { name, action, destination }, className = 'review-action', symbol = 'pencil', text) {

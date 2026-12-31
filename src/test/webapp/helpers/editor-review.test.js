@@ -1065,7 +1065,7 @@ function addField(f, name, label, type = 'text') {
     }
     pane.append(field);
     f.review.body.append(tab, pane);
-    return { field, tab, pane, control: field.querySelector('input') };
+    return { field, tab, pane, control: field.querySelector('input,textarea') };
 }
 
 test('A missing title is one task with both diagnostics, help link and edit action under the error filter', async t => {
@@ -1088,6 +1088,127 @@ test('A missing title is one task with both diagnostics, help link and edit acti
     assert.match(detail.textContent, /Missing title/);
     assert.match(detail.textContent, /seo.titleMissing/);
     assert.ok(detail.querySelector('a[rel="noopener noreferrer"]'));
+});
+
+function descriptionFixture(t) {
+    const f = fixture(t);
+    f.editor.add([{ name: 'fieldS' }, { name: 'htmlData', type: 'textarea' }]);
+    const seo = addField(f, 'fieldS', 'SEO description (og:description)');
+    const perex = addField(f, 'htmlData', 'Annotation');
+    const meta = f.preview.createElement('meta');
+    meta.name = 'description';
+    f.preview.head.append(meta);
+    return { ...f, seo, perex, meta };
+}
+
+test('Description pencil, meter and detail follow the checked annotation, SEO override and removal', async t => {
+    const f = descriptionFixture(t);
+    const annotation = 'Krátka anotácia.';
+    f.editor.set('htmlData', annotation);
+    const panel = f.review.results;
+    // Simulate Bootstrap showing the requested tab and the browser laying out its control.
+    f.window.requestAnimationFrame = callback => callback();
+    for (const target of [f.seo, f.perex]) {
+        target.field.scrollIntoView = () => {};
+        target.control.getClientRects = () => [{}];
+        target.tab.onclick = () => {
+            for (const other of [f.seo, f.perex]) other.pane.classList.toggle('active', other === target);
+            f.$(target.tab).trigger('shown.bs.tab');
+        };
+    }
+    for (const override of ['', 'Samostatný opis stránky.', '']) {
+        f.editor.set('fieldS', override);
+        f.meta.content = override || annotation;
+        await check(f);
+        const name = override ? 'fieldS' : 'htmlData';
+        const action = override ? 'editDescription' : 'editPerex';
+        for (const selector of ['.review-pencil', 'button.review-meter']) {
+            const button = panel.querySelector(selector);
+            assert.equal(button.dataset.field, name);
+            assert.ok(button.title.startsWith(f.t(action)));
+            assert.ok(button.getAttribute('aria-label').endsWith(button.title));
+            button.click();
+            assert.equal(f.document.activeElement, (override ? f.seo : f.perex).control);
+        }
+        panel.querySelector('.review-site').click();
+        const buttons = [...f.review.sheet.querySelectorAll('button[data-field]')];
+        assert.deepEqual(buttons.map(b => b.dataset.field), override ? ['fieldS'] : ['htmlData', 'fieldS']);
+        assert.equal(buttons[0].textContent, f.t(action));
+        if (!override) {
+            assert.equal(buttons[1].textContent, f.t('createDescription'));
+            buttons[1].click();
+            assert.equal(f.document.activeElement, f.seo.control);
+        }
+        f.review.hideDetail();
+        assert.equal(f.editor.get('htmlData'), annotation);
+        assert.equal(f.editor.get('fieldS'), override);
+    }
+});
+
+test('A missing description offers both inputs but an inherited or unrelated value has no edit shortcut', async t => {
+    const f = descriptionFixture(t);
+    const panel = f.review.results;
+    await check(f);
+    assert.equal(panel.querySelector('.review-add[data-field=fieldS]').textContent, f.t('addDescription'));
+    assert.deepEqual(Array.from(f.review.actions('description'), a => a.name), ['fieldS', 'htmlData']);
+    f.meta.content = 'Template group description';
+    for (const annotation of ['', 'Unrelated annotation']) {
+        f.editor.set('htmlData', annotation);
+        await check(f);
+        assert.equal(panel.querySelector('.review-pencil,button.review-meter,.review-add'), null);
+        assert.equal(panel.querySelector('.wj-editor-review__snippet-description').textContent, f.meta.content);
+        panel.querySelector('.review-site').click();
+        const create = f.review.sheet.querySelector('[data-field=fieldS]');
+        assert.equal(create.textContent, f.t('createDescription'));
+        assert.equal(f.review.sheet.querySelector('[data-field=htmlData]'), null);
+        f.review.hideDetail();
+    }
+    f.editor.set('fieldS', 'Unrelated SEO value');
+    await check(f);
+    assert.deepEqual(Array.from(f.review.actions('description')), []);
+});
+
+test('Description matching respects decoded attributes, whitespace and Ninja plain-text line breaks', async t => {
+    const f = descriptionFixture(t);
+    f.editor.set('htmlData', '  A   "quote" &\nnext line  ');
+    f.meta.outerHTML = '<meta name="description" content="A &quot;quote&quot; &amp;\n&lt;br/&gt;next line">';
+    await check(f);
+    assert.equal(f.review.snippet.description, 'A "quote" & <br/>next line');
+    assert.ok(f.review.results.querySelector('.review-pencil[data-field=htmlData]'));
+    // Some templates escape Ninja's already escaped attribute a second time.
+    const meta = f.preview.querySelector('meta[name=description]');
+    meta.content = 'A &quot;quote&quot; &amp; &lt;br/&gt;next line';
+    await check(f);
+    assert.equal(f.review.snippet.description, meta.content);
+    assert.ok(f.review.results.querySelector('.review-pencil[data-field=htmlData]'));
+    f.editor.set('fieldS', ' A  "quote" & <br/>next line ');
+    await check(f);
+    assert.ok(f.review.results.querySelector('.review-pencil[data-field=fieldS]'));
+});
+
+test('Inaccessible sources and repurposed S fields cannot receive a description shortcut', async t => {
+    const f = descriptionFixture(t);
+    f.editor.set('htmlData', 'Annotation');
+    f.meta.content = 'Annotation';
+    f.perex.tab.hidden = true;
+    await check(f);
+    assert.equal(f.review.results.querySelector('.review-pencil,button.review-meter'), null);
+    assert.equal(f.review.actions('description')[0].action, f.t('createDescription'));
+    f.perex.tab.hidden = false;
+    f.editor.set('fieldS', 'Product code');
+    f.seo.control.readOnly = true;
+    f.meta.content = 'Product code';
+    await check(f);
+    assert.equal(f.review.results.querySelector('.review-pencil,button.review-meter'), null);
+    f.seo.control.readOnly = false;
+    f.editor.currentJson.editorFields.fieldsDefinition[0].label = 'Product code';
+    f.seo.field.querySelector('label').textContent = 'Product code';
+    await check(f);
+    assert.equal(f.review.results.querySelector('[data-field=fieldS]'), null);
+    f.meta.content = 'Annotation';
+    await check(f);
+    assert.ok(f.review.results.querySelector('.review-pencil[data-field=htmlData]'));
+    assert.equal(f.review.actions('description').length, 1);
 });
 
 test('SEO navigation checks the live definition, field, tab and control before offering or focusing an action', async t => {

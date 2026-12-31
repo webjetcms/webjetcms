@@ -36,13 +36,29 @@ export function reviewField(editor, modal, name) {
     return { name, field, pane, tab, control, label, destination: t('destination', label, tab.textContent.trim()) };
 }
 
+// Some templates escape Ninja's ResponseUtils.filter output again. Compare both
+// forms with meta.content without changing the text used for SEO checks.
+const descriptionEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function matchesDescription(value, description) {
+    if (typeof value !== 'string') return false;
+    const text = value.replace(/\s+/g, ' ').trim();
+    return text === description || text.replace(/[&<>"']/g, char => descriptionEntities[char]) === description;
+}
+
+function matchesAnnotation(value, description) {
+    if (matchesDescription(value, description)) return true;
+    // Ninja's getPerexPre() inserts a literal <br/> after each plain-text newline.
+    return typeof value === 'string' && value.includes('\n') && !/[<>]/.test(value) &&
+        matchesDescription(value.replace(/\n/g, '\n<br/>'), description);
+}
+
 /** A rendered value can include a template suffix or fall back to the template group. Never write it back. */
 export function reviewActions(editor, modal, field, snapshot, snippet) {
     const get = name => reviewField(editor, modal, name);
     const filled = value => typeof value === 'string' && value.trim().length > 0;
     const actions = [];
-    function add(target, label) {
-        if (target) actions.push({ ...target, action: label });
+    function add(target, label, detailOnly = false) {
+        if (target) actions.push({ ...target, action: label, detailOnly });
     }
     if (field === 'title') {
         const seo = get('fieldR');
@@ -55,10 +71,17 @@ export function reviewActions(editor, modal, field, snapshot, snippet) {
         }
     } else if (field === 'description') {
         const seo = get('fieldS');
-        if (filled(snapshot.fieldS)) add(seo, t('editDescription'));
-        else {
-            add(seo, t('addDescription'));
-            if (!snippet.description || filled(snapshot.htmlData)) add(get('htmlData'), t('editPerex'));
+        const { description } = snippet;
+        const hasSeo = filled(snapshot.fieldS);
+        if (!description) {
+            if (!hasSeo) add(seo, t('addDescription'));
+            if (!filled(snapshot.htmlData)) add(get('htmlData'), t('editPerex'));
+        } else if (matchesDescription(snapshot.fieldS, description)) {
+            add(seo, t('editDescription'));
+        } else {
+            if (matchesAnnotation(snapshot.htmlData, description)) add(get('htmlData'), t('editPerex'));
+            // Creating an override is never a shortcut for editing the rendered text.
+            if (!hasSeo) add(seo, t('createDescription'), true);
         }
     } else if (field === 'searchable' || field === 'followLinks') add(get(field), t('settings'));
     return actions;

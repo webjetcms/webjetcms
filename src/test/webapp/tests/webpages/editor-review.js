@@ -272,6 +272,8 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.clickCss('#pills-dt-datatableInit-fields-tab');
     DTE.fillField('fieldR', '');
     DTE.fillField('fieldS', '');
+    I.clickCss('#pills-dt-datatableInit-perex-tab');
+    DTE.fillField('htmlData', '');
     I.clickCss('#pills-dt-datatableInit-content-tab');
     await DTE.fillCkeditor('<h1>Review autotest</h1><p><a href="#">First autotest</a><a href="#">Second autotest</a></p>');
     I.clickCss('.wj-editor-review-toggle');
@@ -299,7 +301,8 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.seeElement('#pills-dt-datatableInit-basic-tab.active');
     I.seeElement('.wj-editor-review');
     I.waitForInvisible('.wj-review-highlight', 5);
-    I.clickCss(snippet + ' [data-field="fieldS"]');
+    I.see('Doplniť meta popis', snippet + ' .review-add[data-field="fieldS"]');
+    I.clickCss(snippet + ' .review-add[data-field="fieldS"]');
     I.waitForVisible('.wj-review-highlight #DTE_Field_fieldS:focus', 5);
     I.seeInField('#DTE_Field_fieldS', '');
     DTE.fillField('fieldS', 'Review description autotest');
@@ -308,6 +311,7 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.waitForInvisible('.wj-editor-review.is-stale', 45);
     I.seeElement('.review-refresh:focus');
     I.see('Review description autotest', snippet);
+    I.seeElement(snippet + ' .review-pencil[data-field="fieldS"]');
     I.seeElement(seo + '[aria-pressed="true"]');
     I.clickCss(seo);
     I.seeElement('[data-section="passed"]');
