@@ -942,6 +942,8 @@ public class Constants {
 				"Prepína medzi použitím SHA512 hashu a AES. Po prepnuti na true je nutne zavolat /admin/update/update_passwords.jsp. Tato zmena je NEVRATNA!!");
 		setInt("passwordResetValidityInMinutes", 30, MOD_PASSWORD,
 				"Ak sa na šifrovanie hesla použije SHA512, tento parameter určuje, ako dlho je platný token na zmenu hesla");
+		setString("passwordResetAllowedHosts", "", mods(MOD_SECURITY, MOD_USER),
+				"Additional hostnames allowed in password reset and registration verification links, separated by commas. Use exact names without scheme, port or path.");
 
 		setString("jpaAddPackages", "", MOD_DATABASE, "Čiarkou oddelené zoznamy balíčkov, kde sa hľadajú JPA Beany");
 

@@ -82,7 +82,8 @@ public class ContextFilter implements Filter
 			return;
 		}
 
-		if (path.endsWith("/") || path.endsWith(".css") || path.endsWith(".js") || path.endsWith(".jsp") || path.endsWith(".do") || path.endsWith(".html") || path.endsWith(".action") || path.endsWith(".aspx") || path.endsWith(".asp") || path.endsWith(".php"))
+		boolean passwordChange = path.equals(req.getContextPath() + "/admin/logon/changePassword") && isRunning(req);
+		if (passwordChange || path.endsWith("/") || path.endsWith(".css") || path.endsWith(".js") || path.endsWith(".jsp") || path.endsWith(".do") || path.endsWith(".html") || path.endsWith(".action") || path.endsWith(".aspx") || path.endsWith(".asp") || path.endsWith(".php"))
 		{
 			ContextResponseWrapper wrapper = new ContextResponseWrapper(res,req);
 			if (debug) Logger.debug(ContextFilter.class, "Changing URL's in path:"+path+" ORIG SESSION ID="+req.getSession().getId());
@@ -91,8 +92,8 @@ public class ContextFilter implements Filter
 			{
 				//if (debug) Logger.debug(ContextFilter.class, "Creating request wrapper, session="+req.getSession().getId()+" path="+path);
 
-				//bezime na nejakom kontexte, musime ho pridat
-				ContextRequestWrapper contextRequest = new ContextRequestWrapper(req);
+				// Rewrite the TOTP page URLs without stripping the context path from submitted passwords.
+				HttpServletRequest contextRequest = passwordChange ? req : new ContextRequestWrapper(req);
 
 				//if (debug) Logger.debug(ContextFilter.class, "docid="+contextRequest.getParameter("docid")+" req1="+ ((HttpServletRequest)contextRequest).getParameter("docid")+" req2="+((ServletRequest)contextRequest).getParameter("docid"));
 

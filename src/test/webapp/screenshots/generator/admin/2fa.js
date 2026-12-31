@@ -1,81 +1,42 @@
 Feature('admin.2fa');
 
-const http = require('http');
-const crypto = require('crypto');
+const { confirmEnrollment } = require('../../../pages/TwoFactor');
 
 var randomLogin;
 const passwordRequirementsErr_nonAdmin = 'Vaše heslo nespĺňa bezpečnostné nastavenia aplikácie';
 
-/**
- * Parse data:image/png URL to file data
- * @param {*} dataurl
- * @returns
- */
-function dataURLtoFile(dataurl) {
-  var arr = dataurl.split(','),
-      mime = arr[0].match(/:(.*?);/)[1],
-      bstr = atob(arr[arr.length - 1]),
-      n = bstr.length,
-      u8arr = new Uint8Array(n);
-  while(n--){
-      u8arr[n] = bstr.charCodeAt(n);
-  }
-  return u8arr;
-}
+Scenario('2fa_part_4 - enrollment form', async ({ I, Document }) => {
+    I.relogin('admin');
+    I.amOnPage('/admin/2factorauth.jsp');
+    I.waitForEnabled('#gauthCheckbox', 10);
 
-/**
- * Make HTTP request to verify QR code
- * @param {*} qrCodeImageData
- * @returns
- */
-function doRequest(qrCodeImageData) {
-  return new Promise(function (resolve, reject) {
-    const file = dataURLtoFile(qrCodeImageData);
-    const options = {
-      hostname: 'api.qrserver.com',
-      port: 80,
-      path: '/v1/read-qr-code/',
-      method: 'POST',
-      headers: {
-        'Content-Type': 'multipart/form-data; boundary=boundary',
-      },
-    };
-    const req = http.request(options, (res) => {
-      let responseData = '';
-      res.on('data', (chunk) => {
-        responseData += chunk;
-      });
-
-      res.on('end', () => {
-        resolve(responseData);
-      });
+    // Keep the published QR code independent of any account or enrollment key.
+    await I.usePlaywrightTo('show a documentation example', async ({ page }) => {
+        await page.route('**/admin/users/2factorauthNew*', route => route.fulfill({
+            json: { secret: 'DEMO-DEMO-DEMO-DEMO', url: 'https://docs.webjetcms.sk/' }
+        }), { times: 1 });
     });
-    req.write(
-      `--boundary\r\nContent-Disposition: form-data; name="file"; filename="frame.png"\r\nContent-Type: image/png\r\n\r\n`
-    );
-    req.write(file);
-    req.end(`\r\n--boundary--`);
-    req.on('error', (error) => {
-      console.log("Request error:");
-      console.error(error);
-      resolve(error);
-    });
-  });
-}
+    I.clickCss('#gauthCheckbox');
+    I.waitForText('DEMO-DEMO-DEMO-DEMO', 10, '#secret');
+    I.waitForVisible('#qrImage img[alt="Scan me!"]', 10);
+    I.waitForVisible('#newCode', 10);
+    Document.screenshot("/redactor/admin/2fa_part_4.png", 1280, 660);
+    I.logout();
+});
 
-Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document, i18n }) =>{
+Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document }) =>{
     I.say('Prihlasenie sa ako admin');
     I.relogin('admin');
     I.amOnPage('/admin/v9/users/user-list/');
 
     I.say('Vytvorenie noveho testovacieho pouzivatela');
     DT.filterEquals('login', 'testerga');
-    I.waitForText("Záznamy 1 až 1 z 1", 10, "#datatableInit_info");
+    I.waitForVisible('#datatableInit tbody tr:only-child td.dt-select-td', 10);
     I.see("Google Authenticate", "div.dt-scroll-body td.required");
     I.clickCss("td.dt-select-td:first-child");
     I.clickCss('button.btn-duplicate');
     DTE.waitForEditor();
-    randomLogin = 'testerga' + I.getRandomText();
+    randomLogin = 'autotest-2fa-' + I.getRandomText();
     I.fillField('#DTE_Field_editorFields-login', randomLogin);
     I.fillField('#DTE_Field_password', secret(I.getDefaultPassword()));
     DTE.save();
@@ -84,37 +45,23 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Docume
     I.relogin(randomLogin, true, false);
     I.dontSee(passwordRequirementsErr_nonAdmin);
 
-    Document.screenshot("/redactor/admin/2fa_part_1.png", 1280, 450, "#dropdownMenuUser");
+    I.waitForElement('#dropdownMenuUser[data-user-initialized="true"]', 15);
+    Document.screenshot("/redactor/admin/2fa_part_1.png", 1280, 660, "#dropdownMenuUser");
 
     I.clickCss("#dropdownMenuUser");
-    I.waitForVisible( locate(".dropdown-item").withText(i18n.get("Two-Step Verification")), 10);
+    const twoFactor = "#admin-user-menu .md-user-menu__two-factor";
+    I.waitForVisible(twoFactor, 10);
+    I.waitForElement('#admin-user-menu[aria-busy="false"] .md-user-menu__two-factor-badge[data-enabled]', 10);
+    I.moveCursorTo('.md-user-menu__avatar');
+    Document.screenshot("/redactor/admin/2fa_part_2.png", 1280, 660, twoFactor);
 
-    let path = '/admin/2factorauth.jsp';
-    Document.screenshot("/redactor/admin/2fa_part_2.png", 1280, 450, '.dropdown-item[onclick*="WJ.openPopupDialog(\'' + path + '\')"]');
-
-    I.amOnPage(path);
-    I.waitForElement('#gauthCheckbox', 10);
+    I.amOnPage('/admin/2factorauth.jsp');
+    I.waitForEnabled('#gauthCheckbox', 10);
 
     Document.screenshot("/redactor/admin/2fa_part_3.png", 1280, 450);
 
     I.clickCss('#gauthCheckbox');
-    I.seeElement('img[alt="Scan me!"]');
-
-    Document.screenshot("/redactor/admin/2fa_part_4.png", 1280, 600);
-
-    I.say("Verify QR code is valid");
-
-    const secretValue = await I.grabTextFrom('#secret');
-    I.say("secret: "+secretValue);
-
-    const qrCodeImageData = await I.grabAttributeFrom('img[alt="Scan me!"]', 'src');
-    let responseData = await doRequest(qrCodeImageData);
-    I.say("RESPONSE: "+responseData);
-    const responseObj = JSON.parse(responseData);
-    let qrCodeData = responseObj[0].symbol[0].data;
-    I.assertContain(qrCodeData, secretValue, 'Pri testovaní zobrazenia QR kódu sa nenašiel kľúč v kóde');
-
-    I.clickCss("#btnOK");
+    await confirmEnrollment(I);
 
     I.say("Go to login for image");
     I.amOnPage('/logoff.do?forward=/admin/logon/');
@@ -126,7 +73,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Docume
 
     I.say('Overenie dvojstupňového overovania');
     I.relogin(randomLogin, true, false);
-    I.see('Authenticator:');
+    I.waitForVisible('input[name="token"]', 10);
 
     I.fillField('token', secret("548376"));
 

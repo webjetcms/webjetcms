@@ -66,6 +66,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Oprava chýb
 
+- Vyhľadávanie Lucene – pri zapnutom vykonávaní aplikácií počas indexovania (`fulltextExecuteApps`) sa na Tomcate 11.0.27 opäť indexuje aj text, ktorý aplikácie vygenerujú. Oprava platí aj pre WebJET nasadený pod cestou ako `/webjet`.
 - Po publikovaní zmien v hlavičke, pätičke alebo menu sa nový obsah zobrazí hneď aj vtedy, keď je priečinok `System` vnorený pod priečinkom domény alebo jazyka.
 - [Prieskumník súborov](redactor/files/fbrowser/README.md#karta-export-import) pri exporte do TGZ zachová aj súbory, ktorých cesta v archíve má 100 a viac bajtov (#474).
 - Pri prihlásení cez LDAP si používateľ zachová fotografiu nahranú cez profilový formulár vo WebJETe. Ak nahraný súbor chýba, WebJET opäť použije dostupnú fotografiu z LDAP. Opravili sme prvý import fotografie z LDAP aj zlyhanie prihlásenia pri výpadku úložiska fotografií. WebJET odmietne nečitateľnú fotografiu aj pri vypnutom generovaní zmenšenín.
@@ -95,6 +96,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 ## Bezpečnosť
 
+- Bez [dôveryhodnej domény administrácie](sysadmin/pentests/README.md#pravidlá-hesiel) WebJET neodošle e-mail o prihlásení z nového zariadenia ani kód na jeho potvrdenie alebo odblokovanie. Platí to aj pri vlastnej metóde `sendPasswordMethod`. Na chýbajúcu doménu WebJET upozorní správcu na úvodnej stránke administrácie (#480).
 - Synchronizácia súborov používa spoločné neverejné úložisko `syncExportStorageDir` namiesto `importArchivePath`, `exportArchivePath` a `rollbackArchivePath`. Náhľad aj potvrdenie importu sú dostupné iba na doméne, na ktorej ste archív nahrali. Naplánovaná úloha odstraňuje exporty a nedokončené importy staršie ako 24 hodín. Zálohy na obnovu uchováva bez časového obmedzenia. Pri aktualizácii [preneste staršie zálohy](redactor/files/fbrowser/README.md#karta-export-import) a skontrolujte [bezpečné nastavenie úložiska](redactor/webpages/import-export.md#bezpečné-nastavenie-úložiska) (#474).
 - Inštalácia `cloud` s nastaveným `cloudStaticFilesDir` teraz ukladá [dočasné súbory](sysadmin/pentests/README.md#dočasné-súbory-a-prílohy-formulárov) z `/WEB-INF/tmp/` do externého adresára každej domény. Pred aktualizáciou dokončite rozpracované nahrávania a overte práva zápisu do externého úložiska (#470).
 - Pri [aktivácii inštalátora](install/setup/README.md#aktivácia-režimu-setup) WebJET skontroluje dĺžku tokenu `WEBJET_SETUP_TOKEN`. Ak token presiahne 72 bajtov v kódovaní UTF-8, chybové hlásenie uvedie názov nastavenia aj povolený limit (#459).
@@ -975,6 +977,11 @@ Prerobené nastavenie vlastností aplikácií v editore zo starého kódu v `JSP
 
 > Opravná verzia pôvodnej verzie 2026.0.
 
+- Bezpečnosť - pri zapnutom dvojstupňovom overovaní WebJET dokončí prihlásenie do administrácie až po overení kódu. Platí to aj po vynútenej zmene hesla.
+- Bezpečnosť - pri zapnutí [dvojstupňového overovania](redactor/admin/logon.md#nastavenie-dvojstupňového-overovania) WebJET predvolene vyžaduje aktuálne heslo a kód z novej aplikácie. Nastavením [`2factorAuthAllowEnrollmentWithoutPassword=true`](sysadmin/pentests/README.md#pravidlá-hesiel) vypnete požiadavku na heslo pre všetkých administrátorov. Výmena zariadenia vyžaduje kódy z pôvodnej aj novej aplikácie. Vypnutie vyžaduje kód z aktuálnej aplikácie (#480).
+- Administrácia - pri `2factorAuthEnabled=false` sa odkaz na nastavenie dvojstupňového overovania nezobrazuje ani v pôvodnom rozhraní WebJET 8 (#480).
+- Bezpečnosť - pri [obnove hesla](redactor/admin/password-recovery/README.md#ak-e-mail-neprišiel) v administrácii aj v zákazníckej zóne WebJET kontroluje doménu v odkaze. **Bez dôveryhodnej domény nevytvorí token ani neodošle e-mail.** Pred aktualizáciou skontrolujte [nastavenie domén](sysadmin/pentests/README.md#pravidlá-hesiel). Ďalšie domény môžete povoliť v konfiguračnej premennej `passwordResetAllowedHosts`. Ak je web dostupný iba cez HTTP, v `httpServerName` uveďte aj protokol `http://` (#480).
+- Registrácia používateľov - ak registrácia vyžaduje potvrdenie e-mailovej adresy, WebJET pred vytvorením účtu skontroluje [doménu overovacieho odkazu](sysadmin/pentests/README.md#pravidlá-hesiel). Bez dôveryhodnej domény registráciu zastaví. Platí to aj pre vlastné šablóny e-mailov.
 - Bezpečnosť - [Prieskumník](redactor/files/fbrowser/README.md) kontroluje hlavičku `Referer` aj pri sťahovaní súborov. WebJET blokuje aj interné presmerovania na JSP súbory v priečinkoch `/files`, `/images` a `/shared` (#479).
 - Web stránky - WebJET už pri požiadavkách na adresy s príponou `.php` alebo `.asp` automaticky nehľadá rovnomenný súbor `.jsp`. Ak váš projekt využíval túto náhradu, nastavte pre pôvodné adresy [presmerovanie na novú adresu](redactor/webpages/redirects/README.md#presmerovania-ciest). Virtuálne adresy web stránok s týmito príponami zostávajú funkčné (#479).
 - Bezpečnosť - sprísnená kontrola domén v hlavičke `Referer` pri ochrane pred CSRF. V konfigurácii `xsrfReferers` sa pôvodné pravidlo `%pixlr.com` vzťahuje už len na `pixlr.com` a jeho subdomény. Pravidlo `%.google.%` povoľuje iba subdomény `google.com`, `google.sk`, `google.cz`, `google.at`, `google.hu`, `google.pl`, `google.de` a `google.com.ua`. Hodnota uložená v databáze sa nemení. Ďalšie domény pridajte podľa potreby, napr. `%.google.fr` (#478).

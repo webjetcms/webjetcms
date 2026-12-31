@@ -227,6 +227,19 @@ public class RegUserAction extends WebJETActionBean
 			if (requireAuthorizationAfterVerification) requireEmailVerification = true;
 			else if (requireApprove) requireEmailVerification = false;
 
+			// Resolve the public URL before uploading a photo or saving an account that needs activation.
+			String verificationBaseHref = null;
+			if (isNewUser && requireEmailVerification)
+			{
+				verificationBaseHref = UserTools.getTrustedBaseHref(getRequest(), false);
+				if (verificationBaseHref == null)
+				{
+					Logger.error(RegUserAction.class, "No trusted registration URL. Check httpServerName, root domains, license domains and passwordResetAllowedHosts.");
+					getRequest().setAttribute("errorText", prop.getText("components.user.newuser.verificationUnavailable"));
+					return new ForwardResolution("/components/maybeError.jsp");
+				}
+			}
+
 			if ("true".equals(getSession().getAttribute("RegUserAction.ALLWAYS_AUTHORIZE")))
 			{
 				//toto tu je, ked sa cez web mozu spravovat pouzivatelia, vtedy po vytvoreni nechcem ani poslat email
@@ -322,7 +335,7 @@ public class RegUserAction extends WebJETActionBean
 						boolean sent = false;
 						if (notAuthorizedEmailDocId>0)
 						{
-							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, notAuthorizedEmailDocId, getRequest(), verification);
+							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, notAuthorizedEmailDocId, getRequest(), verification, verificationBaseHref);
 						}
 						else if (requireEmailVerification)
 						{
@@ -332,10 +345,11 @@ public class RegUserAction extends WebJETActionBean
 							authDoc.setAuthorEmail(usr.getEmail());
 							authDoc.setAuthorName(usr.getFirstName()+" "+usr.getLastName());
 
-							authDoc.setTitle(prop.getText("components.user.requireEmailVerification.subject", Tools.getBaseHref(getRequest())));
-							authDoc.setData(prop.getText(verification.bodyKey, Tools.getBaseHref(getRequest()), verificationUrl(getRequest(), pageParams)));
+							authDoc.setTitle(prop.getText("components.user.requireEmailVerification.subject", verificationBaseHref));
+							String url = verificationUrl(getRequest(), pageParams, verificationBaseHref);
+							authDoc.setData(prop.getText(verification.bodyKey, verificationBaseHref, url));
 
-							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, authDoc, getRequest(), verification);
+							sent = sendNotAuthorizedInfoEmail(usr.getUserId(), originalPassword, authDoc, getRequest(), verification, verificationBaseHref);
 						}
 
 						if (requireEmailVerification)
@@ -406,13 +420,14 @@ public class RegUserAction extends WebJETActionBean
 		return (new ForwardResolution("/components/maybeError.jsp"));
 	}
 
-	private static String verificationUrl(HttpServletRequest request, PageParams params)
+	private static String verificationUrl(HttpServletRequest request, PageParams params, String baseHref)
 	{
 		int docId = Tools.getDocId(request);
 		if (docId < 1) docId = params.getIntValue("originalDocId", -1);
 		String path = docId > 0 ? DocDB.getURLFromDocId(docId, request)
 				: params.getValue("emailVerificationAuthorizationLink", "/components/user/authorize.jsp");
-		return Tools.addParametersToUrlNoAmp(Tools.getBaseHref(request) + path, "userId=!LOGGED_USER_ID!&hash=!AUTHORIZE_HASH!");
+		if (!path.startsWith("/")) path = "/" + path;
+		return Tools.addParametersToUrlNoAmp(baseHref + path, "userId=!LOGGED_USER_ID!&hash=!AUTHORIZE_HASH!");
 	}
 
 	public static String confirmRegistrationEmail(int userId, String hash, HttpServletRequest request)
@@ -1014,10 +1029,10 @@ public class RegUserAction extends WebJETActionBean
 	 */
 	public static boolean sendNotAuthorizedInfoEmail(int userId, String password, int docId, HttpServletRequest request)
 	{
-		return sendNotAuthorizedInfoEmail(userId, password, docId, request, Verification.TEMPLATE_ONLY);
+		return sendNotAuthorizedInfoEmail(userId, password, docId, request, Verification.TEMPLATE_ONLY, null);
 	}
 
-	private static boolean sendNotAuthorizedInfoEmail(int userId, String password, int docId, HttpServletRequest request, Verification verification)
+	private static boolean sendNotAuthorizedInfoEmail(int userId, String password, int docId, HttpServletRequest request, Verification verification, String baseHref)
 	{
 		boolean emailSend = false;
 		try
@@ -1027,7 +1042,7 @@ public class RegUserAction extends WebJETActionBean
 			DocDB docDB = DocDB.getInstance();
 			DocDetails doc = docDB.getDoc(docId);
 
-			return sendNotAuthorizedInfoEmail(userId, password, doc, request, verification);
+			return sendNotAuthorizedInfoEmail(userId, password, doc, request, verification, baseHref);
 		}
 		catch (Exception ex)
 		{
@@ -1047,10 +1062,10 @@ public class RegUserAction extends WebJETActionBean
 	 */
 	public static boolean sendNotAuthorizedInfoEmail(int userId, String password, DocDetails doc, HttpServletRequest request)
 	{
-		return sendNotAuthorizedInfoEmail(userId, password, doc, request, Verification.TEMPLATE_ONLY);
+		return sendNotAuthorizedInfoEmail(userId, password, doc, request, Verification.TEMPLATE_ONLY, null);
 	}
 
-	static boolean sendNotAuthorizedInfoEmail(int userId, String password, DocDetails doc, HttpServletRequest request, Verification verification)
+	static boolean sendNotAuthorizedInfoEmail(int userId, String password, DocDetails doc, HttpServletRequest request, Verification verification, String baseHref)
 	{
 		boolean emailSend = false;
 		try
@@ -1063,13 +1078,19 @@ public class RegUserAction extends WebJETActionBean
 			{
 				String body = doc.getData();
 				String subject = doc.getTitle();
-				if (verification.bodyKey != null && !body.contains("!AUTHORIZE_HASH!"))
+				boolean hasHashPlaceholder = body.contains("!AUTHORIZE_HASH!");
+				if (verification == Verification.TEMPLATE_ONLY && hasHashPlaceholder)
+				{
+					baseHref = UserTools.getTrustedBaseHref(request, false);
+					if (baseHref == null) return false;
+				}
+				if (verification.bodyKey != null && !hasHashPlaceholder)
 				{
 					// A custom template can predate the email verification step.
-					String url = verificationUrl(request, new PageParams(request));
-					body += "<br/><br/>" + Prop.getInstance(request).getText(verification.bodyKey, Tools.getBaseHref(request), url);
+					String url = verificationUrl(request, new PageParams(request), baseHref);
+					body += "<br/><br/>" + Prop.getInstance(request).getText(verification.bodyKey, baseHref, url);
 				}
-				else if (verification == Verification.NONE && body.contains("!AUTHORIZE_HASH!"))
+				else if (verification == Verification.NONE && hasHashPlaceholder)
 				{
 					// Legacy templates can contain activation links even when only an administrator can approve the account.
 					String message = Prop.getInstance(request).getText("components.user.newuser.auth_email_sent");
@@ -1107,17 +1128,19 @@ public class RegUserAction extends WebJETActionBean
 				body = Tools.replace(body, "!LOGGED_USER_ID!", Integer.toString(uform.getUserId()));
 				String hash = switch (verification) {
 					case NONE -> "";
-					case EMAIL_ONLY, TEMPLATE_ONLY -> UsersDB.getGenerateAuthorizeHash(userId);
+					case EMAIL_ONLY -> UsersDB.getGenerateAuthorizeHash(userId);
+					case TEMPLATE_ONLY -> hasHashPlaceholder ? UsersDB.getGenerateAuthorizeHash(userId) : "";
 					case EMAIL_THEN_ADMIN -> UsersDB.getGenerateAuthorizeHash(userId, true);
 				};
 				if (hash == null) return false;
 				body = Tools.replace(body, "!AUTHORIZE_HASH!", hash);
 
-				//uprav relativne cesty
-				body = SendMail.createAbsolutePath(body, request);
+				// Templates may already contain a relative activation link.
+				if (baseHref != null) body = SendMail.createAbsolutePath(body, baseHref);
+				else body = SendMail.createAbsolutePath(body, request);
 
-				//String body2 = new String(body.getBytes("windows-1250"));
-				emailSend = SendMail.send(doc.getAuthorName(), doc.getAuthorEmail(), uform.getEmail(), subject, body);
+				emailSend = SendMail.send(doc.getAuthorName(), doc.getAuthorEmail(), uform.getEmail(),
+						null, null, null, subject, body, baseHref, null);
 			}
 		}
 		catch (Exception ex)

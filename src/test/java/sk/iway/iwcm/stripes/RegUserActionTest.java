@@ -711,8 +711,8 @@ class RegUserActionTest extends BaseWebjetTest {
         RegUserAction action = new RegUserAction();
         bind(action);
 
-        try (var mail = mockStatic(RegUserAction.class); var welcome = mockStatic(AuthorizeAction.class)) {
-            mail.when(() -> RegUserAction.sendNotAuthorizedInfoEmail(anyInt(), anyString(), any(DocDetails.class), any(), eq(RegUserAction.Verification.EMAIL_ONLY)))
+        try (var constants = trustedRegistrationSite(); var mail = mockStatic(RegUserAction.class); var welcome = mockStatic(AuthorizeAction.class)) {
+            mail.when(() -> RegUserAction.sendNotAuthorizedInfoEmail(anyInt(), anyString(), any(DocDetails.class), any(), eq(RegUserAction.Verification.EMAIL_ONLY), eq("https://portal.example")))
                     .thenReturn(true);
             submit(action);
             if (approve) mail.verifyNoInteractions();
@@ -724,14 +724,78 @@ class RegUserActionTest extends BaseWebjetTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+        "requireEmailVerification=true",
+        "requireEmailVerification=true,notAuthorizedEmailDocId=123",
+        "requireAuthorizationAfterVerification=true,infoemail=approvals@example.org",
+        "groupIdsEditable=3,notAuthorizedEmailDocId=123"
+    })
+    void registrationWithoutTrustedHostStopsBeforeSaving(String options) throws Exception {
+        request.setAttribute("includePageParams", "groupIds=," + options);
+        request.setServerName("unknown.example");
+        request.addParameter("usr.email", "alice@example.org");
+        request.addParameter("user_group_id", "3");
+        group(3, true).setRequireEmailVerification(true);
+        RegUserAction action = new RegUserAction();
+        bind(action);
+
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var props = mockMessages(); var users = mockStatic(UsersDB.class);
+             var groupDb = mockStatic(UserGroupsDB.class); var audit = mockStatic(Adminlog.class);
+             var mail = mockStatic(SendMail.class)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("portal.example");
+            groupDb.when(() -> UserGroupsDB.getInstance(true)).thenReturn(groups);
+
+            action.bSubmit();
+
+            assertEquals("components.user.newuser.verificationUnavailable", request.getAttribute("errorText"));
+            assertNull(request.getAttribute("RegUserActionsaveOK"));
+            users.verify(() -> UsersDB.saveUser(any()), times(0));
+            users.verify(() -> UsersDB.getGenerateAuthorizeHash(anyInt()), times(0));
+            users.verify(() -> UsersDB.getGenerateAuthorizeHash(anyInt(), eq(true)), times(0));
+            audit.verifyNoInteractions();
+            mail.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void defaultVerificationEmailUsesConfiguredPublicUrl() throws Exception {
+        request.setAttribute("includePageParams", "groupIds=,requireEmailVerification=true");
+        request.setServerName("internal.example");
+        request.setServerPort(8080);
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("https://portal.example/app");
+            constants.when(() -> Constants.getInt("httpServerPort")).thenReturn(-1);
+            String body = submitRegistrationEmail(null, true, true);
+            assertEquals("Verify https://portal.example/app/components/user/authorize.jsp?userId=42&hash=verification-token", body);
+        }
+    }
+
+    @Test
+    void relativeVerificationLinkInTemplateUsesTrustedPortalUrl() throws Exception {
+        request.setAttribute("includePageParams", "groupIds=,requireEmailVerification=true,notAuthorizedEmailDocId=123");
+        request.setServerName("portal.example");
+        request.setContextPath("/app");
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("portal.example");
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("admin.example");
+            String body = submitRegistrationEmail("<a href='/activate?hash=!AUTHORIZE_HASH!'>Verify</a>", true, true);
+            assertEquals("<a href='https://portal.example/app/activate?hash=verification-token'>Verify</a>", body);
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"true, ''", "false, verification-token"})
     void customRegistrationEmailRespectsAdminApproval(boolean requireApprove, String expectedHash) throws Exception {
         request.setAttribute("includePageParams", "groupIds=3,requireEmailVerification=true,notAuthorizedEmailDocId=123");
         group(3, true).setRequireApprove(requireApprove);
 
-        String body = submitCustomRegistrationEmail("Registration !LOGGED_USER_ID! hash=!AUTHORIZE_HASH!", true, !requireApprove);
-
-        assertEquals("Registration 42 hash=" + expectedHash, body);
+        try (var constants = trustedRegistrationSite()) {
+            String body = submitRegistrationEmail("Registration !LOGGED_USER_ID! hash=!AUTHORIZE_HASH!", true, !requireApprove);
+            assertEquals("Registration 42 hash=" + expectedHash, body);
+        }
         assertEquals(requireApprove ? "components.user.newuser.auth_email_sent" : "components.user.newuser.user_auth_email_sent",
                 request.getAttribute("regUserMessageKey"));
     }
@@ -743,7 +807,7 @@ class RegUserActionTest extends BaseWebjetTest {
         String url = "/components/user/authorize.jsp?userId=!LOGGED_USER_ID!&hash=!AUTHORIZE_HASH!";
         String help = "<a href='/help'>Help</a>";
 
-        String body = submitCustomRegistrationEmail(help + " <a href='" + url + "'>" + url + "</a>", true, false);
+        String body = submitRegistrationEmail(help + " <a href='" + url + "'>" + url + "</a>", true, false);
 
         assertEquals(help + " components.user.newuser.auth_email_sent", body);
     }
@@ -761,18 +825,24 @@ class RegUserActionTest extends BaseWebjetTest {
         selected.setRequireEmailVerification(true);
         selected.setRequireApprove(requireApprove);
 
-        String body = submitCustomRegistrationEmail("Registration received", sent, !requireApprove);
-
-        String expected = "Registration received";
-        if (!requireApprove) {
-            expected += "<br/><br/>Verify " + Tools.getBaseHref(context.getRequest())
-                    + "/components/user/authorize.jsp?userId=42&hash=verification-token";
+        try (var constants = trustedRegistrationSite()) {
+            String body = submitRegistrationEmail("Registration received", sent, !requireApprove);
+            String expected = "Registration received";
+            if (!requireApprove) {
+                expected += "<br/><br/>Verify https://portal.example/components/user/authorize.jsp?userId=42&hash=verification-token";
+            }
+            assertEquals(expected, body);
         }
-        assertEquals(expected, body);
         assertEquals("components.user.newuser." + message, request.getAttribute("regUserMessageKey"));
     }
 
-    private String submitCustomRegistrationEmail(String templateBody, boolean sent, boolean expectHash) throws Exception {
+    private static MockedStatic<Constants> trustedRegistrationSite() {
+        var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn("https://portal.example");
+        return constants;
+    }
+
+    private String submitRegistrationEmail(String templateBody, boolean sent, boolean expectHash) throws Exception {
         request.addParameter("usr.email", "alice@example.org");
         RegUserAction action = new RegUserAction();
         bind(action);
@@ -799,7 +869,9 @@ class RegUserActionTest extends BaseWebjetTest {
             docs.when(DocDB::getInstance).thenReturn(docDb);
             mail.when(() -> SendMail.createAbsolutePath(anyString(), eq(context.getRequest())))
                     .thenAnswer(invocation -> invocation.getArgument(0));
-            mail.when(() -> SendMail.send(any(), any(), eq("alice@example.org"), any(), anyString())).thenReturn(sent);
+            mail.when(() -> SendMail.createAbsolutePath(anyString(), anyString())).thenCallRealMethod();
+            mail.when(() -> SendMail.send(any(), any(), eq("alice@example.org"), any(), any(), any(),
+                    any(), anyString(), any(), any())).thenReturn(sent);
 
             action.bSubmit();
 
@@ -807,7 +879,13 @@ class RegUserActionTest extends BaseWebjetTest {
             users.verify(() -> UsersDB.getGenerateAuthorizeHash(anyInt()), times(expectHash ? 1 : 0));
             users.verify(() -> UsersDB.getGenerateAuthorizeHash(anyInt(), eq(true)), times(0));
             var body = ArgumentCaptor.forClass(String.class);
-            mail.verify(() -> SendMail.send(any(), any(), eq("alice@example.org"), any(), body.capture()));
+            var base = ArgumentCaptor.forClass(String.class);
+            mail.verify(() -> SendMail.send(any(), any(), eq("alice@example.org"), any(), any(), any(),
+                    any(), body.capture(), base.capture(), any()));
+            if (expectHash) assertNotNull(base.getValue());
+            if (templateBody == null) {
+                verify(prop).getText("components.user.requireEmailVerification.subject", base.getValue());
+            }
             return body.getValue();
         }
     }
@@ -823,15 +901,39 @@ class RegUserActionTest extends BaseWebjetTest {
         String expected = "Registration 42" + (withLink ? " hash=verification-token" : "");
         DocDB docDb = mock(DocDB.class);
         when(docDb.getDoc(123)).thenReturn(template);
-        try (var users = mockStatic(UsersDB.class); var docs = mockStatic(DocDB.class); var mail = mockStatic(SendMail.class)) {
+        try (var constants = trustedRegistrationSite(); var users = mockStatic(UsersDB.class);
+             var docs = mockStatic(DocDB.class); var mail = mockStatic(SendMail.class)) {
             users.when(() -> UsersDB.getUser(42)).thenReturn(user);
             users.when(() -> UsersDB.getGenerateAuthorizeHash(42)).thenReturn("verification-token");
             docs.when(DocDB::getInstance).thenReturn(docDb);
             mail.when(() -> SendMail.createAbsolutePath(anyString(), eq(request))).thenAnswer(invocation -> invocation.getArgument(0));
-            mail.when(() -> SendMail.send(any(), any(), eq(user.getEmail()), any(), eq(expected))).thenReturn(true);
+            mail.when(() -> SendMail.createAbsolutePath(anyString(), anyString())).thenCallRealMethod();
+            String expectedBase = withLink ? "https://portal.example" : null;
+            mail.when(() -> SendMail.send(any(), any(), eq(user.getEmail()), any(), any(), any(),
+                    any(), eq(expected), eq(expectedBase), any())).thenReturn(true);
 
             if (byId) assertTrue(RegUserAction.sendNotAuthorizedInfoEmail(42, null, 123, request));
             else assertTrue(RegUserAction.sendNotAuthorizedInfoEmail(42, null, template, request));
+            users.verify(() -> UsersDB.getGenerateAuthorizeHash(42), times(withLink ? 1 : 0));
+        }
+    }
+
+    @Test
+    void publicVerificationTemplateRequiresTrustedHostBeforeIssuingHash() {
+        request.setServerName("unknown.example");
+        UserDetails user = new UserDetails();
+        user.setEmail("alice@example.org");
+        DocDetails template = new DocDetails();
+        template.setData("<a href='/activate?hash=!AUTHORIZE_HASH!'>Verify</a>");
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS);
+             var users = mockStatic(UsersDB.class); var mail = mockStatic(SendMail.class)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("portal.example");
+            users.when(() -> UsersDB.getUser(42)).thenReturn(user);
+
+            assertFalse(RegUserAction.sendNotAuthorizedInfoEmail(42, null, template, request));
+            users.verify(() -> UsersDB.getGenerateAuthorizeHash(42), times(0));
+            mail.verifyNoInteractions();
         }
     }
 
@@ -850,7 +952,7 @@ class RegUserActionTest extends BaseWebjetTest {
         bind(action);
 
         var confirmation = new MockHttpServletRequest(request.getServletContext());
-        try (var pool = mockStatic(DBPool.class); var users = mockStatic(UsersDB.class);
+        try (var constants = trustedRegistrationSite(); var pool = mockStatic(DBPool.class); var users = mockStatic(UsersDB.class);
              var props = mockMessages(); var groupDb = mockStatic(UserGroupsDB.class); var audit = mockStatic(Adminlog.class);
              var docs = mockStatic(DocDB.class); var mail = mockStatic(SendMail.class); var welcome = mockStatic(AuthorizeAction.class)) {
             Connection db = mock(Connection.class);
@@ -884,14 +986,15 @@ class RegUserActionTest extends BaseWebjetTest {
                 when(docDb.getDoc(123)).thenReturn(template);
                 docs.when(DocDB::getInstance).thenReturn(docDb);
             }
-            mail.when(() -> SendMail.createAbsolutePath(anyString(), eq(context.getRequest())))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
-            mail.when(() -> SendMail.send(any(), any(), eq(userEmail), any(), anyString())).thenReturn(true);
+            mail.when(() -> SendMail.createAbsolutePath(anyString(), anyString())).thenCallRealMethod();
+            mail.when(() -> SendMail.send(any(), any(), eq(userEmail), any(), any(), any(),
+                    any(), anyString(), eq("https://portal.example"), any())).thenReturn(true);
             action.bSubmit();
 
             assertEquals("components.user.newuser.user_auth_email_sent", request.getAttribute("regUserMessageKey"));
             var body = ArgumentCaptor.forClass(String.class);
-            mail.verify(() -> SendMail.send(any(), any(), eq(userEmail), any(), body.capture()));
+            mail.verify(() -> SendMail.send(any(), any(), eq(userEmail), any(), any(), any(),
+                    any(), body.capture(), eq("https://portal.example"), any()));
             mail.verify(() -> SendMail.send(any(), any(), eq(adminEmail), any(), any()), times(0));
             String hash = body.getValue().split("hash=", 2)[1];
             assertTrue(hash.startsWith(UsersDB.ADMIN_APPROVAL_HASH_PREFIX));
@@ -958,6 +1061,20 @@ class RegUserActionTest extends BaseWebjetTest {
         assertTrue(body.contains("components.user.newuser.errorSavingUser"));
         assertTrue(context.getValidationErrors().containsKey(ValidationErrors.GLOBAL_ERROR));
         assertNull(request.getAttribute("RegUserActionsaveOK"));
+    }
+
+    @Test
+    void ajaxReportsUnavailableVerificationWithoutCreatingAnAccount() throws Exception {
+        request.setServerName("unknown.example");
+        try (var constants = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("");
+            String body = submitAjaxRegistration("requireEmailVerification=true", "alice@example.org", false, 0);
+
+            assertTrue(body.contains("ok:false"));
+            assertTrue(body.contains("components.user.newuser.verificationUnavailable"));
+            assertNull(request.getAttribute("RegUserActionsaveOK"));
+        }
     }
 
     @Test

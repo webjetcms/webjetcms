@@ -16,6 +16,7 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -68,6 +69,11 @@ public class DashboardNoticeService {
                 "description", prop.getText("admin.dashboard.newDevice.unavailable.js")));
         }
 
+        if (user.isEnabledItem("menuConfig") && Constants.getBoolean("adminNewDeviceDetectionEnabled")
+                && UserTools.getTrustedBaseHref(request, true) == null) {
+            notices.add(Map.of("id", "deviceEmail", "severity", "warning", "icon", "ti-mail",
+                "title", prop.getText("text.warning"), "description", prop.getText("overview.deviceEmail.warning")));
+        }
         if (Constants.getBoolean("2factorAuthEnabled") && Tools.isEmpty(Constants.getString("ldapProviderUrl"))
                 && Tools.isEmpty(Constants.getString("adminLogonMethod")) && !AuthenticationFilter.weTrustIIS()) {
             String message = prop.getText("overview.2fa.warning");

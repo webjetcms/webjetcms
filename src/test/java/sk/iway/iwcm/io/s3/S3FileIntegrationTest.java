@@ -339,10 +339,10 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         }
     }
 
-    /** A missing cleaner does not block uploads excluded by the configured extension or size. */
+    /** Replacing original.txt with replacement.csv checks both filenames and the minimum size. */
     @ParameterizedTest
-    @CsvSource({"csv,0", "txt,2"})
-    void skipsMetadataCleanerWhenFileDoesNotMatch(String extensions, int minimumSize) throws Exception {
+    @CsvSource({"pdf,0,false", "txt,2,false", "csv,0,true", "txt,0,true"})
+    void missingCleanerBlocksOnlyMatchingUploads(String extensions, int minimumSize, boolean cleaningRequired) throws Exception {
         for (String name : new String[] {"metadataRemoverCommand", "metadataRemoverExtensions", "metadataRemoveMinFileSize"}) {
             previous.put(name, Constants.getString(name));
         }
@@ -352,8 +352,9 @@ class S3FileIntegrationTest extends BaseWebjetTest {
         IwcmFile original = new IwcmFile(directory, "original.txt");
         write(original, new byte[] {1});
         var response = updateSelectedFile(original, false, true);
-        assertFalse(response.has("error"), response.toString());
-        assertArrayEquals(new byte[] {2}, read(original));
+        assertEquals(cleaningRequired, response.has("error"), response.toString());
+        if (cleaningRequired) assertEquals("components.elfinder.commands.upload.metadataError", response.getJSONArray("error").getString(2));
+        assertArrayEquals(cleaningRequired ? new byte[] {1} : new byte[] {2}, read(original));
     }
 
     private org.json.JSONObject updateSelectedFile(IwcmFile original, boolean chunked, boolean targetAllowed) throws Exception {

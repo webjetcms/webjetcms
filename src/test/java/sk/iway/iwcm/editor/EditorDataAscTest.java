@@ -29,11 +29,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
-import jakarta.servlet.ServletRequest;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -299,20 +297,27 @@ class EditorDataAscTest {
         }
     }
 
-    @Test
-    void backgroundMockUsesServletContextDispatcherWithoutLoopback() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/webjet"})
+    void backgroundMockUsesServletContextDispatcherWithoutLoopback(String contextPath) throws Exception {
         Thread caller = Thread.currentThread();
         ServletContext servletContext = mock(ServletContext.class);
+        when(servletContext.getContextPath()).thenReturn(contextPath);
         RequestDispatcher dispatcher = mock(RequestDispatcher.class);
         when(servletContext.getRequestDispatcher("/components/_common/fulltext_preview.jsp")).thenReturn(dispatcher);
         doAnswer(invocation -> {
-            ServletRequest request = invocation.getArgument(0);
+            HttpServletRequest request = invocation.getArgument(0);
             HttpServletResponse response = invocation.getArgument(1);
             assertSame(caller, Thread.currentThread());
-            assertEquals("GET", ((HttpServletRequest) request).getMethod());
+            assertEquals("GET", request.getMethod());
             assertFalse(request.isAsyncSupported());
             assertFalse(request.isAsyncStarted());
-            assertSame(servletContext, ((HttpServletRequest) request).getSession().getServletContext());
+            assertSame(servletContext, request.getServletContext());
+            assertSame(servletContext, request.getSession().getServletContext());
+            assertEquals(contextPath, request.getContextPath());
+            assertEquals("/background.html", request.getServletPath());
+            assertEquals(contextPath + "/background.html", request.getRequestURI());
+            assertEquals("/background.html", SetCharacterEncodingFilter.getCurrentRequestBean().getUrl());
             assertNull(new WebjetComponentParser().getRedirectLocation(response));
             response.getWriter().write("<p>Application rendered on the calling thread</p>");
             return null;

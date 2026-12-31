@@ -43,6 +43,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [ ] Migrácia na `Spring Boot` projekt (#58569).
 - [x] Testovanie - pridať testovanie prístupnosti pomocou rozšírenia [codeceptjs-a11y-helper](https://github.com/kobenguyent/codeceptjs-a11y-helper) (#58389).
 - [ ] Práva - pridať možnosť nastaviť práva len na čítanie a prípadne nastaviť len povolené ID na editáciu.
+- [ ] +Bezpečnosť - vytvoriť centrálny REST endpoint na opätovné overenie hesla pred vybranými operáciami. Pri externom prihlasovaní umožniť opätovné overenie cez poskytovateľa identity (IdP). Po zapojení endpointu do aktivácie dvojstupňového overovania odstrániť konfiguračnú premennú `2factorAuthAllowEnrollmentWithoutPassword`.
 - [ ] +Prieskumník - pri všetkých príkazoch elFindera okrem `file` vyžadovať a na serveri overovať CSRF token používateľskej relácie.
 - [ ] +Prieskumník - pri príkazoch elFindera `mkfile`, `put` a `rename` kontrolovať príponu cieľového súboru a použiť rovnaký zoznam zakázaných prípon ako pri nahrávaní súborov.
 - [x] Formuláre - pridať možnosť nastaviť celkovú veľkosť príloh pre formulár, teraz sa dá nastaviť jedine per súbor (#58517).

@@ -2,6 +2,7 @@ package sk.iway.iwcm.users;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,16 +19,28 @@ import java.sql.Timestamp;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.AdminlogBean;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.InitServlet.LicenseDomainMatch;
+import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.SendMail;
+import sk.iway.iwcm.SpamProtection;
+import sk.iway.iwcm.components.domainRedirects.DomainRedirectDB;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsEntity;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.system.ConfDB;
 
 class UserChangePasswordServiceTest {
@@ -40,6 +53,236 @@ class UserChangePasswordServiceTest {
             + " WHERE log_type=? AND user_id = ? AND sub_id1 = ? AND sub_id2 = ?";
     private static final String RESET_ADMINLOG_DELETE_SQL = "DELETE FROM " + ConfDB.ADMINLOG_TABLE_NAME
             + " WHERE log_type=? AND sub_id1=? AND sub_id2=?";
+
+    @ParameterizedTest
+    @CsvSource({"false, portal.example", "true, portal.example", "false, ''", "true, ''"})
+    void untrustedHostStopsResetBeforeIssuingATokenOrSendingMail(boolean admin, String extraHosts) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, admin);
+        request.setServerName("unknown.example");
+        try (var audit = mockStatic(Adminlog.class); var mail = mockStatic(SendMail.class);
+                var mailHelpers = mockConstruction(MailHelper.class);
+                var constants = mockStatic(Constants.class); var license = mockStatic(InitServlet.class);
+                var spam = mockStatic(SpamProtection.class); var logger = mockStatic(Logger.class)) {
+            spam.when(() -> SpamProtection.canPost("passwordSend", null, request)).thenReturn(true);
+            license.when(() -> InitServlet.checkLicenseDomain(anyString())).thenReturn(LicenseDomainMatch.UNAVAILABLE);
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn(extraHosts);
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getInt("httpServerPort")).thenReturn(80);
+
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            assertFalse(UserChangePasswordService.sendPassword(request, RESET_LOGIN));
+            assertEquals("@", request.getAttribute("passResultEmail"));
+            audit.verifyNoInteractions();
+            mail.verifyNoInteractions();
+            assertTrue(mailHelpers.constructed().isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void licenseRestrictsResetsEvenWithoutSiteDomains(boolean admin) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, admin);
+        try (var constants = mockStatic(Constants.class); var license = mockStatic(InitServlet.class)) {
+            license.when(() -> InitServlet.checkLicenseDomain("portal.firma.sk")).thenReturn(LicenseDomainMatch.MATCH);
+            license.when(() -> InitServlet.checkLicenseDomain("other.example")).thenReturn(LicenseDomainMatch.NO_MATCH);
+            request.setServerName("portal.firma.sk");
+            assertEquals("https://portal.firma.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("other.example");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("other.example");
+            assertEquals("https://other.example", UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @Test
+    void licenseDoesNotWidenTheDedicatedAdminHostList() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
+        request.setServerName("www.firma.sk");
+        try (var constants = mockStatic(Constants.class); var license = mockStatic(InitServlet.class)) {
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.firma.sk");
+            license.when(() -> InitServlet.checkLicenseDomain("www.firma.sk")).thenReturn(LicenseDomainMatch.MATCH);
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @Test
+    void licenseAndSiteDomainsCanBothAuthorizePortalResets() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var aliases = mockStatic(DomainRedirectDB.class); var license = mockStatic(InitServlet.class)) {
+            setRootDomains(constants, domains, "portal.example");
+            license.when(() -> InitServlet.checkLicenseDomain("portal.example")).thenReturn(LicenseDomainMatch.NO_MATCH);
+            license.when(() -> InitServlet.checkLicenseDomain("cms.firma.sk")).thenReturn(LicenseDomainMatch.MATCH);
+            request.setServerName("portal.example");
+            assertEquals("https://portal.example", UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("cms.firma.sk");
+            assertEquals("https://cms.firma.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @Test
+    void requestHostMustBeTheHostOfTheResultingUrl() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setServerName("portal.example/app");
+        try (var constants = mockStatic(Constants.class); var license = mockStatic(InitServlet.class)) {
+            license.when(() -> InitServlet.checkLicenseDomain(anyString())).thenReturn(LicenseDomainMatch.MATCH);
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void missingDomainListRejectsTheRequestUrl(boolean admin) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, admin);
+        request.setServerName("portal.example");
+        request.setServerPort(8080);
+        request.setContextPath("/app");
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var license = mockStatic(InitServlet.class)) {
+            license.when(() -> InitServlet.checkLicenseDomain(anyString())).thenReturn(LicenseDomainMatch.UNAVAILABLE);
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn("");
+            constants.when(() -> Constants.getInt("httpServerPort")).thenReturn(-1);
+            if (!admin) constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            domains.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void dashboardChecksTheAdminDomainAndRespectsCustomResetHandlers() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setServerName("cms.example");
+        try (var constants = mockStatic(Constants.class); var license = mockStatic(InitServlet.class)) {
+            license.when(() -> InitServlet.checkLicenseDomain(anyString())).thenReturn(LicenseDomainMatch.UNAVAILABLE);
+            assertFalse(UserChangePasswordService.isAdminPasswordResetAvailable(request));
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example");
+            assertTrue(UserChangePasswordService.isAdminPasswordResetAvailable(request));
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("other.example");
+            assertFalse(UserChangePasswordService.isAdminPasswordResetAvailable(request));
+            constants.when(() -> Constants.getString("sendPasswordMethod")).thenReturn("example.Custom.reset");
+            assertTrue(UserChangePasswordService.isAdminPasswordResetAvailable(request));
+        }
+    }
+
+    @Test
+    void emptyMultiDomainListRequiresAnExplicitlyTrustedDomain() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setServerName("portal.example");
+        request.setSecure(true);
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var license = mockStatic(InitServlet.class)) {
+            license.when(() -> InitServlet.checkLicenseDomain(anyString())).thenReturn(LicenseDomainMatch.UNAVAILABLE);
+            constants.when(() -> Constants.getInt("httpServerPort")).thenReturn(80);
+            setRootDomains(constants, domains);
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("other.example");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("portal.example");
+            assertEquals("https://portal.example", UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "cms.example, 8080, -1, https://cms.example",
+        "cms.example, 8080, 443, https://cms.example",
+        "cms.example, 80, 8443, https://cms.example:8443",
+        "http://intranet.example, 80, 8443, http://intranet.example",
+        "http://intranet.example, 8080, 8443, http://intranet.example:8080",
+        "http://intranet.example:8080/cms, 80, 8443, http://intranet.example:8080/cms",
+        "https://cms.example/app, 8080, 8443, https://cms.example:8443/app",
+        "https://cms.example:9443/app, 8080, 8443, https://cms.example:9443/app"
+    })
+    void configuredResetUrlIgnoresIncomingHostAndPort(String server, int httpPort, int httpsPort, String expected) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setServerName("unknown.example");
+        request.setServerPort(8123);
+        try (var constants = mockStatic(Constants.class)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn(server);
+            constants.when(() -> Constants.getInt("httpServerPort")).thenReturn(httpPort);
+            constants.when(() -> Constants.getInt("httpsServerPort")).thenReturn(httpsPort);
+            assertEquals(expected, UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "https://[invalid", "https://user@cms.example", "ftp://cms.example"})
+    void missingOrInvalidConfiguredUrlCannotBeUsedWithoutARequest(String server) {
+        try (var constants = mockStatic(Constants.class)) {
+            constants.when(() -> Constants.getString("httpServerName")).thenReturn(server);
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(null));
+        }
+    }
+
+    @Test
+    void adminAndPortalUseSeparateHostListsAndShareExtraHosts() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var aliases = mockStatic(DomainRedirectDB.class)) {
+            setRootDomains(constants, domains, "www.example.sk");
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("admin.example.sk, cms.example.sk");
+            constants.when(() -> Constants.getString("passwordResetAllowedHosts")).thenReturn("one.example.sk, EXTRA.example.sk");
+
+            request.setServerName("www.example.sk");
+            assertEquals("https://www.example.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("other.example.sk");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("extra.example.sk");
+            assertEquals("https://extra.example.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+
+            request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
+            assertEquals("https://extra.example.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("www.example.sk");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("other.cms.example.sk");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            request.setServerName("cms.example.sk");
+            assertEquals("https://cms.example.sk", UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @Test
+    void resetValidatesTheEffectiveProxyHostAndPreservesTheContextPath() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setServerName("www.example");
+        request.setContextPath("/app");
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var aliases = mockStatic(DomainRedirectDB.class)) {
+            setRootDomains(constants, domains, "www.example");
+            assertEquals("https://www.example/app", UserChangePasswordService.getPasswordResetBaseHref(request));
+            constants.when(() -> Constants.getBoolean("serverBeyoundProxy")).thenReturn(true);
+            request.addHeader("X-Forwarded-Host", "other.example");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    @Test
+    void resetAcceptsAnAliasOnlyForAKnownRootDomain() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(UsersDB.IS_ADMIN_SECTION_KEY, true);
+        request.setServerName("public.example");
+        try (var constants = mockStatic(Constants.class); var domains = mockStatic(GroupsDB.class);
+                var aliases = mockStatic(DomainRedirectDB.class)) {
+            setRootDomains(constants, domains, "www.example");
+            aliases.when(() -> DomainRedirectDB.getDomainFromAlias("public.example")).thenReturn("unknown.example");
+            assertNull(UserChangePasswordService.getPasswordResetBaseHref(request));
+            aliases.when(() -> DomainRedirectDB.getDomainFromAlias("public.example")).thenReturn("www.example");
+            assertEquals("https://public.example", UserChangePasswordService.getPasswordResetBaseHref(request));
+        }
+    }
+
+    private static void setRootDomains(MockedStatic<Constants> constants, MockedStatic<GroupsDB> domains, String... names) {
+        constants.when(() -> Constants.getBoolean("multiDomainEnabled")).thenReturn(true);
+        GroupsDB groups = mock(GroupsDB.class);
+        domains.when(GroupsDB::getInstance).thenReturn(groups);
+        when(groups.getAllDomainsList()).thenReturn(List.of(names));
+    }
 
     @Test
     void createChangePasswordAdminlogBeansShouldUseSameTokenForEveryIssuedUser() {
