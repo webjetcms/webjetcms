@@ -99,18 +99,18 @@ function checkPhrases(names, blocks, title, titles, description, descriptions, h
             for (const range of occurrences(haystack, needle)) matches.push({ element, index, text, ...range });
         }
     }
-    const contains = value => {
+    const countIn = value => {
         const haystack = tokens(value);
-        return groups.some(group => occurrences(haystack, group.needle).length);
+        return groups.filter(group => occurrences(haystack, group.needle).length).length;
     };
-    const matched = predicate => groups.some(group => group.matches.some(predicate));
+    const matched = predicate => groups.filter(group => group.matches.some(predicate)).length;
     const checks = [
-        ['phraseTitle', contains(title), titles, 'title'],
-        ['phraseDescription', contains(description), descriptions, 'description'],
+        ['phraseTitle', countIn(title), titles, 'title'],
+        ['phraseDescription', countIn(description), descriptions, 'description'],
         ['phraseHeading', matched(m => m.element.matches('h1')), h1, null],
         ['phraseIntro', matched(m => m.element === intro?.element), intro ? [intro.element] : [], null]
     ];
-    checks.forEach(([id, found, elements, field]) => add(id, found ? 'pass' : 'review', [], elements, field));
+    checks.forEach(([id, found, elements, field]) => add(id, found ? 'pass' : 'review', [found, groups.length], elements, field));
     add('phraseCount', 'info', [groups.length]);
     return groups.map(({ name, matches }) => ({ name, matches }));
 }
@@ -159,7 +159,7 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
         description.length < 120 || description.length > 160 ? 'review' : 'pass', [description.length], descriptions, 'description');
 
     if (h1.length !== 1) add('headingMain', 'review', [h1.length], h1);
-    else add('headingMainPresent', 'pass');
+    else add('headingMainPresent', 'pass', [h1.length]);
     for (let index = 0; index < headings.length; index++) {
         const heading = headings[index];
         if (!clean(heading.textContent)) add('headingEmpty', 'review', [heading.tagName], [heading]);

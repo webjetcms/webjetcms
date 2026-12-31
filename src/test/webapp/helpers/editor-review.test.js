@@ -107,9 +107,41 @@ test('Review translations cover every enabled rule and keep the same parameters 
             assert.ok(!messages.has(key), 'Duplicate translation ' + key);
             messages.set(key, value.match(/\{\d+\}/g)?.sort() || []);
         }
-        for (const rule of rules) assert.ok(messages.has('axe.' + rule.ruleId), 'Missing translation ' + language + ' ' + rule.ruleId);
+        for (const { ruleId } of rules) {
+            for (const key of ['axe.', 'topic.', 'hint.']) {
+                assert.ok(messages.has(key + ruleId), 'Missing translation ' + language + ' ' + key + ruleId);
+            }
+        }
         expected ??= messages;
         assert.deepEqual(messages, expected);
+    }
+});
+
+test('Every WCAG detail shows guidance, a separate verdict and the affected elements in that order', t => {
+    const f = fixture(t);
+    const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text-webjet9.properties')
+        .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, value]) => [key, value]));
+    f.WJ.translate = key => messages.get(key) || key;
+    const rules = require(axeRoot).getRules(f.WCAG_TAGS).map(({ ruleId, help }) => ({
+        id: ruleId, help, nodes: [{ html: '<div>One</div>' }, { html: '<div>Two</div>' }]
+    }));
+    for (const manual of [false, true]) {
+        f.review.render(null, { violations: manual ? [] : rules, incomplete: manual ? rules : [] }, new WeakMap());
+        assert.equal(f.review.counts[manual ? 'manual' : 'error'], rules.length);
+        for (const { id } of rules) {
+            const sheet = openFinding(f, id);
+            const detail = sheet.querySelector('.wj-editor-review__detail');
+            assert.equal(sheet.querySelector('h3').textContent, f.t('topic.' + id));
+            assert.equal(detail.firstElementChild.textContent, f.t('hint.' + id));
+            const result = detail.children[1];
+            assert.ok(result.matches('.wj-editor-review__result' + (manual ? '.is-review' : '.is-error')));
+            assert.equal(result.querySelector('strong').textContent, f.t(manual ? 'status.review' : 'status.unmet'));
+            assert.equal(result.querySelector('span').textContent, 'WCAG 2.2 · ' + f.t(manual ? 'count.toReview' : 'count.affected'));
+            assert.equal(result.querySelector('b').textContent, '2');
+            assert.equal(detail.querySelectorAll('.wj-editor-review__target').length, 2);
+            assert.ok(result.nextElementSibling.matches('.wj-editor-review__target'));
+            f.review.hideDetail();
+        }
     }
 });
 
@@ -196,6 +228,13 @@ test('The actual axe engine renders translated contrast data, alternative fixes 
         incomplete = true;
         const unverified = await axe.run(preview.window.document, options);
         assert.ok(unverified.incomplete.find(rule => rule.id === 'color-contrast').nodes[0].failureSummary.includes(incompleteText));
+        f.review.render(null, unverified, new WeakMap());
+        const detail = openFinding(f, 'color-contrast');
+        assert.ok(detail.querySelector('.wj-editor-review__result.is-review'));
+        const reason = detail.querySelector('.wj-editor-review__target').textContent;
+        assert.ok(reason.includes(incompleteText));
+        assert.doesNotMatch(reason, /Fix all|Fix any|Opravte/);
+        f.review.hideDetail();
     }
 });
 
@@ -306,6 +345,110 @@ test('Preview source uses the last checked document and highlights the exact tag
     f.review.dispose();
     assert.equal(f.document.querySelector('dialog'), null);
     assert.equal(f.review.previewSource, null);
+});
+
+test('H1 details show guidance before a separate result for zero, one and multiple headings', t => {
+    const f = fixture(t);
+    for (const [count, key] of [[0, 'missingH1'], [1, 'seo.headingMainPresent'], [2, 'multipleH1']]) {
+        f.preview.querySelector('main').innerHTML = '<h1>Title</h1>'.repeat(count);
+        f.review.render(f.analyze(), null, new WeakMap());
+        const passed = count === 1;
+        const id = passed ? 'headingMainPresent' : 'headingMain';
+        const row = f.review.results.querySelector('[data-rule="' + id + '"]');
+        assert.equal(row.querySelector('strong').textContent, passed ? f.t(key, count) : f.t(key));
+        const sheet = openFinding(f, id);
+        assert.equal(sheet.querySelector('h3').textContent, f.t('seo.headingMain'));
+        const detail = sheet.querySelector('.wj-editor-review__detail');
+        const guidance = [f.t('h1Recommendation')];
+        if (!passed) guidance.push(f.t(key + 'Advice'));
+        assert.deepEqual([...detail.children].slice(0, guidance.length).map(p => p.textContent), guidance);
+        const result = detail.children[guidance.length];
+        assert.equal(result.querySelector('strong').textContent, f.t(passed ? 'status.pass' : 'status.unmet'));
+        assert.equal(result.querySelector('span').textContent, f.t('h1Count'));
+        assert.equal(result.querySelector('b').textContent, String(count));
+        assert.equal(detail.querySelectorAll('code').length, passed ? 0 : count);
+        f.review.hideDetail();
+    }
+});
+
+test('SEO findings keep individual diagnostics below the recommendation and the group total', t => {
+    const f = fixture(t, '<main><h1>Title</h1><h3>Section</h3><h5>Subsection</h5><h2></h2><h3></h3>' +
+        '<a href="#">First</a><a href="#"></a><a href="#missing">Link</a><p>' + 'word '.repeat(151) + '</p></main>');
+    f.preview.head.insertAdjacentHTML('beforeend', '<script type="application/ld+json">broken</script>'.repeat(2));
+    f.review.render(f.analyze(), null, new WeakMap());
+    for (const [id, count] of Object.entries({ headingOrder: 2, headingEmpty: 2, linkEmpty: 2, linkFragment: 1,
+        longParagraphs: 1, structuredInvalid: 2 })) {
+        const sheet = openFinding(f, id);
+        const detail = sheet.querySelector('.wj-editor-review__detail');
+        assert.equal(detail.firstChild.textContent, f.t('recommend.' + id));
+        const result = detail.querySelector('.wj-editor-review__result');
+        assert.equal(result.querySelector('strong').textContent, f.t('status.unmet'));
+        assert.equal(result.querySelector('b').textContent, String(count));
+        assert.ok(result.nextElementSibling.matches('.wj-editor-review__target'));
+        assert.equal(detail.querySelectorAll('code').length, count);
+        if (id === 'headingOrder') {
+            assert.match(detail.textContent, /H1, H3/);
+            assert.match(detail.textContent, /H3, H5/);
+        }
+        if (id === 'linkFragment') assert.match(detail.textContent, /linkFragment.js missing/);
+        f.review.hideDetail();
+    }
+});
+
+test('The search preview gives the title and description separate guidance, status and measurements', t => {
+    const f = fixture(t);
+    const { preview, review } = f;
+    preview.title = 'T'.repeat(65);
+    preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="' + 'D'.repeat(120) + '">');
+    const check = (expected, status) => {
+        review.render(f.analyze(), null, new WeakMap());
+        review.results.querySelector('.review-site').click();
+        const topics = [...review.sheet.querySelectorAll('h4')];
+        assert.deepEqual(topics.map(title => title.textContent), [f.t('topic.title'), f.t('topic.description')]);
+        const results = [...review.sheet.querySelectorAll('.wj-editor-review__result')];
+        assert.deepEqual(results.map(r => r.querySelector('b').textContent), expected);
+        assert.deepEqual(results.map(r => r.querySelector('strong').textContent), status.map(s => f.t('status.' + s)));
+        for (const [index, topic] of ['title', 'description'].entries()) {
+            const guidance = topics[index].nextElementSibling;
+            assert.equal(guidance.textContent, f.t('recommend.' + topic));
+            assert.ok(guidance.compareDocumentPosition(results[index]) & f.window.Node.DOCUMENT_POSITION_FOLLOWING);
+        }
+        review.hideDetail();
+    };
+    check(['65', '120'], ['unmet', 'pass']);
+    preview.title = 'Page';
+    preview.querySelector('meta').content = 'Short';
+    check(['4', '5'], ['pass', 'unmet']);
+    preview.head.insertAdjacentHTML('beforeend', '<title>Duplicate</title><meta name="description" content="Duplicate">');
+    check(['2', '2'], ['unmet', 'unmet']);
+});
+
+test('SEO keyphrase results count distinct matching phrases for each location', t => {
+    const f = fixture(t, '<main><h1>Title title</h1><p>Other text</p></main>');
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="Title, title">');
+    f.review.render(f.analyze({ keyphrase: 'title, page, absent' }), null, new WeakMap());
+    for (const [id, count] of Object.entries({ phraseTitle: 2, phraseDescription: 1, phraseHeading: 1, phraseIntro: 0 })) {
+        const sheet = openFinding(f, id);
+        const result = sheet.querySelector('.wj-editor-review__result');
+        assert.equal(result.previousElementSibling.textContent, f.t('recommend.' + id));
+        assert.equal(result.querySelector('b').textContent, f.t('of', count, 3));
+        assert.equal(result.querySelector('strong').textContent, f.t(count ? 'status.pass' : 'status.unmet'));
+        f.review.hideDetail();
+    }
+});
+
+test('Intentional robots directives require review and unverifiable headers never receive a verdict', t => {
+    const f = fixture(t);
+    for (const [header, id, status] of [['noindex', 'noindex', 'review'], ['nofollow', 'nofollow', 'review'],
+        ['', 'indexAllowed', 'pass'], [null, 'indexUnknown', 'unknown']]) {
+        f.review.render(f.analyze({ robotsHeader: header || '', headersChecked: header !== null }), null, new WeakMap());
+        const result = openFinding(f, id).querySelector('.wj-editor-review__result');
+        assert.match(result.previousElementSibling.textContent, /recommend\./);
+        assert.equal(result.querySelector('strong').textContent, f.t('status.' + status));
+        assert.equal(result.querySelector('span').textContent, f.t('seo.' + id));
+        assert.equal(result.querySelector('b'), null);
+        f.review.hideDetail();
+    }
 });
 
 test('Duplicate and invalid metadata have excerpts while missing tags and header-only directives have no invented location', t => {
@@ -487,7 +630,11 @@ test('Overview separates link destinations and retains each source occurrence wi
     const { results, sheet } = f.review;
     results.querySelector('[data-metric="external"]').click();
     assert.equal(sheet.querySelectorAll('li').length, 1);
-    assert.equal(sheet.querySelector('strong').textContent, 'External');
+    const summary = sheet.querySelector('.wj-editor-review__result');
+    assert.equal(summary.previousElementSibling.textContent, f.t('recommend.links'));
+    assert.equal(summary.querySelector('strong').textContent, f.t('status.info'));
+    assert.equal(summary.querySelector('b').textContent, '1');
+    assert.equal(sheet.querySelector('li strong').textContent, 'External');
     assert.equal(sheet.querySelector('.wj-editor-review__address').textContent, 'https://other.test/path');
     assert.ok(sheet.querySelector('.wj-editor-review__location'));
     assert.equal(sheet.querySelector('.review-focus-source'), null);
@@ -732,6 +879,24 @@ async function check(f, headers = {}) {
     await run;
 }
 
+test('Video frames and menu buttons have specific guidance and keep the count for each rule', t => {
+    const f = fixture(t, '<nav><button aria-controls="search">Search</button><button aria-controls="menu">Menu</button></nav>' +
+        '<iframe src="https://www.youtube.com/embed/example"></iframe>');
+    const buttons = [...f.preview.querySelectorAll('button')].map(element => ({ element }));
+    f.review.render(null, {
+        violations: [{ id: 'frame-title', nodes: [{ element: f.preview.querySelector('iframe') }] }],
+        incomplete: [{ id: 'aria-valid-attr-value', nodes: buttons }]
+    }, new WeakMap());
+    const video = openFinding(f, 'frame-title').querySelector('.wj-editor-review__result.is-error');
+    assert.equal(video.previousElementSibling.textContent, f.t('hint.video'));
+    assert.equal(video.querySelector('b').textContent, '1');
+    f.review.hideDetail();
+    const menu = openFinding(f, 'aria-valid-attr-value').querySelector('.wj-editor-review__result.is-review');
+    assert.equal(menu.previousElementSibling.textContent, f.t('hint.menuControls'));
+    assert.equal(menu.querySelector('b').textContent, '2');
+    assert.equal(f.review.counts.manual, 1);
+});
+
 test('Priority counts use WCAG rules and individual SEO links, with no second metadata row or extra requests', async t => {
     const f = fixture(t, '<main><nav><button aria-label="Search"></button><button aria-label="Menu"></button></nav>' +
         '<iframe src="https://www.youtube.com/embed/example"></iframe>' + '<a href="#">Link</a>'.repeat(7) + '<a href="#"></a></main>');
@@ -837,6 +1002,10 @@ test('A missing title is one task with both diagnostics, help link and edit acti
     assert.ok(feature.querySelector('.ti-letter-case'));
     assert.ok(feature.querySelector('[data-field=title]'));
     const detail = openFinding(f, 'document-title');
+    assert.equal(detail.querySelectorAll('.wj-editor-review__result').length, 1);
+    const result = detail.querySelector('.wj-editor-review__result.is-error');
+    assert.equal(result.previousElementSibling.textContent, f.t('recommend.title'));
+    assert.match(result.textContent, /WCAG 2.2 · SEO/);
     assert.match(detail.textContent, /Missing title/);
     assert.match(detail.textContent, /seo.titleMissing/);
     assert.ok(detail.querySelector('a[rel="noopener noreferrer"]'));

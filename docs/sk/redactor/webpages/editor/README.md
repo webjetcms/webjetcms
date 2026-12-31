@@ -36,12 +36,17 @@ Pri prístupnosti počítame pravidlá, pri SEO jednotlivé nálezy. Ak napríkl
 
 Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov s ukážkami HTML. Pri kontraste uvidíte aj nameraný a požadovaný pomer, farby a veľkosť písma. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
 
+V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo overiť. Pod ním nájdete samostatný výsledok.
+
+- Pri **prístupnosti** stav **Nesplnené** označuje potvrdenú chybu. Stav **Na overenie** znamená, že o výsledku musíte rozhodnúť ručne. Číslo vpravo udáva počet dotknutých prvkov. Pod výsledkom nájdete každý prvok s vysvetlením.
+- Pri **SEO** vidíte stav **Splnené** alebo **Nesplnené** a nameranú hodnotu alebo vysvetlenie. Pri indexovaní a sledovaní odkazov stav **Na overenie** znamená, že máte posúdiť, či je zákaz zámerný. Ak sa pravidlá v HTTP hlavičkách nepodarilo zistiť, kontrola má stav **Neoverené**.
+
 ### Ako nájsť a opraviť problém
 
 - **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Kliknutím na číslo riadka otvoríte celý zdrojový kód z poslednej kontroly. Okno zvýrazní riadok aj konkrétnu značku, aby ste rozlíšili napríklad viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
 - **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor. Pri prvkoch zo šablóny alebo aplikácie nemusí byť prechod do obsahu dostupný. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
 
-V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odporúčanú dĺžku textu. Kliknutím na doménu zobrazíte celú adresu, podrobnosti o titulku a popise aj ďalšie dostupné možnosti úpravy. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
+V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odporúčanú dĺžku textu. Kliknutím na doménu zobrazíte samostatné odporúčania a výsledky pre titulok a meta popis, dostupné možnosti úpravy aj celú adresu. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
 
 Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú kartu editora. Kurzor sa presunie do pôvodného poľa, ktoré sa krátko zvýrazní modrou farbou. Panel ostane otvorený. Dostupné polia závisia od šablóny a vašich oprávnení.
 
@@ -49,7 +54,9 @@ Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú ka
 
 V spodnej časti panela otvorte **Kľúčové frázy** a zadajte výrazy oddelené čiarkou, napríklad `nevidiaci, internet pre nevidiacich, digitálna prístupnosť`. Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, ostatné kontroly prebehnú ako zvyčajne.
 
-Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.
+Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile vidíte, koľko rôznych zadaných fráz sa na danom mieste našlo. Ak sa tá istá fráza opakuje, počíta sa raz.
+
+Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.
 
 Interpunkcia je súčasťou frázy. V texte `C, C# a C++` sa pri hľadaní `C++` zvýrazní iba posledný výraz. Slová so spojovníkom sa počítajú ako celok, takže `mail` sa v `e-mail` nenájde. Počet výskytov v paneli sa vzťahuje na hlavný obsah náhľadu. [Výskyt kľúčových slov](../../apps/seo/README.md#výskyt-kľúčových-slov) zahŕňa aj titulok uloženej stránky.
 
@@ -67,7 +74,7 @@ Po zmene obsahu, nastavení alebo frázy panel upozorní na neaktuálne výsledk
 
 ### Prehľad obsahu
 
-V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknutím na riadok so šípkou zobrazíte jednotlivé výskyty v poradí, v akom sú na stránke.
+V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknutím na riadok so šípkou zobrazíte odporúčanie, súhrn so stavom **Informácia** a jednotlivé výskyty v poradí, v akom sú na stránke.
 
 - **Interné odkazy** a **Externé odkazy** zobrazia text a cieľovú adresu každého odkazu. Aj opakovaný odkaz má vlastný riadok. Interné odkazy smerujú na rovnakú doménu ako kontrolovaná stránka bez ohľadu na protokol (HTTP alebo HTTPS) a port. Odkazy na inú subdoménu sú externé. Kontrola neoveruje dostupnosť cieľov.
 - **Obrázky s atribútom alt** zobrazia miniatúry, názvy súborov a alternatívne texty všetkých obrázkov. Panel rozlíši chýbajúci atribút od prázdneho `alt=""`, ktorý sa používa pri dekoratívnych obrázkoch. Prázdny atribút sa započíta ako prítomný.
@@ -83,6 +90,8 @@ Počet slov a nulové počty výskytov sú iba informatívne.
 **Prístupnosť** používa automatické testy axe-core pre WCAG 2.2 úrovne A a AA. Ani výsledok bez zistených porušení nepotvrdzuje úplný súlad s WCAG. Ovládanie klávesnicou, vhodnosť popisov, poradie čítania a titulky médií overte ručne.
 
 **SEO** kontroluje titulok, meta popis, nadpisy, kanonickú URL, direktívy indexovania v meta značkách a HTTP hlavičkách, prázdne odkazy, neexistujúce kotvy a syntax JSON-LD. V prehľade obsahu nájdete aj počet slov, obrázkov a odkazov.
+
+V hlavnom obsahu stránky odporúčame jeden jasný nadpis **H1**, ktorý vystihuje tému stránky. Ak chýba, overte, či ho vytvára šablóna. Ak ho dopĺňate v editore, vyberte formát **Nadpis 1**. Pre názvy hlavných sekcií použite **Nadpis 2**.
 
 Kontrola v prehliadači vyhodnocuje HTML, ktoré server vygeneroval zo šablóny, obsahu stránky a vložených aplikácií. Počas kontroly sa JavaScript stránky nespúšťa. Obsah doplnený skriptmi a stavy po interakcii, napríklad otvorené menu, overte samostatne.
 

@@ -327,16 +327,16 @@ export class EditorReview {
         this.status.classList.toggle('is-warning', ['failed', 'stale', 'partial', 'unavailable'].includes(key));
     }
 
-    showDetail(trigger, title, content, count) {
+    showDetail(trigger, title, content) {
         this.detailTrigger = trigger;
         const back = button('', () => this.hideDetail(), 'arrow-left', 'review-square');
         back.setAttribute('aria-label', t('back'));
         const heading = part('heading');
         heading.append(back, node('h3', '', title));
-        if (count != null) {
+        if (trigger !== this.info) {
             const stale = part('outdated', 'p', t('stale'));
             stale.setAttribute('role', 'status');
-            heading.append(part('count', 'span', count), stale);
+            heading.append(stale);
         }
         this.sheet.replaceChildren(heading, content);
         this.sheet.hidden = false;
@@ -660,14 +660,14 @@ export class EditorReview {
 
     render(seo, accessibility, locations, sources = new Map()) {
         const result = reviewResults(seo, accessibility, locations, sources, field => this.actions(field).length > 0);
-        const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headersFailed } = result;
+        const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headerWarning } = result;
         this.counts = counts;
-        this.partial = wcagFailed || seoFailed || headersFailed;
+        this.partial = wcagFailed || seoFailed || !!headerWarning;
         this.filters.hidden = false;
         this.results.replaceChildren();
         if (wcagFailed) this.results.append(part('failure', 'p', t('wcagFailed')));
         if (seoFailed) this.results.append(part('failure', 'p', t('seoFailed')));
-        if (headersFailed) this.results.append(part('failure', 'p', t('seo.indexUnknown')));
+        if (headerWarning) this.results.append(this.row(headerWarning, 'review'));
         this.empty = part('empty', 'p');
         this.results.append(this.empty);
         if (error.length) {
@@ -733,8 +733,9 @@ export class EditorReview {
             item.append(this.entryActions(entry));
             list.append(item);
         }
-        content.append(part('hint', 'p', metric.hint), list);
-        this.showDetail(trigger, metric.title, content, metric.entries.length);
+        this.appendResult(content, metric);
+        content.append(list);
+        this.showDetail(trigger, metric.title, content);
     }
 
     entryActions(entry) {
@@ -791,7 +792,7 @@ export class EditorReview {
     }
 
     row(item, status) {
-        const row = button('', () => this.showFinding(row, item, status), status === 'pass' ? 'circle-check' : item.icon,
+        const row = button('', () => this.showFinding(row, item), status === 'pass' ? 'circle-check' : item.icon,
             'wj-editor-review__finding is-' + status);
         row.dataset.rule = item.id;
         const copy = part('copy', 'span');
@@ -817,7 +818,7 @@ export class EditorReview {
     feature(item) {
         const card = part('feature');
         card.dataset.rule = item.id;
-        const title = button('', () => this.showFinding(title, item, 'error'), null, 'review-title');
+        const title = button('', () => this.showFinding(title, item), null, 'review-title');
         title.append(node('strong', '', item.title), icon('ti-chevron-right'));
         const count = Math.max(item.count, item.targets.length);
         if (count > 1) title.append(part('count', 'span', count));
@@ -838,22 +839,33 @@ export class EditorReview {
         return card;
     }
 
-    showFinding(trigger, item, status) {
+    showFinding(trigger, item) {
         const content = part('detail');
-        content.append(node('strong', 'is-' + status, t('status.' + status)));
-        this.appendFinding(content, item, item.title);
-        this.showDetail(trigger, item.title, content);
+        this.appendFinding(content, item);
+        this.showDetail(trigger, item.detail.title, content);
     }
 
-    appendFinding(content, item, heading) {
-        if (item.wcag) {
-            content.append(node('strong', '', 'WCAG 2.2 · ' + item.wcag + ' (' + item.targets.filter(n => !n.message).length + ')'));
-        }
-        if (item.seo && item.seo !== heading && item.count === 1) content.append(node('p', '', t('seo') + ' · ' + item.seo));
+    appendResult(content, { recommendation, advice, status, label, value }) {
+        content.append(node('p', '', recommendation));
+        if (advice) content.append(node('p', '', advice));
+        const result = part('result');
+        result.classList.add('is-' + status);
+        const symbols = { pass: 'circle-check', error: 'alert-circle', review: 'eye', info: 'info-circle' };
+        const state = node('strong');
+        state.append(icon('ti-' + (symbols[status] || 'alert-triangle')), t('status.' + (status === 'error' ? 'unmet' : status)));
+        result.append(state, node('span', '', label));
+        if (value != null) result.append(node('b', '', value));
+        content.append(result);
+    }
+
+    appendFinding(content, item) {
+        this.appendResult(content, item.detail);
         if (item.field === 'template' && !item.targets.length) content.append(part('hint', 'p', t('template')));
         for (const entry of item.targets) {
             const target = part('target');
-            if (item.count > 1 && entry.message) target.append(node('p', '', entry.message));
+            if (entry.message && ['headingEmpty', 'headingOrder', 'linkEmpty', 'linkFragment'].includes(item.id)) {
+                target.append(node('p', '', entry.message));
+            }
             if (entry.location) target.append(this.locationButton(entry.location));
             if (entry.code) target.append(node('code', '', entry.code));
             if (entry.source) {
@@ -898,8 +910,11 @@ export class EditorReview {
         const preview = part('snippet');
         const site = button('', () => {
             const content = part('detail');
-            content.append(part('url', 'p', snippet.url), node('p', '', t('seoHint')), node('p', '', t('sourceHint')));
-            for (const item of metadata) this.appendFinding(content, item);
+            for (const item of metadata) {
+                content.append(part('topic', 'h4', item.detail.title));
+                this.appendFinding(content, item);
+            }
+            content.append(part('url', 'p', snippet.url), part('hint', 'p', t('seoHint')), part('hint', 'p', t('sourceHint')));
             this.showDetail(site, t('snippet'), content);
         }, 'world', 'review-site');
         site.append(node('span', '', httpUrl(snippet.url)?.host || snippet.url), node('small', '', t('snippet')), icon('ti-chevron-right'));

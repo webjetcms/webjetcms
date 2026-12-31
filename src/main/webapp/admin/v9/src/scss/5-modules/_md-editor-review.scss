@@ -472,7 +472,7 @@
             z-index: 1;
             background: $white;
             padding: 0;
-            .wj-editor-review__heading { padding: 15px 14px 13px; border-bottom: 1px solid $line; }
+            .wj-editor-review__heading { flex-wrap: wrap; padding: 15px 14px 13px; border-bottom: 1px solid $line; }
             h3 { font-size: 17px; }
             .review-square { background: $mist; }
             &:has(.wj-editor-review__overview) {
@@ -484,8 +484,6 @@
                     z-index: 1;
                     background: $white;
                     gap: 10px;
-                    flex-wrap: wrap;
-                    .wj-editor-review__count { color: $blue; background: $blue-bg; }
                 }
             }
         }
@@ -493,8 +491,8 @@
         &.is-stale .wj-editor-review__outdated { display: block; }
         &__overview {
             padding: 12px;
-            > p { padding: 0 2px 10px; }
-            ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+            > p { padding: 0 2px 10px; color: $text; line-height: 1.48; }
+            ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 9px; }
         }
         &__phrase-title {
             display: flex;
@@ -564,9 +562,31 @@
             color: $text;
             line-height: 1.48;
             .review-action { justify-self: start; }
-            .is-error { color: $red; }
-            .is-review { color: $amber; }
-            .is-pass { color: $green; }
+        }
+        &__topic {
+            margin: 0;
+            color: $ink;
+            font-size: 15px;
+            font-weight: 700;
+            &:not(:first-child) { padding-top: 13px; border-top: 1px solid $line; }
+        }
+        &__url { padding-top: 13px; border-top: 1px solid $line; }
+        &__result {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            &:has(b) { grid-template-columns: minmax(0, 1fr) auto; }
+            align-items: center;
+            gap: 3px 12px;
+            padding: 11px 13px;
+            border-radius: 7px;
+            color: $amber;
+            background: #fff5df;
+            &.is-pass { color: $green; background: mix($green, $white, 8%); }
+            &.is-error { color: $red; background: mix($red, $white, 7%); }
+            &.is-info { color: $blue; background: $blue-bg; }
+            strong { display: flex; align-items: center; gap: 6px; }
+            span { color: $text; font-size: 13px; }
+            b { grid-column: 2; grid-row: 1 / 3; font-size: 24px; line-height: 1.1; }
         }
         &__help { color: $blue; min-height: 24px; }
         &__target {

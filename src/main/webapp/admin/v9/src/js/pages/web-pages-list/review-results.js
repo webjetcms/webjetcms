@@ -35,14 +35,64 @@ function symbol(id, wcag) {
     return wcag ? 'accessible' : 'seo';
 }
 
-function ruleTitle(rule) {
-    const translated = t('axe.' + rule.id);
-    return translated.startsWith('editor.review.') ? rule.help : translated;
+function translatedOr(key, fallback) {
+    const translated = t(key);
+    return translated.startsWith('editor.review.') ? fallback : translated;
+}
+
+/** For incomplete checks, keep the reasons without axe's instruction to fix a confirmed error. */
+function manualReasons(node) {
+    return [node.any, node.all, node.none].flat().map(check => check?.message).filter(Boolean).join('\n');
+}
+
+/** Keep the guidance separate from the measured value, including for checks shared with the search preview. */
+function seoDetail(id, status, message, params, elementCount) {
+    // Robots directives can be intentional. Only the editor can confirm the desired setting.
+    if (status === 'review' && id !== 'noindex' && id !== 'nofollow') status = 'unmet';
+    const detail = (topic, label = message, value, advice) => ({
+        title: t('topic.' + topic), recommendation: t('recommend.' + topic), advice, status, label, value
+    });
+    switch (id) {
+        case 'titleMissing': return detail('title');
+        case 'titleDuplicate': return detail('title', t('count.titles'), elementCount, t('hint.titleDuplicate'));
+        case 'titlePresent':
+        case 'titleLong': return detail('title', t('count.titleCharacters'), params[0]);
+        case 'descriptionMissing': return detail('description');
+        case 'descriptionDuplicate': return detail('description', t('count.descriptions'), elementCount, t('hint.descriptionDuplicate'));
+        case 'descriptionPresent':
+        case 'descriptionLength': return detail('description', t('count.descriptionCharacters'), params[0]);
+        case 'headingMain':
+        case 'headingMainPresent': {
+            const result = { title: t('seo.headingMain'), recommendation: t('h1Recommendation'), status, label: t('h1Count'), value: params[0] };
+            if (status !== 'pass') result.advice = t(params[0] === 0 ? 'missingH1Advice' : 'multipleH1Advice');
+            return result;
+        }
+        case 'canonicalDuplicate': return detail('canonical', t('count.canonical'), params[0]);
+        case 'canonicalPresent': return detail('canonical', params[0]);
+        case 'canonicalMissing':
+        case 'canonicalInvalid': return detail('canonical');
+        case 'indexUnknown': return detail('indexUnknown');
+        case 'indexAllowed':
+        case 'noindex': return detail('index');
+        case 'nofollow': return detail('follow');
+        case 'phraseTitle':
+        case 'phraseDescription':
+        case 'phraseHeading':
+        case 'phraseIntro': return detail(id, t('count.phrases'), t('of', ...params));
+        case 'wordCount': return detail(id, t('metric.wordCount'), params[0]);
+        case 'longParagraphs': return detail(id, t('count.longParagraphs'), params[0]);
+        case 'linkEmpty':
+        case 'linkFragment': return detail(id, t(id + 'Group'), elementCount);
+        case 'headingEmpty':
+        case 'headingOrder':
+        case 'structuredInvalid': return detail(id, t('count.' + id), elementCount);
+    }
 }
 
 /** Keep only display data and exact locations. No event handler should retain the preview document. */
 export function reviewResults(seo, axe, locations, sources, canEdit) {
     const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
+    let headerWarning;
     function position(element) {
         const source = sources.get(element?.getAttribute(REVIEW_MARKER));
         return { source, location: locations.get(element) };
@@ -52,7 +102,7 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
         return { ...position(element), code: excerpt(element?.outerHTML || html || ''), failure };
     }
 
-    function metric(id, value, hint) {
+    function metric(id, value) {
         const rows = seo.overview?.[id] || [];
         const entries = id === 'phraseCount' ? rows.map(({ name, matches }) => ({
             name, matches: matches.map(({ element, ...range }) => {
@@ -62,18 +112,28 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
                 return { range, location, source: exact ? { ...source, range } : null };
             })
         })) : rows.map(({ element, ...data }) => ({ ...data, ...position(element) }));
-        metrics.push({ id, title: t('metric.' + id), value, hint, entries });
+        const title = t('metric.' + id);
+        const links = id === 'internal' || id === 'external';
+        metrics.push({ id, title, value, entries, status: 'info', label: title,
+            recommendation: t('recommend.' + (links ? 'links' : id)) });
     }
 
-    function wcag(rule) {
-        const { id, nodes, impact, description, helpUrl } = rule;
-        const targets = nodes.map(n => target(n.element, n.html, n.failureSummary || description));
-        const name = ruleTitle(rule);
-        const item = { id, impact, wcag: name, helpUrl, title: name, targets, icon: symbol(id, true), count: 1 };
+    function wcagFinding({ id, nodes, impact, description, helpUrl, help }, status) {
+        const needsReview = status === 'review';
+        const targets = nodes.map(n => target(n.element, n.html, (needsReview && manualReasons(n)) || n.failureSummary || description));
+        const name = translatedOr('axe.' + id, help);
+        const topic = translatedOr('topic.' + id, name);
+        const detail = {
+            title: topic, status, recommendation: translatedOr('hint.' + id, t('wcagFallback')),
+            label: 'WCAG 2.2 · ' + t(needsReview ? 'count.toReview' : 'count.affected'), value: nodes.length
+        };
+        const item = { id, impact, wcag: true, helpUrl, title: needsReview ? topic : name, detail, targets, icon: symbol(id, true), count: 1 };
         if (id === 'frame-title') {
             const video = nodes.length && nodes.every(n => isVideo(n.element));
             if (video) {
-                item.title = t('videoTitle');
+                detail.title = t('topic.video');
+                detail.recommendation = t('hint.video');
+                item.title = needsReview ? detail.title : t('videoTitle');
                 item.icon = 'player-play';
             }
             item.hint = t(video ? 'videoHint' : 'frameHint');
@@ -82,23 +142,29 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
             const labels = nodes.map(n => n.element.getAttribute('aria-label') || n.element.textContent.trim());
             item.menuButtons = true;
             item.title = t('menuButtons');
+            if (id === 'aria-valid-attr-value' && nodes.every(n => n.element.hasAttribute('aria-controls'))) {
+                detail.recommendation = t('hint.menuControls');
+            }
             if (labels.length === 2 && labels.every(Boolean)) item.hint = t('ariaPair', ...labels);
         }
         return item;
     }
 
     if (axe) {
-        error.push(...axe.violations.map(wcag));
-        manual.push(...axe.incomplete.map(wcag));
+        error.push(...axe.violations.map(rule => wcagFinding(rule, 'error')));
+        manual.push(...axe.incomplete.map(rule => wcagFinding(rule, 'review')));
     }
     const grouped = new Map();
     for (const { id, status, params, elements, field } of seo?.issues || []) {
         if (status === 'info') {
             if (id === 'linksCount') {
-                metric('internal', params[0], t('metric.linksHint'));
-                metric('external', params[1], t('metric.linksHint'));
-            } else if (id !== 'indexUnknown') {
-                metric(id, id === 'imagesCount' ? t('of', params[1], params[0]) : params[0], t('seo.' + id, ...params));
+                metric('internal', params[0]);
+                metric('external', params[1]);
+            } else if (id === 'indexUnknown') {
+                const title = t('seo.indexUnknown');
+                headerWarning = { id, title, icon: 'alert-triangle', targets: [], count: 1, detail: seoDetail(id, 'unknown', title) };
+            } else {
+                metric(id, id === 'imagesCount' ? t('of', params[1], params[0]) : params[0]);
             }
             continue;
         }
@@ -117,14 +183,20 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
             }
             grouped.set(key, item);
             item.field = field;
-            item.seo = message;
-            item.params = params;
-            if ((field === 'title' || field === 'description') && !id.startsWith('phrase')) metadata.push(item);
-            if (id === 'headingMain' && !params[0]) {
-                item.title = t('missingH1');
-                item.hint = t('h1Hint');
+            item.seo = true;
+            item.detail = seoDetail(key, status, message, params, elements.length);
+            if (item.wcag) item.detail.label = 'WCAG 2.2 · SEO · ' + message;
+            if (id.startsWith('title') || id.startsWith('description')) metadata.push(item);
+            if (id === 'headingMain') {
+                const missing = params[0] === 0;
+                item.title = t(missing ? 'missingH1' : 'multipleH1');
+                if (missing) item.hint = t('h1Hint');
             }
-        } else item.count++;
+        } else {
+            // Per-element checks share one result but retain each occurrence below it.
+            item.count++;
+            item.detail.value = item.count;
+        }
         if (key === 'linkEmpty' || key === 'linkFragment') {
             item.title = t(key + 'Group');
             item.hint = item.count === 1 ? (key === 'linkFragment' ? message : params[0]) : undefined;
@@ -147,14 +219,14 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
     error.sort((a, b) => rank(a) - rank(b) || Number(b.editable) - Number(a.editable) || a.offset - b.offset);
     const first = error[0];
     if (first && !first.hint) {
-        const hint = t('hint.' + (first.id === 'titleMissing' ? 'document-title' : first.id));
-        first.hint = hint.startsWith('editor.review.') ? t('findingHint') : hint;
+        const id = first.id === 'titleMissing' ? 'document-title' : first.id;
+        first.hint = first.wcag ? first.detail.recommendation : translatedOr('hint.' + id, t('findingHint'));
     }
     const count = items => items.reduce((total, item) => total + item.count, 0);
     return {
         error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata,
         counts: { error: count(error), manual: count(manual), seo: count(tips) },
         snippet: seo?.snippet,
-        wcagFailed: !axe, seoFailed: !seo, headersFailed: seo?.issues.some(item => item.id === 'indexUnknown')
+        wcagFailed: !axe, seoFailed: !seo, headerWarning
     };
 }
