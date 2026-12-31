@@ -47,16 +47,25 @@ V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo ove
 
 ### Ako nájsť a opraviť problém
 
-Pri náleze prístupnosti si prečítajte návod a pod výsledkom vyhľadajte konkrétny prvok. Ak je pri ňom tlačidlo **Ukázať v obsahu**, môžete ho nájsť priamo v editore. Po oprave sa vráťte k výsledkom a kliknite na **Skontrolovať znova**.
+V detaile nálezu si prečítajte odporúčanie a vyberte konkrétny výskyt. Aj dva rovnaké odkazy môžu pochádzať z rôznych miest. Ak je na prvej karte viac výskytov, kliknite na **Vybrať výskyt**.
 
-- **Rámec videa nemá názov** – vo vlastnostiach vloženého videa zistite, či môžete pomenovať rámec. Názov má človeku s čítačkou obrazovky priblížiť obsah ešte pred prehrávaním. Ak takú možnosť nemáte, pošlite správcovi navrhovaný názov aj technické podrobnosti.
+- **Obsah stránky** – v Page Builderi a štandardnom editore kliknite na **Ukázať v obsahu**. Editor krátko zvýrazní vybraný prvok. V HTML editore ho vyhľadajte podľa ukážky kódu. Ak ho chcete zvýrazniť, prepnite do vizuálneho režimu a zopakujte kontrolu.
+- **Pole editora** – pri akcii vidíte názov karty a poľa. Napríklad **Upraviť anotáciu** vás presunie na **Perex → Anotácia**. Ak chcete pôvodnú anotáciu zachovať a pre vyhľadávače použiť iný text, vyberte **Vytvoriť samostatný SEO popis**.
+- **Vložená aplikácia** – ak pri odkaze vidíte **Upraviť vlastnosti aplikácie**, otvoríte nastavenia konkrétnej aplikácie. Napríklad v aplikácii **Odkazy na sociálne siete** môžete opraviť adresu pre Facebook.
+- **Šablóna stránky** – pri náleze v hlavičke alebo päte pošlite správcovi názov stránky, nález a technické podrobnosti. Rovnako postupujte, ak miesto úpravy nie je známe alebo úprava nie je dostupná.
+
+Po oprave sa vráťte k výsledkom a kliknite na **Skontrolovať znova**. Ak ste medzitým zmenili obsah alebo režim editora, zopakujte kontrolu pred ďalším prechodom.
+
+Pri kontrole prístupnosti sa riaďte návodom pre daný prvok.
+
+- **Rámec videa nemá názov** – v aplikácii **Video** sa názov rámca nedá zadať. Navrhnite krátky názov, ktorý človeku s čítačkou obrazovky priblíži obsah videa ešte pred prehrávaním. Pošlite ho správcovi spolu s názvom stránky a technickými podrobnosťami.
 - **Tlačidlo nemá prístupný názov** – doplňte výstižný text akcie, napríklad **Vyhľadať**. Ak tlačidlu s ikonou nemôžete zadať názov, požiadajte o pomoc správcu.
 - **Tlačidlá v menu** – v **Náhľade** vyskúšajte každé uvedené tlačidlo aj klávesnicou. Napríklad po aktivovaní tlačidla **Vyhľadávanie** sa má zobraziť vyhľadávacie pole. Ak sa neotvorí nič alebo sa otvorí iná časť, oznámte správcovi názov tlačidla. Aj pri správnom zobrazení musí správca overiť väzbu pre čítačky obrazovky. Stav zostáva **Na overenie**.
 
 Pre správcu rozbaľte **Technické podrobnosti** kliknutím, klávesom Enter alebo medzerníkom. Názvy a poradie prvkov zodpovedajú zoznamu pod výsledkom. Nájdete tu ukážky HTML, dôvody nálezu a odkaz **Vysvetlenie pravidla**. Pri kontraste sú tu aj nameraný a požadovaný pomer, farby a veľkosť písma, ak ich kontrola dokázala zistiť.
 
 - **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Kliknutím na číslo riadka otvoríte celý zdrojový kód z poslednej kontroly. Okno zvýrazní riadok aj konkrétnu značku, aby ste rozlíšili napríklad viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
-- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor. Pri prvkoch zo šablóny alebo aplikácie nemusí byť prechod do obsahu dostupný. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
+- **HTML obsahu** označuje riadok v neuloženom obsahu editora. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
 
 V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odporúčanú dĺžku textu. Kliknutím na doménu zobrazíte samostatné odporúčania a výsledky pre titulok a meta popis, dostupné možnosti úpravy aj celú adresu. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
 

@@ -70,6 +70,7 @@ public class WriteTag extends BodyTagSupport
 {
 	private static final long serialVersionUID = -5549714303388477615L;
 
+	public static final String REVIEW_ID = WriteTag.class.getName() + ".reviewId";
 	public static final String SKIP_BODY = "writeTag.skipBody";
 
 	// Name of request attribute - required
@@ -369,6 +370,7 @@ public class WriteTag extends BodyTagSupport
 		HttpServletRequest request = (HttpServletRequest) pageContext.getRequest();
 		HttpServletResponse response = (HttpServletResponse) pageContext.getResponse();
 
+		String reviewId = (String) request.getAttribute(REVIEW_ID);
 		boolean writePerfStat = MonitoringManager.isWritePerfStatEnabled(request);
 		if (writePerfStat) PathFilter.setNoCacheHeaders(response);
 		boolean disableCache = request.getAttribute("isPreview") != null || Boolean.TRUE.equals(request.getAttribute("heatMapPreview"))
@@ -821,7 +823,15 @@ public class WriteTag extends BodyTagSupport
 										}
 									}
 
-									content.append(htmlCode);
+									// Identify the actual renderer, including site overrides. Never mark cached component HTML.
+									if (reviewId != null && "doc_data".equals(name)) {
+										String kind = switch (includeFileName) {
+											case "/components/video/video_player.jsp" -> "video";
+											case "/components/app-social_icon/social_icon.jsp" -> "social";
+											default -> "app";
+										};
+										appendReviewRegion(content, htmlCode, reviewId, kind + "-" + failsafe);
+									} else content.append(htmlCode);
 
 									if (inlineEditingAppendEndDiv) content.append("</div>");
 
@@ -944,7 +954,18 @@ public class WriteTag extends BodyTagSupport
 			html = CloudToolsForCore.translate(lng, html);
 		}
 
+		if (reviewId != null && ("doc_header".equals(name) || "doc_footer".equals(name))) {
+			StringBuilder region = new StringBuilder();
+			appendReviewRegion(region, html, reviewId, name);
+			html = region.toString();
+		}
 		pageContext.getOut().write(html);
+	}
+
+	/** The review client strips these boundaries before parsing the preview or computing line offsets. */
+	private static void appendReviewRegion(StringBuilder output, CharSequence html, String reviewId, String region) {
+		String marker = "wj-review:" + reviewId + ":" + region;
+		output.append("<!--").append(marker).append("-->").append(html).append("<!--/").append(marker).append("-->");
 	}
 
 	/**

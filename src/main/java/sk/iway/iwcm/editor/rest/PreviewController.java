@@ -22,6 +22,7 @@ import sk.iway.iwcm.doc.TemplateDetails;
 import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.users.UserDetails;
+import sk.iway.iwcm.tags.WriteTag;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
@@ -120,6 +121,7 @@ public class PreviewController {
             doc.setAuthorPhoto(user.getPhoto());
         }
 
+        request.setAttribute(WriteTag.REVIEW_ID, reviewId);
         request.setAttribute("isPreview", Boolean.TRUE);
         request.setAttribute("xssTestDisabled", "true");
         request.setAttribute("ShowdocAction.showDocData", doc);

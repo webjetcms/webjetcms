@@ -80,8 +80,28 @@ class WriteTagCacheTest {
         });
     }
 
+    /** Review boundaries are scoped to one response and never enter the shared component cache. */
+    @ParameterizedTest
+    @CsvSource({
+        "/components/video/video_player.jsp, video",
+        "/components/app-social_icon/social_icon.jsp, social",
+        "/components/news/news.jsp, app"
+    })
+    void marksEachReviewInstance(String path, String kind) throws Exception {
+        String include = "!INCLUDE(" + path + ", cacheMinutes=5)!";
+        assertCacheBehavior(include.repeat(2), path, true, request -> {
+            request.setAttribute("isPreview", true);
+            request.setAttribute(WriteTag.REVIEW_ID, "snapshot");
+        }, kind);
+    }
+
     private void assertCacheBehavior(String include, String resolved, boolean excluded,
             Consumer<MockHttpServletRequest> configureRequest) throws Exception {
+        assertCacheBehavior(include, resolved, excluded, configureRequest, null);
+    }
+
+    private void assertCacheBehavior(String include, String resolved, boolean excluded,
+            Consumer<MockHttpServletRequest> configureRequest, String reviewKind) throws Exception {
         var cache = mock(Cache.class);
         when(cache.getObject(startsWith("writeTag_!INCLUDE("))).thenReturn("Cached form");
         try (var config = mockStatic(Constants.class, CALLS_REAL_METHODS);
@@ -114,7 +134,13 @@ class WriteTagCacheTest {
                 doReturn(dispatcher).when(request).getRequestDispatcher(resolved);
                 var page = new MockPageContext(request.getServletContext(), request, new MockHttpServletResponse());
                 WriteTag.writeText(include, page, "doc_data");
-                assertEquals(excluded ? form : "Cached form", page.getContentAsString());
+                String expected = excluded ? form : "Cached form";
+                if (reviewKind != null) {
+                    String marker = "wj-review:snapshot:" + reviewKind + "-";
+                    expected = "<!--" + marker + "1-->" + form + "<!--/" + marker + "1-->"
+                             + "<!--" + marker + "2-->" + form + "<!--/" + marker + "2-->";
+                }
+                assertEquals(expected, page.getContentAsString());
             }
             verify(cache, times(excluded ? 0 : 2)).getObject(startsWith("writeTag_!INCLUDE("));
             verify(cache, never()).setObjectSeconds(startsWith("writeTag_!INCLUDE("), any(), anyInt(), anyBoolean());

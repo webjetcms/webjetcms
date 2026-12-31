@@ -59,7 +59,11 @@ function matchesAnnotation(value, description) {
 
 /** A rendered value can include a template suffix or fall back to the template group. Never write it back. */
 export function reviewActions(editor, modal, field, snapshot, snippet) {
-    const get = name => reviewField(editor, modal, name);
+    const get = name => {
+        const live = reviewField(editor, modal, name);
+        const checked = snapshot.checkedFields?.get(name);
+        return live && checked && ['control', 'tab', 'pane', 'field', 'destination'].every(key => live[key] === checked[key]) ? live : null;
+    };
     const filled = value => typeof value === 'string' && value.trim().length > 0;
     const actions = [];
     function add(target, label, detailOnly = false) {
@@ -90,7 +94,7 @@ export function reviewActions(editor, modal, field, snapshot, snippet) {
         }
     } else if (field === 'canonical') {
         const target = get('fieldQ');
-        if (target && target.control === snapshot.canonicalControl && target.control.value === snapshot.fieldQ) {
+        if (target && target.control.value === snapshot.fieldQ) {
             add(target, t('editCanonical'));
         }
     } else if (field === 'searchable' || field === 'followLinks') add(get(field), t('settings'));

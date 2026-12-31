@@ -134,12 +134,15 @@ function seoDetail(id, status, message, params, elementCount) {
 }
 
 /** Keep only display data and exact locations. No event handler should retain the preview document. */
-export function reviewResults(seo, axe, locations, sources, primaryAction) {
+export function reviewResults(seo, axe, locations, sources, primaryAction, regions = []) {
     const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
     let headerWarning;
     function position(element) {
         const source = sources.get(element?.getAttribute(REVIEW_MARKER));
-        return { source, location: locations.get(element) };
+        const location = locations.get(element);
+        const region = location && regions.find(r => location.startOffset >= r.start && location.endOffset <= r.end);
+        if (region) return { region, location, href: region.kind === 'social' ? element.getAttribute('href') : undefined };
+        return { source: source?.tag === element?.localName ? source : undefined, location };
     }
 
     function target(element, html, failure) {
@@ -190,6 +193,14 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
             const frame = video ? 'video' : 'frame';
             detail.steps = [t(frame + '.properties'), t(frame + '.example'), t('frame.recheck')];
             item.hint = t(video ? 'videoHint' : 'frameHint');
+            if (targets.some(entry => entry.region?.kind === 'video')) {
+                detail.steps = [t(frame + '.example'), t('frame.recheck')];
+                item.hint = t('frameHint');
+            }
+            if (targets.length && targets.every(entry => entry.region?.kind === 'video')) {
+                item.hint = t('video.admin');
+                detail.steps = [t('video.example'), t('video.send')];
+            }
         } else if (id === 'button-name') {
             detail.steps = [t('button.action'), t('button.icon'), t('button.recheck')];
         } else if (id.startsWith('aria-') && nodes.length && nodes.every(n => n.element?.matches('button') &&
@@ -250,7 +261,8 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
             item.detail = seoDetail(key, status, message, params, elements.length);
             if (id === 'canonicalInvalid') {
                 const edit = field === 'canonical' && primaryAction(field);
-                item.detail.recommendation = canonicalHint(edit, fragment);
+                item.canonicalHint = target => canonicalHint(target, fragment);
+                item.detail.recommendation = item.canonicalHint(edit);
                 if (edit) item.hint = item.detail.recommendation;
                 else item.field = 'template';
             }

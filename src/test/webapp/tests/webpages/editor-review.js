@@ -61,6 +61,7 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     const link = locate('.wj-editor-review__target').withText('Review link autotest');
     I.see('HTML obsahu · riadok ' + lineOf('<a '), link);
     I.see('href="#"', link.find('code'));
+    I.see('Obsah stránky', link);
     I.see('Ukázať v obsahu', link);
     I.click(link.find('.wj-editor-review__location'));
     I.waitForVisible(viewer + ' mark', 5);
@@ -219,6 +220,7 @@ Scenario('Content overview opens the checked HTML and highlights images and sent
         const img = editor.editable().$.querySelector('img[alt="Image autotest"]');
         return img.getAnimations().length > 0 && editor.getSelection().getSelectedElement()?.$ === img;
     }), 'CKEditor must select the checked image');
+    I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getData()), original);
     I.clickCss('.wj-editor-review__sheet .review-square');
     I.clickCss('button[data-metric="longSentences"]');
     const long = locate(entry).withText(sentence);

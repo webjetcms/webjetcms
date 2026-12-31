@@ -1,6 +1,7 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
 import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
 import { reviewResults, reviewText as t } from './review-results';
+import { reviewRegions, signature, visualEditor, bindSources, liveSource, bindApplications, componentEdit } from './review-targets';
 import { reviewActions, reviewField } from './review-fields';
 
 const part = (name, tag = 'div', text) => node(tag, 'wj-editor-review__' + name, text);
@@ -18,9 +19,6 @@ export async function reviewAxeLocale(language = window.userLng || 'sk') {
     if (language === 'cs' || language === 'cz') return (await import(/* webpackChunkName: "editor-review-axe-cs" */ './review-locales/cs.json')).default;
     return null;
 }
-
-const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
-const reviewMarkerAttribute = new RegExp(`\\s${REVIEW_MARKER}="\\d+"`, 'g');
 
 /**
  * Resolves relative assets from the page directory because srcdoc inherits the editor URL.
@@ -71,11 +69,6 @@ export function reviewSnapshot(editor) {
         }
         return value;
     }));
-}
-
-function signature(element) {
-    return JSON.stringify([element.tagName, ...['id', 'src', 'href', 'name', 'type'].map(name => element.getAttribute(name) || ''),
-        normalize(element.textContent).slice(0, 160)]);
 }
 
 /**
@@ -153,7 +146,7 @@ export class EditorReview {
         if (!WJ.hasPermission('menuWebpages')) return;
         window.addEventListener('WJ.DTE.opened', event => {
             if (event.detail.id === this.table.DATA.id && ['edit', 'create'].includes(event.detail.action) &&
-                this.table.hasPermission(event.detail.action) && this.editor.fields().includes('data')) this.mount();
+                this.table.hasPermission(event.detail.action) && this.editor.fields().includes('data')) this.mount(event.detail.action);
         });
         this.editor.on('preSubmit.review', (event, data, action) => {
             if (!['create', 'edit'].includes(action) || !this.panel?.isConnected) return;
@@ -180,8 +173,9 @@ export class EditorReview {
         this.editor.on('close.review', () => this.dispose());
     }
 
-    mount() {
+    mount(action = 'edit') {
         this.dispose();
+        this.action = action;
         this.modal = document.getElementById(`${this.table.DATA.id}_modal`);
         this.body = this.modal?.querySelector('.DTE_Body');
         const dialogButtons = this.modal?.querySelector('.dialog-buttons');
@@ -349,13 +343,16 @@ export class EditorReview {
         back.focus({ preventScroll: true });
     }
 
-    hideDetail() {
+    hideDetail(restoreFocus = true) {
+        this.cancelFocus();
         this.sheet.hidden = true;
         this.sheet.replaceChildren();
         this.header.inert = this.results.inert = this.footer.inert = false;
         // A resize while reading a list may have moved its trigger outside the visible results.
-        this.detailTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-        this.detailTrigger?.focus({ preventScroll: true });
+        if (restoreFocus) {
+            this.detailTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            this.detailTrigger?.focus({ preventScroll: true });
+        }
         this.detailTrigger = null;
     }
 
@@ -397,7 +394,7 @@ export class EditorReview {
         this.stale = true;
         if (this.empty) this.empty.hidden = true;
         this.setStatus('stale', 'alert-triangle');
-        this.panel.querySelectorAll('.review-focus-source, [data-field="fieldQ"], .wj-editor-review__match .wj-editor-review__location').forEach(button => button.disabled = true);
+        this.panel.querySelectorAll('.review-focus-source, [data-field], .review-edit-app, .wj-editor-review__match .wj-editor-review__location').forEach(button => button.disabled = true);
         this.panel.classList.add('is-stale');
     }
 
@@ -421,14 +418,15 @@ export class EditorReview {
      * @param {string} url - Same-origin WebJET preview URL.
      * @param {number} generation - Identifies the scan so a reopened editor can reject a late response.
      * @param {string} pageUrl - Public URL used to resolve page-relative assets.
-     * @returns {Promise<Object>} Loaded document, original response and any base added for the sandbox.
+     * @param {string} reviewId - Server identifier for the checked document and its region boundaries.
+     * @returns {Promise<Object>} Loaded document, display source, region offsets and any base added for the sandbox.
      */
-    async loadFrame(url, generation, pageUrl) {
+    async loadFrame(url, generation, pageUrl, reviewId) {
         this.frame?.remove();
         // An iframe load event also fires for HTTP errors. Reject expired reviews and login redirects.
         const response = await fetch(url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(25000)]), redirect: 'error' });
         if (!response.ok) throw new Error('Preview unavailable');
-        const html = await response.text();
+        const { html, source, regions } = reviewRegions(await response.text(), reviewId);
         if (!html.trim() || generation !== this.generation) throw new Error('Review cancelled');
         return new Promise((resolve, reject) => {
             const frame = node('iframe', 'wj-editor-review-frame');
@@ -446,7 +444,7 @@ export class EditorReview {
                     if (!doc?.body || doc.URL !== 'about:srcdoc') throw new Error('Preview unavailable');
                     clearTimeout(timer);
                     this.cancelFrame = null;
-                    resolve({ doc, html, injectedBase: frame.srcdoc === html ? null : doc.head.querySelector('base') });
+                    resolve({ doc, source, regions, injectedBase: frame.srcdoc === html ? null : doc.head.querySelector('base') });
                 } catch (error) { clearTimeout(timer); reject(error); }
             }, { once: true });
             frame.srcdoc = previewHtml(html, pageUrl);
@@ -479,6 +477,7 @@ export class EditorReview {
     async run() {
         if (this.phrase.getAttribute('aria-invalid') === 'true') return this.showInvalidPhrase();
         if (this.busy) { this.recheck = true; return; }
+        this.cancelFocus();
         const generation = ++this.generation;
         this.busy = true;
         this.refresh.setAttribute('aria-disabled', 'true');
@@ -493,13 +492,22 @@ export class EditorReview {
             if (options.wjeditor?.editingMode === 'pageBuilder') await this.waitForPageBuilder(options.wjeditor);
             if (generation !== this.generation) return;
             const snapshot = reviewSnapshot(this.editor);
-            const canonicalControl = snapshot.fieldQ && reviewField(this.editor, this.modal, 'fieldQ')?.control;
+            const checkedFields = new Map();
+            for (const name of ['title', 'fieldQ', 'fieldR', 'fieldS', 'htmlData', 'searchable', 'followLinks']) {
+                const field = reviewField(this.editor, this.modal, name);
+                if (field) checkedFields.set(name, field);
+            }
+            const mode = options.wjeditor?.editingMode;
+            const view = visualEditor(options.wjeditor);
+            const current = this.editor.currentJson;
             if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
             const serialized = JSON.stringify(snapshot);
             const phrase = this.phrase.value;
             const parser = await import(/* webpackChunkName: "editor-review-parser" */ 'parse5').catch(() => null);
             if (generation !== this.generation) return;
             const marked = markReviewSource(snapshot.data, parser);
+            bindSources(view, marked.sources);
+            const applications = bindApplications(view, snapshot.data);
             const preview = { ...snapshot, data: marked.html };
             const response = await this.post('/preview/', JSON.stringify(preview));
             if (generation !== this.generation) return;
@@ -513,11 +521,10 @@ export class EditorReview {
             const pageUrl = httpUrl(path, publicBase)?.href;
             if (!pageUrl) throw new Error('Preview URL was not resolved');
             const headersPromise = this.post('/http-headers', serialized).catch(() => null);
-            const { doc, html, injectedBase } = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${encodeURIComponent(response.reviewId)}`, generation, pageUrl);
+            const { doc, source: previewSource, regions, injectedBase } = await this.loadFrame(`/admin/webpages/preview/?docid=${encodeURIComponent(snapshot.id ?? snapshot.docId ?? -1)}&review=${encodeURIComponent(response.reviewId)}`, generation, pageUrl, response.reviewId);
             const headers = await headersPromise;
             if (generation !== this.generation) return;
             // Locate tags in the same source the viewer displays, before the sandbox is discarded.
-            const previewSource = html.replace(reviewMarkerAttribute, '').replace(/\r\n?/g, '\n');
             const locations = reviewLocations(doc, previewSource, parser, injectedBase);
             let seo = null;
             try {
@@ -538,13 +545,13 @@ export class EditorReview {
             } catch (error) { console.warn('Editor accessibility review failed', error); }
             if (generation !== this.generation) return;
             if (!seo && !accessibility) throw new Error('Review engines unavailable');
-            if (this.phrase.value !== phrase || JSON.stringify(reviewSnapshot(this.editor)) !== serialized) {
+            if (current !== this.editor.currentJson || mode !== options.wjeditor?.editingMode || this.phrase.value !== phrase || JSON.stringify(reviewSnapshot(this.editor)) !== serialized) {
                 this.markStale();
                 return;
             }
             this.previewSource = previewSource;
             const { docId, tempId, title, fieldQ, fieldR, fieldS, htmlData } = snapshot;
-            this.snapshot = { docId, tempId, title, fieldQ, canonicalControl, fieldR, fieldS, htmlData };
+            this.snapshot = { current, docId, tempId, title, fieldQ, fieldR, fieldS, htmlData, checkedFields, mode, applications };
             this.snippet = seo?.snippet;
             this.lastSnapshot = serialized;
             this.stale = false;
@@ -556,7 +563,7 @@ export class EditorReview {
                 if (seen.has(id)) marked.sources.delete(id);
                 seen.add(id);
             }
-            this.render(seo, accessibility, locations, marked.sources);
+            this.render(seo, accessibility, locations, marked.sources, regions);
             if (this.partial) this.setStatus('partial', 'alert-triangle');
             else this.setStatus('checked', 'clock', new Date().toLocaleTimeString(window.userLng === 'sk' ? 'sk' : undefined, { hour: '2-digit', minute: '2-digit' }));
         } catch (error) {
@@ -674,8 +681,8 @@ export class EditorReview {
         return bucket;
     }
 
-    render(seo, accessibility, locations, sources = new Map()) {
-        const result = reviewResults(seo, accessibility, locations, sources, field => this.primaryAction(field));
+    render(seo, accessibility, locations, sources = new Map(), regions = []) {
+        const result = reviewResults(seo, accessibility, locations, sources, field => this.primaryAction(field), regions);
         const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headerWarning } = result;
         this.counts = counts;
         this.partial = wcagFailed || seoFailed || !!headerWarning;
@@ -738,6 +745,7 @@ export class EditorReview {
 
     /** Build the list only on demand. Entries refer to the same snapshot as the counters. */
     showMetric(trigger, metric) {
+        this.checkCurrent();
         const content = part('overview');
         const list = node('ol');
         for (const entry of metric.entries) {
@@ -765,8 +773,8 @@ export class EditorReview {
     entryActions(entry) {
         const actions = part('actions');
         if (entry.location) actions.append(this.locationButton(entry.location, true));
-        if (entry.source) actions.append(this.sourceButton(entry.source, true));
-        else actions.append(node('span', '', t('generated')));
+        const action = this.targetAction(null, entry, true);
+        actions.append(action || node('span', '', entry.source && this.snapshot.mode === 'html' ? t('visualMode') : this.place(entry)));
         return actions;
     }
 
@@ -840,11 +848,79 @@ export class EditorReview {
     }
 
     origin(item) {
-        if (item.field && item.field !== 'template') return '';
-        if (!item.targets.length) return item.field === 'template' ? t('generated') : '';
-        if (item.targets.every(n => !n.source)) return t('generated');
-        if (item.targets.every(n => n.source)) return t('content');
-        return '';
+        if (item.field && item.field !== 'template') {
+            const field = this.primaryAction(item.field);
+            return field ? field.tab.textContent.trim() + ' → ' + field.label : '';
+        }
+        if (!item.targets.length) return '';
+        const labels = new Set(item.targets.map(entry => this.place(entry)));
+        return labels.size === 1 ? [...labels][0] : t('mixed');
+    }
+
+    place({ source, region }) {
+        if (source) return t('content');
+        if (!region) return t('generated');
+        return t(region.kind.startsWith('doc_') ? 'template' : region.kind);
+    }
+
+    canEdit() {
+        return !!this.snapshot && !this.stale && this.panel.isConnected && this.table.hasPermission(this.action) &&
+            WJ.hasPermission('menuWebpages') && this.snapshot.current === this.editor.currentJson && this.editor.fields().includes('data') &&
+            this.snapshot.docId === this.editor.currentJson?.docId &&
+            (!this.editor.fields().includes('tempId') || this.snapshot.tempId === this.editor.get('tempId')) &&
+            this.snapshot.mode === this.editor.field('data').s.opts.wjeditor?.editingMode;
+    }
+
+    checkCurrent() {
+        if (this.lastSnapshot && !this.matchesSnapshot()) this.markStale();
+        return !this.busy && this.canEdit();
+    }
+
+    visualEditor() {
+        return visualEditor(this.editor.field('data').s.opts.wjeditor);
+    }
+
+    contentTab() {
+        const tab = this.modal.querySelector(`[id$="-${this.table.DATA.id}-content-tab"]`);
+        if (!tab || tab.closest(':disabled,[hidden],.disabled,.noperms,[aria-disabled="true"]')) return null;
+        const style = window.getComputedStyle(tab);
+        return style.display === 'none' || style.visibility === 'hidden' ? null : tab;
+    }
+
+    targetAction(item, entry, keepDetail = false) {
+        if (!entry.source && entry.region?.kind !== 'social') return null;
+        if (!this.canEdit() || !this.contentTab()) return null;
+        const view = this.visualEditor();
+        if (entry.source && liveSource(view, entry.source)) return this.sourceButton(entry.source, keepDetail);
+        if (entry.region?.kind !== 'social' || !['linkEmpty', 'linkFragment'].includes(item?.id)) return null;
+        const binding = this.snapshot.applications[entry.region.number - 1];
+        const control = componentEdit(view, binding, entry.href);
+        if (!control) return null;
+        const valid = () => componentEdit(this.visualEditor(), binding, entry.href) === control;
+        const edit = button(t('editApp'), () => this.goToContent(edit, valid, () => {
+            control.click();
+            return true;
+        }), 'pencil', 'review-action review-edit-app');
+        return edit;
+    }
+
+    appendPlace(container, item, entry, label) {
+        if (item.field && item.field !== 'template' && !entry.source && !entry.region) return;
+        const action = this.targetAction(item, entry);
+        container.append(part('place', 'span', this.place(entry)));
+        if (action) {
+            if (item.targets.length > 1) action.append(node('span', 'visually-hidden', ' · ' + label));
+            container.append(action);
+            return;
+        }
+        let hint;
+        if (entry.region?.kind === 'video' && item.id === 'frame-title') hint = t('video.admin');
+        else if (entry.source && this.snapshot?.mode === 'html') hint = t('visualMode');
+        else if (!item.detail.followUp) {
+            const unavailable = entry.source || (entry.region && !entry.region.kind.startsWith('doc_'));
+            hint = (unavailable ? t('noEdit') + ' ' : '') + t('askAdmin');
+        }
+        if (hint) container.append(part('hint', 'span', hint));
     }
 
     feature(item) {
@@ -860,17 +936,26 @@ export class EditorReview {
         advice.append(art, item.hint);
         card.append(title, advice);
         const actions = part('actions');
-        const target = item.targets.find(entry => entry.source) || item.targets.find(entry => entry.location);
-        if (target?.location) actions.append(this.locationButton(target.location, true));
-        if (target?.source) actions.append(this.sourceButton(target.source));
-        else if (this.origin(item)) actions.append(node('span', '', this.origin(item)));
         const edit = this.primaryAction(item.field);
-        if (edit) actions.append(this.editButton(item.field, edit));
+        if (item.targets.length > 1) {
+            const choose = button(t('choose'), () => this.showFinding(choose, item), 'list', 'review-action');
+            actions.append(choose);
+        } else {
+            const target = item.targets[0];
+            if (target?.location) actions.append(this.locationButton(target.location, true));
+            if (edit) actions.append(this.editButton(item.field, edit));
+            else if (target) {
+                actions.append(node('span', '', this.place(target)));
+                const action = this.targetAction(item, target);
+                if (action) actions.append(action);
+            }
+        }
         card.append(actions);
         return card;
     }
 
     showFinding(trigger, item) {
+        this.checkCurrent();
         const content = part('detail');
         this.appendFinding(content, item);
         this.showDetail(trigger, item.detail.title, content);
@@ -895,30 +980,36 @@ export class EditorReview {
     }
 
     appendFinding(content, item) {
-        this.appendResult(content, item.detail);
+        const field = item.field && item.field !== 'template';
+        const actions = field ? this.actions(item.field) : [];
+        const detail = item.canonicalHint ? { ...item.detail, recommendation: item.canonicalHint(actions[0]) } : item.detail;
+        this.appendResult(content, detail);
+        if (field && !this.stale) {
+            if (!actions.some(action => !action.detailOnly)) {
+                content.append(part('hint', 'p', t('unavailable') + ' ' + t('askAdmin')));
+            }
+            for (const action of actions) {
+                const destination = part('destination');
+                destination.append(part('place', 'span', action.tab.textContent.trim() + ' → ' + action.label),
+                    this.editButton(item.field, action));
+                content.append(destination);
+            }
+        }
         if (item.wcag) this.appendWcagTargets(content, item);
         else this.appendSeoTargets(content, item);
-        if (item.field === 'canonical' && this.stale) return;
-        if (item.field && item.field !== 'template') {
-            const actions = this.actions(item.field);
-            if (!actions.length) content.append(part('hint', 'p', t('unavailable')));
-            for (const action of actions) content.append(this.editButton(item.field, action));
-        }
     }
 
     appendSeoTargets(content, item) {
-        if (item.field === 'template' && !item.targets.length) content.append(part('hint', 'p', t('template')));
-        for (const entry of item.targets) {
+        if (item.field === 'template' && !item.targets.length) content.append(part('hint', 'p', t('generated') + '. ' + t('askAdmin')));
+        for (const [index, entry] of item.targets.entries()) {
             const target = part('target');
             if (entry.message && ['headingEmpty', 'headingOrder', 'linkEmpty', 'linkFragment'].includes(item.id)) {
                 target.append(node('p', '', entry.message));
             }
+            this.appendPlace(target, item, entry, (index + 1) + '. ' + entry.message);
             if (entry.location) target.append(this.locationButton(entry.location));
             if (entry.code) target.append(node('code', '', entry.code));
-            if (entry.source) {
-                target.append(part('hint', 'p', entry.source.line ? t('contentLine', entry.source.line) : t('content')),
-                    this.sourceButton(entry.source));
-            } else if (!entry.message || !item.field || item.field === 'template') target.append(part('hint', 'p', t('template')));
+            if (entry.source?.line) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
             content.append(target);
         }
     }
@@ -935,11 +1026,7 @@ export class EditorReview {
             const label = (multiple ? (index + 1) + '. ' : '') + (entry.label || t(fallback));
             const element = part('element');
             element.append(node('strong', '', label));
-            if (entry.source) {
-                const show = this.sourceButton(entry.source);
-                if (multiple) show.append(node('span', 'visually-hidden', ' · ' + label));
-                element.append(show);
-            } else if (!item.field) element.append(part('hint', 'span', t('generated')));
+            this.appendPlace(element, item, entry, label);
             if (entry.expected) element.append(part('expected', 'span', entry.expected));
             elements.append(element);
 
@@ -959,7 +1046,6 @@ export class EditorReview {
         }
         if (elements.childElementCount) content.append(elements);
         if (item.detail.followUp) content.append(node('p', '', item.detail.followUp));
-        else if (!item.detail.steps && !item.field) content.append(part('hint', 'p', t('askAdmin')));
         const url = httpUrl(item.helpUrl);
         if (url?.hostname === 'dequeuniversity.com') {
             const help = part('help', 'a', t('help'));
@@ -979,17 +1065,49 @@ export class EditorReview {
     }
 
     sourceButton(source, keepDetail = false) {
-        const show = button(t('showElement'), () => {
-            if (!keepDetail && !this.sheet.hidden) this.hideDetail();
-            if (!this.focusSource(source) && keepDetail) this.hideDetail();
-        }, 'focus-2', 'review-action review-focus-source');
-        show.disabled = this.stale;
+        const valid = () => liveSource(this.visualEditor(), source);
+        const show = button(t('showElement'), () => this.goToContent(show, valid, () => this.focusSource(source), keepDetail),
+            'focus-2', 'review-action review-focus-source');
         return show;
+    }
+
+    unavailableTarget(trigger, key) {
+        if (this.stale) return;
+        this.setStatus(key, 'alert-triangle');
+        if (this.sheet.contains(trigger)) {
+            const message = part('hint', 'p', t(key) + ' ' + t('askAdmin'));
+            message.setAttribute('role', 'status');
+            message.tabIndex = -1;
+            trigger.replaceWith(message);
+            message.focus();
+        } else trigger.focus({ preventScroll: true });
+    }
+
+    goToContent(trigger, available, activate, keepDetail = false) {
+        this.cancelFocus();
+        const tab = this.contentTab();
+        const valid = () => trigger.isConnected && this.checkCurrent() && tab && tab === this.contentTab() && available();
+        const unavailable = () => this.unavailableTarget(trigger, 'elementUnavailable');
+        if (!valid()) return unavailable();
+        this.onTab(tab, () => {
+            if (!valid() || !tab.classList.contains('active') || !activate()) return unavailable();
+            if (!keepDetail && !this.sheet.hidden) this.hideDetail(false);
+        });
+    }
+
+    onTab(tab, focus) {
+        if (tab.classList.contains('active')) return focus();
+        this.pendingTab = tab;
+        $(tab).one('shown.bs.tab.editorReview', () => {
+            this.focusFrame = window.requestAnimationFrame(focus);
+        });
+        tab.click();
     }
 
     searchPreview(snippet, metadata, snippetCount) {
         const preview = part('snippet');
         const site = button('', () => {
+            this.checkCurrent();
             const content = part('detail');
             for (const item of metadata) {
                 content.append(part('topic', 'h4', item.detail.title));
@@ -1044,8 +1162,8 @@ export class EditorReview {
     }
 
     actions(field) {
-        if (field === 'canonical' && this.stale) return [];
-        return reviewActions(this.editor, this.modal, field, this.snapshot || {}, this.snippet || {});
+        if (!field || field === 'template' || !this.canEdit()) return [];
+        return reviewActions(this.editor, this.modal, field, this.snapshot, this.snippet || {});
     }
 
     primaryAction(field) {
@@ -1063,16 +1181,10 @@ export class EditorReview {
     focusField(field, name, trigger) {
         this.cancelFocus();
         const resolve = () => {
-            if (field === 'canonical' && (this.busy || !trigger.isConnected || !this.matchesSnapshot())) return null;
-            if (this.snapshot?.docId !== this.editor.currentJson?.docId ||
-                (this.editor.fields().includes('tempId') && this.snapshot.tempId !== this.editor.get('tempId'))) return null;
+            if (!trigger.isConnected || !this.checkCurrent()) return null;
             return this.actions(field).find(target => target.name === name);
         };
-        const unavailable = () => {
-            this.setStatus('unavailable', 'alert-triangle');
-            if (!this.sheet.hidden) this.hideDetail();
-            else trigger.focus({ preventScroll: true });
-        };
+        const unavailable = () => this.unavailableTarget(trigger, 'unavailable');
         const target = resolve();
         if (!target) return unavailable();
         const focus = () => {
@@ -1086,11 +1198,7 @@ export class EditorReview {
             this.highlightTimer = setTimeout(() => this.cancelFocus(), 2000);
         };
         if (target.pane.classList.contains('active')) return focus();
-        this.pendingTab = target.tab;
-        $(target.tab).one('shown.bs.tab.editorReview', () => {
-            this.focusFrame = window.requestAnimationFrame(focus);
-        });
-        target.tab.click();
+        this.onTab(target.tab, focus);
     }
 
     highlightPhrase(element, source, root) {
@@ -1143,29 +1251,31 @@ export class EditorReview {
      */
     focusSource(source) {
         try {
-            if (this.stale || JSON.stringify(reviewSnapshot(this.editor)) !== this.lastSnapshot) {
-                this.markStale(); this.refresh.focus(); return;
-            }
-            const tab = this.modal.querySelector(`[id$="-${this.table.DATA.id}-content-tab"]`);
-            if (tab && !tab.classList.contains('active')) tab.click();
-            const wjeditor = this.editor.field('data').s.opts.wjeditor;
-            const pb = wjeditor.editingMode === 'pageBuilder';
-            const frame = document.getElementById(`${wjeditor.options.fieldid}-pageBuilderIframe`);
-            const doc = pb ? frame?.contentDocument : wjeditor.ckEditorInstance?.document?.$;
-            const root = pb ? doc?.querySelector('#wjInline-docdata,[data-wjappfield="doc_data"]') : wjeditor.ckEditorInstance?.editable()?.$;
-            if (!root || (!pb && wjeditor.ckEditorInstance.mode !== 'wysiwyg')) {
-                this.status.textContent = t('visualMode'); return;
-            }
-            const matches = [...root.querySelectorAll(source.tag)].filter(element => signature(element) === source.signature);
-            const element = matches[source.occurrence];
-            if (!element) { this.status.textContent = t('elementUnavailable'); return; }
+            const view = this.visualEditor();
+            const element = liveSource(view, source);
+            if (!element) return false;
+            const { root, pb, ck } = view;
             if (source.range) return this.highlightPhrase(element, source, root);
             element.scrollIntoView({ block: 'center', behavior: 'instant' });
             if (!pb) {
-                const ck = wjeditor.ckEditorInstance;
                 ck.focus();
                 const target = new window.CKEDITOR.dom.element(element);
-                if (element.matches('img,table,input,select,textarea,button,iframe,video,audio')) ck.getSelection().selectElement(target);
+                if (element.matches('img')) {
+                    // Dragresize injects handles into the HTML both on selection and after undo snapshots.
+                    // Suppress only these synchronous notifications for this programmatic image selection.
+                    const skipResize = event => {
+                        if (ck.getSelection()?.getStartElement()?.$ === element) event.stop();
+                    };
+                    ck.on('selectionChange', skipResize, null, null, 1);
+                    ck.on('afterUndoImage', skipResize, null, null, 1);
+                    try {
+                        ck.getSelection().selectElement(target);
+                        ck.selectionChange(true);
+                    } finally {
+                        ck.removeListener('selectionChange', skipResize);
+                        ck.removeListener('afterUndoImage', skipResize);
+                    }
+                } else if (element.matches('table,input,select,textarea,button,iframe,video,audio')) ck.getSelection().selectElement(target);
                 else {
                     const range = ck.createRange();
                     range.selectNodeContents(target);

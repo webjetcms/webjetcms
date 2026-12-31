@@ -38,6 +38,7 @@ import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.tags.WriteTag;
 import sk.iway.iwcm.test.SerializingMockHttpSession;
 import sk.iway.iwcm.users.UserGroupsDB;
 import sk.iway.iwcm.users.UsersDB;
@@ -260,10 +261,12 @@ class PreviewControllerTest {
         request.setParameter("review", second);
         assertEquals("forward:/showdoc.do", controller.preview(request, new MockHttpServletResponse()));
         DocDetails rendered = (DocDetails) request.getAttribute("ShowdocAction.showDocData");
+        assertEquals(second, request.getAttribute(WriteTag.REVIEW_ID));
         assertEquals(marked.getData(), rendered.getData());
         assertNotNull(rendered.getEditorFields());
         request.removeParameter("review");
         assertEquals("forward:/showdoc.do", controller.preview(request, new MockHttpServletResponse()));
+        assertNull(request.getAttribute(WriteTag.REVIEW_ID));
         assertEquals("<p>Unsaved preview content</p>", ((DocDetails) request.getAttribute("ShowdocAction.showDocData")).getData());
     }
 

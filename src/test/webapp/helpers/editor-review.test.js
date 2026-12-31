@@ -40,18 +40,19 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     window.clearInterval = id => intervals.delete(id);
     $.ajax = options => { const deferred = $.Deferred(); deferred.abort = () => deferred.reject(new Error('abort')); requests.push({ options, deferred }); return deferred; };
     const context = vm.createContext({ window, document: window.document, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer,
-        URL, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
+        URL, TextDecoder, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
         clearInterval: window.clearInterval, ResizeObserver: class { observe() {} disconnect() {} },
-        loadParserForTest: async () => parser,
+        loadParserForTest: async () => { root.innerHTML = editor.get('data'); return parser; },
         loadAxeForTest: async () => ({ default: frameWindow => frameWindow.axe }),
         loadAxeLocaleForTest: async language => ({ default: require(path.join(sourceRoot, `pages/web-pages-list/review-locales/${language}.json`)) }),
-        WJ: { translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
+        WJ: { hasPermission: () => true, translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
     });
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, parseKeyphrases, phraseRange}); }`, context);
     const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, t: reviewText}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
+    vm.runInContext(`{ ${moduleSource('review-targets')}; Object.assign(this, {reviewRegions, signature, visualEditor, bindSources, liveSource, bindApplications, componentEdit}); }`, context);
     const source = moduleSource('editor-review')
         .replace(/import\(\/\* webpackChunkName: "editor-review-parser" \*\/ 'parse5'\)/, 'loadParserForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-engine'\)/, 'loadAxeForTest()')
@@ -60,14 +61,18 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     vm.runInContext(`{ ${source}; Object.assign(this, {EditorReview, previewHtml, reviewSnapshot, markReviewSource, reviewLocations, reviewAxeLocale, WCAG_TAGS}); }`, context);
     const review = new context.EditorReview({ EDITOR: editor, DATA: { id: 'pages', url: '/admin/rest/web-pages' }, hasPermission: () => true });
     review.mount();
+    const root = window.document.createElement('div');
+    review.body.innerHTML = '<button id="pills-dt-pages-content-tab" class="active">Content</button>';
+    review.body.append(root);
+    editor.field('data').s.opts.wjeditor = { editingMode: '', ckEditorInstance: { mode: 'wysiwyg', editable: () => ({ $: root }) } };
     const engine = { configure() {}, run: async () => ({ violations: [], incomplete: [], passes: [] }) };
     review.loadFrame = async () => {
         review.frame = { contentWindow: { axe: engine }, remove() {} };
-        return { doc: preview.window.document, html: preview.serialize() };
+        return { doc: preview.window.document, ...context.reviewRegions(preview.serialize(), previewResponse.reviewId) };
     };
     t.after(() => { review.dispose(); window.close(); preview.window.close(); });
     const analyze = options => context.analyzeSeo(preview.window.document, { pageUrl: 'https://public.test/page/', ...options });
-    return { ...context, editor, review, requests, preview: preview.window.document, analyze, intervals, engine };
+    return { ...context, root, editor, review, requests, preview: preview.window.document, analyze, intervals, engine };
 }
 
 function openFinding(f, id) {
@@ -337,7 +342,7 @@ test('SEO and WCAG report the actual link, distinguishing content and applicatio
         assert.match(targets[0].querySelector('button[aria-haspopup="dialog"]').textContent, /previewLine\.js 4/);
         assert.ok(elements[0].querySelector('.review-focus-source'));
         assert.match(targets[1].textContent, /previewLine\.js 5/);
-        assert.match(elements[1].textContent, rule === 'link-name' ? /generated\.js/ : /template\.js/);
+        assert.match(elements[1].textContent, /generated\.js/);
         assert.ok(targets[1].querySelector('button[aria-haspopup="dialog"]'));
         assert.equal(elements[1].querySelector('.review-focus-source'), null);
         for (const target of targets) assert.equal(target.querySelector('code').textContent, link);
@@ -355,7 +360,7 @@ test('Preview source uses the last checked document and highlights the exact tag
     const doc = new f.DOMParser().parseFromString(f.previewHtml(html, 'https://public.test/page/'), 'text/html');
     f.review.loadFrame = async () => {
         f.review.frame = { contentWindow: { axe: f.engine }, remove() {} };
-        return { doc, html, injectedBase: doc.head.querySelector('base') };
+        return { doc, ...f.reviewRegions(html, previewResponse.reviewId), injectedBase: doc.head.querySelector('base') };
     };
     // JSDOM lacks native dialog and scrolling support. Browser tests cover focus and visibility.
     f.window.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
@@ -450,12 +455,12 @@ test('A hidden ancestor outside main excludes headings and phrase targets withou
     assert.equal(seo.metrics.words, 3);
 });
 
-test('An empty H1 has one actionable finding with the original preview and content lines', t => {
+test('An empty H1 has one actionable finding with the original preview and content lines', async t => {
     const f = fixture(t);
     for (const content of ['', '&nbsp;<br>', '<span hidden="">Pokus</span>']) {
         const marked = f.markReviewSource(`<p>Text článku.</p>\n<h1>${content}</h1>`, parser);
         f.preview.querySelector('main').innerHTML = '\n' + marked.html;
-        const locations = f.reviewLocations(f.preview, f.preview.documentElement.outerHTML, parser);
+        f.editor.field('data').get = () => `<p>Text článku.</p>\n<h1>${content}</h1>`;
         for (const keyphrase of ['', 'pokus']) {
             const seo = f.analyze({ keyphrase });
             const headings = seo.issues.filter(i => i.id.startsWith('heading'));
@@ -465,7 +470,8 @@ test('An empty H1 has one actionable finding with the original preview and conte
                 assert.equal(seo.issues.find(i => i.id === 'phraseHeading').status, 'review');
                 assert.equal(seo.overview.phraseCount[0].matches.length, 0);
             }
-            f.review.render(seo, null, locations, marked.sources);
+            f.review.phrase.value = keyphrase;
+            await check(f);
             assert.equal(f.review.results.querySelector('[data-rule^="headingMain"]'), null);
             // Missing description and canonical URL, one empty heading and optionally four phrase checks.
             assert.equal(f.review.counts.seo, keyphrase ? 7 : 3);
@@ -474,6 +480,7 @@ test('An empty H1 has one actionable finding with the original preview and conte
             assert.equal(sheet.querySelector('code').textContent, `<h1>${content}</h1>`);
             assert.equal(sheet.querySelector('.wj-editor-review__location').textContent, f.t('previewLine', 3));
             assert.ok(sheet.textContent.includes(f.t('contentLine', 2)));
+            assert.match(sheet.textContent, /content\.js/);
             assert.ok(sheet.querySelector('.review-focus-source'));
             f.review.hideDetail();
         }
@@ -853,7 +860,7 @@ test('A regular canonical row explains the actual fragment as text and preserves
     assert.equal(f.q.control.value, value);
 });
 
-test('Unavailable, repurposed or unrelated Q fields keep the template fallback and preview location', async t => {
+test('Unavailable, repurposed or unrelated Q fields keep the unknown origin fallback and preview location', async t => {
     const f = canonicalFixture(t);
     const definition = f.editor.currentJson.editorFields.fieldsDefinition[0];
     const label = f.q.field.querySelector('label');
@@ -866,7 +873,7 @@ test('Unavailable, repurposed or unrelated Q fields keep the template fallback a
         assert.equal(f.review.results.querySelector('[data-field=fieldQ]'), null, key);
         const sheet = openFinding(f, 'canonicalInvalid');
         assert.equal(sheet.querySelector('[data-field]'), null, key);
-        assert.match(sheet.textContent, /template/);
+        assert.match(sheet.textContent, /generated/);
         assert.ok(sheet.querySelector('.wj-editor-review__location'));
         f.review.hideDetail();
         object[key] = original;
@@ -1571,7 +1578,7 @@ test('Rechecking updates the active filter, units and search preview subtotal to
 
 test('Priority ranks severity, direct access and document order, and chooses one new feature on each check', async t => {
     const f = fixture(t, '<main><iframe></iframe><img><a href="#missing">Link</a><button></button><button></button></main>');
-    f.preview.querySelector('button').setAttribute('data-wj-review-node', '3');
+    f.preview.querySelector('button').setAttribute('data-wj-review-node', '4');
     const rule = (id, impact, selector) => ({ id, impact, help: id, nodes: [...f.preview.querySelectorAll(selector)].map(element => ({ element })) });
     const violations = [
         rule('custom-check', 'moderate', 'main'), rule('image-alt', 'serious', 'img'), rule('frame-title', 'serious', 'iframe'),
@@ -2020,4 +2027,193 @@ test('Generated phrase matches keep their context without a misleading jump', as
     f.review.results.querySelector('button[data-metric=phraseCount]').click();
     assert.equal(f.review.sheet.querySelector('mark').textContent, 'Generated');
     assert.equal(f.review.sheet.querySelector('.review-focus-source'), null);
+});
+
+function region(key, body) {
+    const marker = 'wj-review:' + previewResponse.reviewId + ':' + key;
+    return '<!--' + marker + '-->' + body + '<!--/' + marker + '-->';
+}
+
+test('Review regions preserve offsets and reject missing, duplicated, crossed and foreign boundaries', t => {
+    const f = fixture(t);
+    const parse = html => f.reviewRegions(html, previewResponse.reviewId);
+    const article = '<p data-wj-review-node="0">Article</p>\r\n';
+    const video = region('video-1', '<iframe></iframe>');
+    const header = region('doc_header', '<button></button>');
+    const result = parse(header + article + video);
+    assert.equal(result.html, '<button></button>' + article + '<iframe></iframe>');
+    assert.equal(result.source, '<button></button><p>Article</p>\n<iframe></iframe>');
+    assert.equal(result.regions.length, 2);
+    const { start, end } = result.regions[1];
+    assert.equal(result.source.slice(start, end), '<iframe></iframe>');
+    for (const html of [video + video, video.slice(1), video.slice(0, -1), region('doc_footer', video),
+        video.replaceAll(previewResponse.reviewId, 'another-review')]) assert.equal(parse(html).regions.length, 0);
+});
+
+test('Two identical embeds, a hand-written frame and template controls keep separate WCAG instructions', async t => {
+    const iframe = '<iframe src="https://www.youtube.com/embed/example"></iframe>';
+    const include = '!INCLUDE(/components/video/video_player.jsp, file="example")!';
+    const f = fixture(t, include + iframe + include);
+    const button = '<button aria-controls="search">Search</button>';
+    f.preview.body.innerHTML = region('doc_header', '<nav>' + button.repeat(2) + '</nav>') +
+        region('video-1', iframe) + f.markReviewSource(iframe).html + region('video-2', iframe) + iframe;
+    const nodes = selector => [...f.preview.querySelectorAll(selector)].map(element => ({ element }));
+    f.engine.run = async () => ({ violations: [{ id: 'frame-title', nodes: nodes('iframe') }],
+        incomplete: [{ id: 'aria-valid-attr-value', nodes: nodes('button') }] });
+    await check(f);
+    const card = f.review.results.querySelector('.wj-editor-review__feature');
+    assert.equal(card.querySelector('.review-focus-source,.wj-editor-review__location'), null);
+    const choose = card.querySelector('.wj-editor-review__actions button');
+    choose.click();
+    const sheet = f.review.sheet;
+    const rows = [...sheet.querySelectorAll('.wj-editor-review__element')];
+    assert.deepEqual(rows.map(row => row.querySelector('.wj-editor-review__place').textContent),
+        ['video', 'content', 'video', 'generated'].map(key => f.t(key)));
+    for (const row of [rows[0], rows[2]]) {
+        assert.match(row.textContent, /video.admin/);
+        assert.equal(row.querySelector('button'), null);
+    }
+    assert.ok(rows[1].querySelector('.review-focus-source'));
+    assert.equal(sheet.querySelector('details').open, false);
+    assert.doesNotMatch(f.review.previewSource, /wj-review/);
+    f.review.hideDetail();
+    assert.equal(f.document.activeElement, choose);
+    const menu = openFinding(f, 'aria-valid-attr-value');
+    assert.equal(menu.querySelectorAll('.wj-editor-review__element .wj-editor-review__place').length, 2);
+    assert.match(menu.textContent, /template.*menu.search.*template.*menu.search/);
+    assert.match(menu.textContent, /status.review/);
+    assert.equal(menu.querySelector('.review-focus-source'), null);
+});
+
+test('Repeated links bind only their original live elements and reject replacement during tab activation', async t => {
+    const link = '<a href="#">Identical</a>';
+    const f = fixture(t, link.repeat(2));
+    f.preview.body.innerHTML = f.markReviewSource(link.repeat(2)).html + region('app-1', link) + link;
+    await check(f);
+    const sheet = openFinding(f, 'linkEmpty');
+    const rows = [...sheet.querySelectorAll('.wj-editor-review__target')];
+    assert.deepEqual(rows.map(row => row.querySelector('.wj-editor-review__place').textContent),
+        ['content', 'content', 'app', 'generated'].map(key => f.t(key)));
+    const [first, second] = sheet.querySelectorAll('.review-focus-source');
+    assert.notEqual(first.textContent, second.textContent);
+    let selected;
+    f.review.focusSource = source => { selected = source.live; return true; };
+    second.click();
+    assert.equal(selected, f.root.lastElementChild);
+    selected = null;
+    const tab = f.document.querySelector('#pills-dt-pages-content-tab');
+    tab.classList.remove('active');
+    f.window.requestAnimationFrame = callback => callback();
+    tab.onclick = () => {
+        tab.classList.add('active');
+        f.root.lastElementChild.replaceWith(f.root.lastElementChild.cloneNode(true));
+        f.$(tab).trigger('shown.bs.tab');
+    };
+    openFinding(f, 'linkEmpty').querySelectorAll('.review-focus-source')[1].click();
+    assert.equal(selected, null);
+    assert.match(f.review.status.textContent, /elementUnavailable/);
+    assert.ok(sheet.querySelector('code'));
+    f.review.hideDetail();
+    assert.equal(openFinding(f, 'linkEmpty').querySelectorAll('.review-focus-source').length, 1);
+    f.review.hideDetail();
+    f.review.table.hasPermission = () => false;
+    assert.equal(openFinding(f, 'linkEmpty').querySelector('.review-focus-source'), null);
+    assert.ok(sheet.querySelector('.wj-editor-review__location'));
+});
+
+test('HTML mode explains the visual editor before activation and duplicated content markers lose their targets', async t => {
+    const f = fixture(t, '<h1></h1>');
+    f.editor.field('data').s.opts.wjeditor.editingMode = 'html';
+    const marked = f.markReviewSource('<h1></h1>').html;
+    f.preview.body.innerHTML = marked;
+    await check(f);
+    const sheet = openFinding(f, 'headingEmpty');
+    assert.match(sheet.textContent, /content\.js.*visualMode/);
+    assert.equal(sheet.querySelector('.review-focus-source'), null);
+    f.review.hideDetail();
+    f.preview.body.innerHTML = marked.repeat(2);
+    await check(f);
+    assert.doesNotMatch(openFinding(f, 'headingEmpty').textContent, /visualMode|contentLine/);
+    f.review.hideDetail();
+    f.preview.body.innerHTML = '<p>No heading</p>';
+    await check(f);
+    assert.equal(openFinding(f, 'headingMain').querySelector('.wj-editor-review__place,.review-focus-source'), null);
+});
+
+test('Field paths and source actions expire together for changed documents, replaced controls and revoked permissions', async t => {
+    const f = descriptionFixture(t);
+    f.editor.set('htmlData', 'Annotation text');
+    f.meta.content = 'Annotation text';
+    await check(f);
+    const detail = () => {
+        f.review.results.querySelector('.review-site').click();
+        return f.review.sheet;
+    };
+    assert.match(detail().textContent, /Tab htmlData → Annotation.*editPerex.*Tab fieldS → SEO description.*createDescription/);
+    f.review.hideDetail();
+    f.perex.control.replaceWith(f.perex.control.cloneNode());
+    assert.equal(detail().querySelector('[data-field=htmlData]'), null);
+    assert.ok(f.review.sheet.querySelector('[data-field=fieldS]'));
+    f.review.hideDetail();
+    f.WJ.hasPermission = () => false;
+    assert.equal(detail().querySelector('[data-field]'), null);
+    f.review.hideDetail();
+    f.WJ.hasPermission = () => true;
+    f.editor.currentJson = { ...f.editor.currentJson };
+    assert.equal(detail().querySelector('[data-field]'), null);
+    assert.ok(f.review.sheet.querySelector('code'));
+});
+
+test('An inaccessible canonical field loses both its action and the field-specific recommendation', async t => {
+    const f = canonicalFixture(t);
+    await check(f);
+    f.q.control.readOnly = true;
+    const sheet = openFinding(f, 'canonicalInvalid');
+    assert.doesNotMatch(sheet.textContent, /canonicalFieldFragment|editCanonical/);
+    assert.match(sheet.textContent, /canonicalFragment.*#uvod.*unavailable.*askAdmin/);
+    assert.ok(sheet.querySelector('.wj-editor-review__location'));
+});
+
+test('Only an existing, permitted social link editor with the matching URL setting can be opened', t => {
+    const f = fixture(t);
+    const ck = f.editor.field('data').s.opts.wjeditor.ckEditorInstance;
+    f.window.getCkEditorInstance = () => ck;
+    f.window.CKEDITOR = { TRISTATE_DISABLED: 0 };
+    ck.document = { $: f.document };
+    ck.getCommand = () => ({ state: 2 });
+    const view = { root: f.root, ck };
+    const include = '!INCLUDE(/components/app-social_icon/social_icon.jsp, facebook_url="Iw==")!';
+    const buttons = [];
+    for (let i = 0; i < 2; i++) {
+        const frame = f.document.createElement('iframe');
+        frame.className = 'wj_component';
+        frame.dataset.ckeRealelement = encodeURIComponent('<article>' + include + '</article>');
+        frame.src = '/admin/skins/webjet8/ckeditor/dist/plugins/webjetcomponents/component_preview.jsp';
+        f.root.append(frame);
+        frame.contentWindow.parentNode = frame;
+        const button = frame.contentDocument.createElement('a');
+        button.className = 'inlineComponentButton';
+        const wrapper = frame.contentDocument.createElement('div');
+        wrapper.className = 'inlineComponentEdit';
+        wrapper.append(button);
+        frame.contentDocument.append(wrapper);
+        buttons.push(button);
+    }
+    const bindings = f.bindApplications(view, include.repeat(2).replaceAll('"', '&quot;'));
+    const resolve = () => f.componentEdit(view, bindings[1], '#');
+    assert.equal(f.componentEdit(view, bindings[0], '#'), buttons[0]);
+    assert.equal(resolve(), buttons[1]);
+    assert.equal(f.componentEdit(view, bindings[1], '#missing'), null);
+    assert.equal(f.bindApplications(view, include).length, 0);
+    f.WJ.hasPermission = () => false;
+    assert.equal(resolve(), null);
+    f.WJ.hasPermission = () => true;
+    ck.readOnly = true;
+    assert.equal(resolve(), null);
+    ck.readOnly = false;
+    f.window.getCkEditorInstance = () => ({});
+    assert.equal(resolve(), null);
+    f.window.getCkEditorInstance = () => ck;
+    bindings[1].frame.replaceWith(bindings[1].frame.cloneNode());
+    assert.equal(resolve(), null);
 });
