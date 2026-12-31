@@ -118,23 +118,27 @@
         &__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 13px; }
         // Match the form statistics cards, with a compact label and counter.
         .review-tile {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            gap: 3px;
             min-height: 60px;
-            padding: 8px 4px;
+            padding: 6px 3px;
             border: 1px solid transparent;
             background: var(--tint);
             color: var(--accent);
             line-height: 1.2;
             box-shadow: 0 2px 6px #0000000d;
-            &[data-filter=error] { --accent: #790011; --tint: #ffd6d7; --glyph: #ffb3b5; }
-            &[data-filter=manual] { --accent: #4a3600; --tint: #ffdaa3; --glyph: #f6be3f; }
-            &[data-filter=seo] { --accent: #003289; --tint: #d9deff; --glyph: #b8c3ff; }
-            .ti { font-size: 30px; color: var(--glyph); }
-            > span { display: grid; min-width: 45px; gap: 2px; font-size: 12px; letter-spacing: .015em; }
+            &[data-filter=error] { --accent: #790011; --tint: #ffd6d7; }
+            &[data-filter=manual] { --accent: #4a3600; --tint: #ffdaa3; }
+            &[data-filter=seo] { --accent: #003289; --tint: #d9deff; }
+            > span { display: flex; align-items: center; justify-content: center; gap: 5px; }
+            .ti { font-size: 21px; opacity: .75; }
             b { font-size: 21px; line-height: 1.08; letter-spacing: -.4px; }
+            small { text-align: center; font-size: 12px; }
             &[aria-pressed=true], &:hover:not(:disabled) {
                 background: var(--tint);
                 border-color: currentColor;
-                .ti { color: inherit; }
+                .ti { opacity: 1; }
             }
             &[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
         }
@@ -146,7 +150,7 @@
             margin: 8px 0 -4px;
             color: $quiet;
             font-size: 12px;
-            .review-action { flex-direction: row-reverse; font-size: 12px; }
+            .review-action { flex-direction: row-reverse; flex-shrink: 0; font-size: 12px; }
         }
         &__results, &__sheet {
             overflow-y: auto;
@@ -210,6 +214,9 @@
             font-weight: 700;
             line-height: 20px;
             text-align: center;
+        }
+        &__finding, .review-title, .review-site {
+            .wj-editor-review__count { flex-shrink: 0; max-width: 48%; }
         }
         &__finding {
             display: flex;
@@ -365,12 +372,10 @@
             font-size: 12px;
             color: $text;
             gap: 7px;
-            flex-wrap: wrap;
-            row-gap: 2px;
             justify-content: flex-start;
             min-height: 24px;
-            margin-block: -4px;
-            small { color: $quiet; margin-left: auto; font-size: 12px; }
+            > span:first-of-type { flex: 1; }
+            small { display: block; color: $quiet; font-size: 12px; }
             .ti { color: $quiet; }
             .ti-chevron-right { font-size: 12px; margin-left: -5px; }
         }
@@ -634,14 +639,13 @@
             &__header { padding-inline: 9px; }
             &__heading { gap: 2px; h2 { font-size: 17px; } }
             &__results { padding: 8px; }
-            .review-tile { gap: 4px; padding-inline: 2px; .ti { font-size: 24px; } > span { min-width: 0; } }
+            .review-tile { padding-inline: 2px; }
             &__footer { padding-inline: 7px; .review-refresh, .review-key { padding-inline: 6px; } }
             &__art { transform: scale(.8) rotate(-8deg); margin-inline: 5px 0; }
         }
         @container (max-width: 280px) {
-            &__art, &__heading h2 .ti, .review-tile .ti, .review-refresh .ti { display: none; }
+            &__art, &__heading h2 .ti, .review-refresh .ti { display: none; }
             &__feature p { min-height: 0; }
-            .review-tile { text-align: center; }
             &__footer .review-key { max-width: 100%; }
         }
         @media (max-height: 500px), (max-width: 575.98px) {

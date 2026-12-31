@@ -217,18 +217,24 @@ export class EditorReview {
         this.filters.setAttribute('role', 'group');
         this.filters.setAttribute('aria-label', t('filters'));
         for (const [key, symbol] of [['error', 'alert-circle'], ['manual', 'eye'], ['seo', 'bulb']]) {
-            const tile = button('', () => this.applyFilter(this.filter === key ? null : key), symbol, 'review-tile');
+            const tile = button('', () => this.applyFilter(this.filter === key ? null : key), null, 'review-tile');
             tile.dataset.filter = key;
             tile.setAttribute('aria-pressed', 'false');
-            const copy = node('span');
-            copy.append(node('span', '', t('filter.' + key)), node('b'));
-            tile.append(copy);
+            const action = t('filter.' + key);
+            const glyph = icon('ti-' + symbol);
+            glyph.title = action;
+            const total = node('span');
+            total.append(glyph, node('span', 'visually-hidden', action + ' '), node('b'));
+            tile.append(total, node('small'));
             this.filters.append(tile);
         }
         this.filterNote = part('filter-note');
-        this.filterNote.setAttribute('aria-live', 'polite');
+        const hint = node('span');
+        hint.id = this.panel.id + '-filter-hint';
+        hint.setAttribute('aria-live', 'polite');
+        this.filters.setAttribute('aria-describedby', hint.id);
         this.filterNote.hidden = true;
-        this.filterNote.append(node('span'), button(t('all'), () => {
+        this.filterNote.append(hint, button(t('all'), () => {
             this.filters.querySelector('[aria-pressed="true"]').focus();
             this.applyFilter(null);
         }, 'x', 'review-action'));
@@ -355,7 +361,7 @@ export class EditorReview {
 
     showInfo() {
         const content = part('detail');
-        for (const key of ['scope', 'wcagScope', 'manualHint', 'seoHint', 'countsHint']) content.append(node('p', '', t(key)));
+        for (const key of ['scope', 'wcagScope', 'manualHint', 'seoHint', 'countsHint', 'seoCountsHint']) content.append(node('p', '', t(key)));
         this.showDetail(this.info, t('info'), content);
     }
 
@@ -624,18 +630,24 @@ export class EditorReview {
     applyFilter(key) {
         this.filter = key;
         for (const tile of this.filters.children) {
-            const name = tile.dataset.filter;
-            tile.setAttribute('aria-pressed', String(name === key));
-            tile.querySelector('b').textContent = this.counts[name];
+            tile.setAttribute('aria-pressed', String(tile.dataset.filter === key));
         }
-        this.filterNote.hidden = !key;
-        this.filterNote.firstChild.textContent = key ? t('filtered', this.counts[key]) : '';
+        this.filterNote.firstChild.textContent = t(key ? 'filtered' : 'filterHint');
+        this.filterNote.querySelector('button').hidden = !key;
         for (const section of this.results.querySelectorAll('[data-section]')) {
             section.hidden = !!key && section.dataset.section !== key;
         }
         this.empty.hidden = this.stale || this.partial || (key ? this.counts[key] > 0 : Object.values(this.counts).some(count => count > 0));
         this.empty.textContent = t(key ? 'empty' : 'success');
         this.results.scrollTop = 0;
+    }
+
+    unit(key, count) {
+        return t('unit.' + key + '.' + this.plurals.select(count));
+    }
+
+    countLabel(key, count) {
+        return count + ' ' + this.unit(key, count);
     }
 
     section(key, count, symbol, side) {
@@ -667,7 +679,15 @@ export class EditorReview {
         const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headerWarning } = result;
         this.counts = counts;
         this.partial = wcagFailed || seoFailed || !!headerWarning;
+        this.plurals = new Intl.PluralRules(window.userLng === 'cz' ? 'cs' : window.userLng || 'sk');
+        for (const tile of this.filters.children) {
+            const key = tile.dataset.filter;
+            const unavailable = (key === 'manual' && wcagFailed) || (key === 'seo' && seoFailed);
+            tile.querySelector('b').textContent = unavailable ? '–' : counts[key];
+            tile.querySelector('small').textContent = unavailable ? t('status.unknown') : this.unit(key, counts[key]);
+        }
         this.filters.hidden = false;
+        this.filterNote.hidden = false;
         this.results.replaceChildren();
         if (wcagFailed) this.results.append(part('failure', 'p', t('wcagFailed')));
         if (seoFailed) this.results.append(part('failure', 'p', t('seoFailed')));
@@ -682,12 +702,12 @@ export class EditorReview {
             error.slice(1).forEach(item => bucket.append(this.row(item, 'error')));
         }
         if (manual.length) {
-            const bucket = this.section('manual', counts.manual, 'eye');
+            const bucket = this.section('manual', this.countLabel('rule', counts.manual), 'eye');
             manual.forEach(item => bucket.append(this.row(item, 'review')));
         }
         if (snippet) {
             const bucket = this.section('seo', counts.seo, 'search');
-            bucket.append(this.searchPreview(snippet, result.metadata));
+            bucket.append(this.searchPreview(snippet, result.metadata, result.snippetCount));
             tips.forEach(item => bucket.append(this.row(item, 'review')));
         }
         // axe passes refer to individual nodes. A rule can also fail elsewhere on the page.
@@ -795,6 +815,15 @@ export class EditorReview {
         return summary;
     }
 
+    // WCAG counts one rule even for multiple elements. SEO counts grouped findings, not targets.
+    appendGroupCount(container, item) {
+        const link = item.id === 'linkEmpty' || item.id === 'linkFragment';
+        const count = item.wcag && !item.seo ? item.targets.length : item.count;
+        if (count < 2 && !link) return;
+        const unit = item.wcag ? (item.menuButtons ? 'button' : 'element') : (link ? 'link' : 'finding');
+        container.append(part('count', 'span', this.countLabel(unit, count)));
+    }
+
     row(item, category) {
         const row = button('', () => this.showFinding(row, item), category === 'pass' ? 'circle-check' : item.icon,
             'wj-editor-review__finding is-' + category);
@@ -802,11 +831,10 @@ export class EditorReview {
         const copy = part('copy', 'span');
         copy.append(node('span', 'visually-hidden', verdictText(item.detail.status) + '. '), node('strong', '', item.title));
         if (item.menuButtons) copy.lastChild.append(part('compact', 'span', ' · ARIA'));
-        const count = Math.max(item.count, item.targets.length);
         const hint = item.hint || this.origin(item);
         if (hint && category !== 'pass') copy.append(node('small', '', hint));
         row.append(copy);
-        if (count > 1 && !item.wcag) row.append(part('count', 'span', count));
+        this.appendGroupCount(row, item);
         row.append(icon('ti-chevron-right'));
         return row;
     }
@@ -824,8 +852,7 @@ export class EditorReview {
         card.dataset.rule = item.id;
         const title = button('', () => this.showFinding(title, item), null, 'review-title');
         title.append(node('strong', '', item.title), icon('ti-chevron-right'));
-        const count = Math.max(item.count, item.targets.length);
-        if (count > 1) title.append(part('count', 'span', count));
+        this.appendGroupCount(title, item);
         const art = part('art', 'span');
         art.setAttribute('aria-hidden', 'true');
         art.append(icon('ti-' + item.icon), node('b', '', '!'));
@@ -911,7 +938,7 @@ export class EditorReview {
         return show;
     }
 
-    searchPreview(snippet, metadata) {
+    searchPreview(snippet, metadata, snippetCount) {
         const preview = part('snippet');
         const site = button('', () => {
             const content = part('detail');
@@ -922,7 +949,9 @@ export class EditorReview {
             content.append(part('url', 'p', snippet.url), part('hint', 'p', t('seoHint')), part('hint', 'p', t('sourceHint')));
             this.showDetail(site, t('snippet'), content);
         }, 'world', 'review-site');
-        site.append(node('span', '', httpUrl(snippet.url)?.host || snippet.url), node('small', '', t('snippet')), icon('ti-chevron-right'));
+        const label = node('span', '', t('snippet'));
+        label.append(node('small', '', httpUrl(snippet.url)?.host || snippet.url));
+        site.append(label, part('count', 'span', this.countLabel('recommendation', snippetCount)), icon('ti-chevron-right'));
         site.title = t('details');
         preview.append(site);
 

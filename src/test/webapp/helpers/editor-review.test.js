@@ -91,6 +91,7 @@ function openRow(f, id, verdict, category) {
 }
 
 function useReviewTranslations(f, language = '') {
+    f.window.userLng = language.slice(1) || 'sk';
     const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text' + language + '-webjet9.properties')
         .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, value]) => [key, value]));
     f.WJ.translate = key => messages.get(key) || key;
@@ -522,8 +523,10 @@ test('The search preview gives the title and description separate guidance, stat
     const { preview, review } = f;
     preview.title = 'T'.repeat(65);
     preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="' + 'D'.repeat(120) + '">');
-    const check = (expected, status) => {
+    const check = (expected, status, recommendations) => {
         review.render(f.analyze(), null, new WeakMap());
+        assert.equal(review.results.querySelector('.review-site .wj-editor-review__count').textContent,
+            recommendations === 1 ? '1 ' + f.t('unit.recommendation.one') : '0 ' + f.t('unit.recommendation.other'));
         review.results.querySelector('.review-site').click();
         const topics = [...review.sheet.querySelectorAll('h4')];
         assert.deepEqual(topics.map(title => title.textContent), [f.t('topic.title'), f.t('topic.description')]);
@@ -537,12 +540,13 @@ test('The search preview gives the title and description separate guidance, stat
         }
         review.hideDetail();
     };
-    check(['65', '120'], ['unmet', 'pass']);
+    check(['65', '120'], ['unmet', 'pass'], 1);
     preview.title = 'Page';
     preview.querySelector('meta').content = 'Short';
-    check(['4', '5'], ['pass', 'unmet']);
+    check(['4', '5'], ['pass', 'unmet'], 1);
     preview.head.insertAdjacentHTML('beforeend', '<title>Duplicate</title><meta name="description" content="Duplicate">');
-    check(['2', '2'], ['unmet', 'unmet']);
+    check(['2', '2'], ['unmet', 'unmet'], 0);
+    assert.equal(review.counts.error, 2);
 });
 
 test('SEO keyphrase results count distinct matching phrases for each location', t => {
@@ -572,7 +576,11 @@ test('SEO row prefixes match localized verdicts and preserve grouped counts and 
             const row = section.querySelector(`[data-rule="${id}"]`);
             assert.equal(row.querySelector('strong').textContent, f.t(title));
             assert.equal(row.querySelector('small').textContent, f.t(hint));
-            if (id === 'linkEmpty') assert.equal(row.querySelector('.wj-editor-review__count').textContent, '2');
+            if (id === 'linkEmpty') {
+                const label = language === '_en' ? '2 links' : '2 odkazy';
+                assert.equal(row.querySelector('.wj-editor-review__count').textContent, label);
+                assert.equal(row.textContent.split(label).length, 2);
+            }
             openRow(f, id, 'unmet', 'review');
             review.hideDetail();
         }
@@ -604,6 +612,8 @@ test('Intentional robots directives require review and unverifiable headers neve
         ['', 'indexAllowed', 'pass'], [null, 'indexUnknown', 'unknown']]) {
         f.review.render(f.analyze({ robotsHeader: header || '', headersChecked: header !== null }), { violations: [], incomplete: [] }, new WeakMap());
         assert.equal(f.review.partial, header === null);
+        // The missing description and canonical URL always count, unknown headers never do.
+        assert.equal(f.review.counts.seo, header ? 3 : 2);
         const result = openRow(f, id, status, status === 'pass' ? 'pass' : 'review').querySelector('.wj-editor-review__result');
         assert.match(result.previousElementSibling.textContent, /recommend\./);
         assert.equal(result.querySelector('span').textContent, f.t('seo.' + id));
@@ -1348,7 +1358,12 @@ test('Priority counts use WCAG rules and individual SEO links, with no second me
     assert.equal(results.querySelector('[data-section=passed] .wj-editor-review__count').textContent, '2');
     assert.ok(results.querySelector('.wj-editor-review__art[aria-hidden=true] .ti-player-play'));
     assert.equal(results.querySelectorAll('[data-rule="linkEmpty"]').length, 1);
-    assert.equal(results.querySelector('[data-rule="linkEmpty"] .wj-editor-review__count').textContent, '8');
+    const badge = selector => results.querySelector(selector + ' .wj-editor-review__count').textContent;
+    assert.equal(badge('[data-rule="linkEmpty"]'), '8 ' + f.t('unit.link.other'));
+    assert.equal(badge('.review-site'), '2 ' + f.t('unit.recommendation.few'));
+    assert.equal(badge('[data-section=manual] .review-fold'), '1 ' + f.t('unit.rule.one'));
+    assert.equal(badge('[data-rule="aria-valid-attr-value"]'), '2 ' + f.t('unit.button.few'));
+    assert.equal(f.document.getElementById(filters.getAttribute('aria-describedby')).textContent, f.t('filterHint'));
     assert.match(results.textContent, /ariaPair.js Search, Menu/);
     assert.equal(results.querySelectorAll('[data-rule="titleLong"],[data-rule="descriptionMissing"]').length, 0);
     assert.equal(results.querySelector('.wj-editor-review__snippet-title').textContent, f.preview.title);
@@ -1360,15 +1375,100 @@ test('Priority counts use WCAG rules and individual SEO links, with no second me
     for (const tile of filters.children) {
         tile.click();
         assert.equal(tile.getAttribute('aria-pressed'), 'true');
+        assert.equal(f.review.filterNote.firstChild.textContent, f.t('filtered'));
+        assert.equal(f.review.filterNote.querySelector('button').hidden, false);
         assert.deepEqual(counts(), [1, 1, 11]);
         assert.deepEqual([...results.querySelectorAll('section:not([hidden])')].map(s => s.dataset.section), [tile.dataset.filter]);
         tile.click();
         assert.equal(tile.getAttribute('aria-pressed'), 'false');
+        assert.equal(f.review.filterNote.querySelector('button').hidden, true);
         assert.equal(results.querySelectorAll('section[hidden]').length, 0);
         assert.equal(fold.getAttribute('aria-expanded'), 'false');
     }
     assert.equal(openFinding(f, 'linkEmpty').querySelectorAll('code').length, 8);
     assert.equal(f.requests.length, 2);
+    f.review.hideDetail();
+    filters.lastChild.click();
+    f.preview.querySelector('a').href = '/fixed';
+    await check(f);
+    assert.deepEqual(counts(), [1, 1, 10]);
+    assert.equal(badge('[data-rule="linkEmpty"]'), '7 ' + f.t('unit.link.other'));
+    assert.equal(openFinding(f, 'linkEmpty').querySelectorAll('code').length, 7);
+    assert.equal(filters.lastChild.getAttribute('aria-pressed'), 'true');
+    assert.equal(results.querySelector('[data-section=manual] .review-fold').getAttribute('aria-expanded'), 'false');
+});
+
+test('Tiles and grouped links use localized units for the whole page, including zero and numbers ending in one', t => {
+    const f = fixture(t);
+    f.preview.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="/page/"><meta name="description" content="' + 'D'.repeat(120) + '">');
+    const { review } = f;
+    for (const [language, forms] of [
+        ['', [['chyba', 'ručná kontrola', 'SEO odporúčanie', 'odkaz'], ['chyby', 'ručné kontroly', 'SEO odporúčania', 'odkazy'],
+            ['chýb', 'ručných kontrol', 'SEO odporúčaní', 'odkazov']]],
+        ['_cz', [['chyba', 'ruční kontrola', 'SEO doporučení', 'odkaz'], ['chyby', 'ruční kontroly', 'SEO doporučení', 'odkazy'],
+            ['chyb', 'ručních kontrol', 'SEO doporučení', 'odkazů']]],
+        ['_en', [['error', 'manual check', 'SEO tip', 'link'], ['errors', 'manual checks', 'SEO tips', 'links']]]
+    ]) {
+        useReviewTranslations(f, language);
+        review.mount();
+        for (const count of [0, 1, 2, 4, 5, 8, 14, 21]) {
+            const [one, few, other = few] = forms;
+            const units = count === 1 ? one : count >= 2 && count <= 4 ? few : other;
+            const rules = Array.from({ length: count }, (_, i) => ({ id: 'check-' + i, help: 'Check', nodes: [{}] }));
+            f.preview.querySelector('main').innerHTML = '<h1>Page</h1>' + '<a href="#">Link</a>'.repeat(count);
+            review.render(f.analyze(), { violations: rules, incomplete: rules }, new WeakMap());
+            for (const [i, tile] of [...review.filters.children].entries()) {
+                assert.equal(tile.hasAttribute('aria-label'), false);
+                const action = f.t('filter.' + tile.dataset.filter);
+                assert.equal(tile.querySelector('.ti[aria-hidden=true]').title, action);
+                assert.equal(tile.querySelector('.visually-hidden').textContent.trim(), action);
+                assert.equal(tile.textContent, action + ' ' + count + units[i]);
+            }
+            const links = review.results.querySelector('[data-rule=linkEmpty] .wj-editor-review__count');
+            assert.equal(links?.textContent, count ? count + ' ' + units[3] : undefined);
+        }
+    }
+});
+
+test('One SEO recommendation can cover multiple targets and keyphrases count once per location', t => {
+    const f = fixture(t, '<main><h1>First</h1><h1>Second</h1>' + ('<p>' + 'word '.repeat(151) + '</p>').repeat(3) + '</main>');
+    f.preview.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="/page/"><meta name="description" content="' + 'D'.repeat(120) + '">');
+    const { review } = f;
+    useReviewTranslations(f);
+    review.render(f.analyze({ keyphrase: 'absent, missing' }), { violations: [], incomplete: [] }, new WeakMap());
+    assert.equal(review.counts.seo, 6);
+    assert.equal(review.results.querySelector('.review-site .wj-editor-review__count').textContent, '0 odporúčaní');
+    for (const [id, targets] of [['headingMain', 2], ['longParagraphs', 3]]) {
+        assert.equal(review.results.querySelector('[data-rule=' + id + '] .wj-editor-review__count'), null);
+        assert.equal(openRow(f, id, 'unmet', 'review').querySelectorAll('code').length, targets);
+        review.hideDetail();
+    }
+    review.info.click();
+    assert.ok(review.sheet.textContent.includes(f.t('countsHint')));
+    assert.ok(review.sheet.textContent.includes(f.t('seoCountsHint')));
+});
+
+test('Rechecking updates the active filter, units and search preview subtotal together', async t => {
+    const f = fixture(t);
+    useReviewTranslations(f);
+    f.preview.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="/page/">');
+    const { review } = f;
+    const tile = review.filters.lastChild;
+    f.preview.title = 'T'.repeat(61);
+    await check(f);
+    tile.click();
+    for (const [count, unit] of [[2, 'odporúčania'], [1, 'odporúčanie'], [0, 'odporúčaní']]) {
+        if (count === 1) f.preview.title = 'Short title';
+        if (count === 0) f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="' + 'D'.repeat(120) + '">');
+        if (count !== 2) await check(f);
+        assert.equal(tile.getAttribute('aria-pressed'), 'true');
+        assert.equal(tile.querySelector('b').textContent, String(count));
+        assert.equal(tile.querySelector('small').textContent, 'SEO ' + unit);
+        assert.equal(review.results.querySelector('.review-site .wj-editor-review__count').textContent, count + ' ' + unit);
+        assert.equal(review.empty.hidden, count > 0);
+    }
+    review.markStale();
+    assert.equal(review.empty.hidden, true);
 });
 
 test('Priority ranks severity, direct access and document order, and chooses one new feature on each check', async t => {
@@ -1397,7 +1497,7 @@ test('Priority ranks severity, direct access and document order, and chooses one
     const title = card.querySelector('.review-title');
     assert.equal(title.querySelector('.visually-hidden'), null);
     assert.equal(title.querySelector('strong').textContent, 'button-name');
-    assert.equal(title.querySelector('.wj-editor-review__count').textContent, '2');
+    assert.equal(title.querySelector('.wj-editor-review__count').textContent, '2 ' + f.t('unit.element.few'));
     assert.ok(card.querySelector('.wj-editor-review__actions button'));
     assert.ok(f.review.results.querySelector('.wj-editor-review__art .ti-forms'));
     assert.equal(f.review.results.querySelector('[data-section=error] .review-fold').getAttribute('aria-expanded'), 'false');
@@ -1410,6 +1510,7 @@ test('Priority ranks severity, direct access and document order, and chooses one
     assert.equal(f.review.empty.hidden, false);
     f.review.filterNote.querySelector('button').click();
     assert.equal(f.review.filter, null);
+    assert.equal(f.document.activeElement, f.review.filters.firstChild);
     assert.equal(f.review.results.querySelector('[data-section=seo]').hidden, false);
 });
 
@@ -1440,6 +1541,7 @@ test('A missing title is one task with both diagnostics, help link and edit acti
     await check(f);
     f.review.filters.firstChild.click();
     assert.equal(f.review.counts.error, 1);
+    assert.equal(f.review.results.querySelector('.review-site .wj-editor-review__count').textContent, '1 ' + f.t('unit.recommendation.one'));
     const feature = f.review.results.querySelector('.wj-editor-review__feature');
     assert.ok(feature.querySelector('.ti-letter-case'));
     assert.ok(feature.querySelector('[data-field=title]'));
@@ -1658,6 +1760,10 @@ test('Failed SEO preserves WCAG results and unavailable HTTP headers cannot show
     assert.match(f.review.results.textContent, /Manual check/);
     assert.equal(f.review.counts.manual, 1);
     assert.equal(f.review.results.querySelector('.wj-editor-review__snippet'), null);
+    const seoTile = f.review.filters.querySelector('[data-filter=seo]');
+    assert.equal(seoTile.querySelector('small').textContent, f.t('status.unknown'));
+    seoTile.click();
+    assert.equal(f.review.empty.hidden, true);
     assert.match(f.review.status.textContent, /partial/);
     f.preview.querySelectorAll = query;
     f.engine.run = async () => ({ violations: [], incomplete: [] });
@@ -1665,6 +1771,9 @@ test('Failed SEO preserves WCAG results and unavailable HTTP headers cannot show
     await check(f, null);
     assert.match(f.review.status.textContent, /partial/);
     assert.equal(f.review.empty.hidden, true);
+    assert.equal(seoTile.querySelector('small').textContent, f.t('unit.seo.other'));
+    assert.equal(seoTile.querySelector('b').textContent, '0');
+    seoTile.click();
     await check(f);
     assert.equal(f.review.empty.hidden, false);
     assert.match(f.review.empty.textContent, /success/);

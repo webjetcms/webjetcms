@@ -26,13 +26,17 @@ Panel sa otvorí napravo od editora. Na úzkej obrazovke sa zobrazí pod ním. S
 
 ### Ako čítať výsledky
 
-Kliknutím na farebnú dlaždicu zobrazíte len vybranú skupinu nálezov. Opätovným kliknutím filter zrušíte. Počty vždy platia pre celú stránku. Filtrovanie nespúšťa novú kontrolu.
+Kliknutím na farebnú dlaždicu zobrazíte len vybranú skupinu nálezov. Filter zrušíte opätovným kliknutím na tú istú dlaždicu alebo tlačidlom **Zobraziť všetko**. Počty na dlaždiciach platia pre celú stránku aj pri filtrovaní a zbalených sekciách. Filtrovanie nespúšťa novú kontrolu.
 
-- **Opraviť** zahŕňa porušenia pravidiel prístupnosti a chyby SEO. Najdôležitejší problém je na prvej karte.
-- **Overiť** obsahuje pravidlá prístupnosti, pri ktorých automatická kontrola nedokázala rozhodnúť. Dotknuté prvky skontrolujte ručne.
-- **Vylepšiť** zobrazuje odporúčania pre vyhľadávače a čitateľnosť stránky.
+Na dlaždici vidíte ikonu, počet a druh nálezov. Keď nad ikonu presuniete kurzor, zobrazí sa názov akcie.
 
-Pri prístupnosti počítame pravidlá, pri SEO jednotlivé nálezy. Ak napríklad dvom tlačidlám chýba prístupný názov, ide o jedno porušené pravidlo s dvomi prvkami v podrobnostiach. Osem odkazov bez adresy sa zobrazí v jednom riadku s počtom 8. Ak obe kontroly zistia chýbajúci titulok, započíta sa raz.
+- **Chyby** (Opraviť) zahŕňajú porušenia pravidiel prístupnosti a chyby SEO. Najdôležitejší problém je na prvej karte.
+- **Ručné kontroly** (Overiť) zahŕňajú pravidlá prístupnosti, pri ktorých automatická kontrola nedokázala rozhodnúť. Dotknuté prvky skontrolujte ručne.
+- **SEO odporúčania** (Vylepšiť) sa týkajú vyhľadávačov a čitateľnosti stránky.
+
+Pri prístupnosti počítame pravidlá. Ak treba podľa rovnakého pravidla overiť dve tlačidlá v menu, na dlaždici vidíte **1 ručná kontrola**. V riadku nálezu vidíte **2 tlačidlá** a v detaile nájdete oba prvky.
+
+Pri SEO počítame jednotlivé nálezy. Napríklad **14 SEO odporúčaní** môže zahŕňať 2 odporúčania v náhľade vyhľadávania (dlhý titulok a chýbajúci meta popis), 1 chýbajúci nadpis H1, 8 odkazov bez adresy v jednom riadku a 3 miesta, kde chýba kľúčová fráza. Pri viacerých hlavných nadpisoch H1 ide o jedno odporúčanie so zoznamom nadpisov v detaile. Ak SEO aj kontrola prístupnosti zistia chýbajúci titulok, započíta sa raz do **Opraviť**.
 
 Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov s ukážkami HTML. Pri kontraste uvidíte aj nameraný a požadovaný pomer, farby a veľkosť písma. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
 

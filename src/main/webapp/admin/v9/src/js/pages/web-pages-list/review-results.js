@@ -238,8 +238,10 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
         first.hint = first.wcag || id === 'canonicalInvalid' ? first.detail.recommendation : translatedOr('hint.' + id, t('findingHint'));
     }
     const count = items => items.reduce((total, item) => total + item.count, 0);
+    // Only recommendations folded into the preview contribute to this subtotal.
+    const snippetCount = count(tips.filter(item => metadata.includes(item)));
     return {
-        error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata,
+        error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata, snippetCount,
         counts: { error: count(error), manual: count(manual), seo: count(tips) },
         snippet: seo?.snippet,
         wcagFailed: !axe, seoFailed: !seo, headerWarning
