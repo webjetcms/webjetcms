@@ -4,6 +4,7 @@ import { reviewResults, reviewText as t } from './review-results';
 import { reviewActions, reviewField } from './review-fields';
 
 const part = (name, tag = 'div', text) => node(tag, 'wj-editor-review__' + name, text);
+const verdictText = status => t('status.' + (status === 'error' ? 'unmet' : status));
 // Keep the supported WCAG levels aligned with src/test/webapp/helpers/a11yhelper.js.
 export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -794,16 +795,16 @@ export class EditorReview {
         return summary;
     }
 
-    row(item, status) {
-        const row = button('', () => this.showFinding(row, item), status === 'pass' ? 'circle-check' : item.icon,
-            'wj-editor-review__finding is-' + status);
+    row(item, category) {
+        const row = button('', () => this.showFinding(row, item), category === 'pass' ? 'circle-check' : item.icon,
+            'wj-editor-review__finding is-' + category);
         row.dataset.rule = item.id;
         const copy = part('copy', 'span');
-        copy.append(node('span', 'visually-hidden', t('status.' + status) + '. '), node('strong', '', item.title));
+        copy.append(node('span', 'visually-hidden', verdictText(item.detail.status) + '. '), node('strong', '', item.title));
         if (item.menuButtons) copy.lastChild.append(part('compact', 'span', ' · ARIA'));
         const count = Math.max(item.count, item.targets.length);
         const hint = item.hint || this.origin(item);
-        if (hint && status !== 'pass') copy.append(node('small', '', hint));
+        if (hint && category !== 'pass') copy.append(node('small', '', hint));
         row.append(copy);
         if (count > 1 && !item.wcag) row.append(part('count', 'span', count));
         row.append(icon('ti-chevron-right'));
@@ -855,7 +856,7 @@ export class EditorReview {
         result.classList.add('is-' + status);
         const symbols = { pass: 'circle-check', error: 'alert-circle', review: 'eye', info: 'info-circle' };
         const state = node('strong');
-        state.append(icon('ti-' + (symbols[status] || 'alert-triangle')), t('status.' + (status === 'error' ? 'unmet' : status)));
+        state.append(icon('ti-' + (symbols[status] || 'alert-triangle')), verdictText(status));
         result.append(state, node('span', '', label));
         if (value != null) result.append(node('b', '', value));
         content.append(result);

@@ -77,6 +77,25 @@ function openFinding(f, id) {
     return f.review.sheet;
 }
 
+function openRow(f, id, verdict, category) {
+    const row = f.review.results.querySelector(`button[data-rule="${id}"]`);
+    assert.ok(row?.classList.contains('is-' + category), id);
+    assert.equal(row.hasAttribute('aria-label'), false);
+    assert.equal(row.hasAttribute('aria-labelledby'), false);
+    const expected = f.t('status.' + verdict);
+    assert.deepEqual([...row.querySelectorAll('.visually-hidden')].map(node => node.textContent), [expected + '. '], id);
+    assert.ok(row.textContent.startsWith(expected + '. ' + row.querySelector('strong').textContent));
+    const sheet = openFinding(f, id);
+    assert.equal(sheet.querySelector('.wj-editor-review__result strong').textContent, expected, id);
+    return sheet;
+}
+
+function useReviewTranslations(f, language = '') {
+    const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text' + language + '-webjet9.properties')
+        .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, value]) => [key, value]));
+    f.WJ.translate = key => messages.get(key) || key;
+}
+
 test('Review resolves relative assets from the page directory and respects explicit template bases', t => {
     const f = fixture(t);
     const html = '<!doctype html><html><head lang="en"><link rel="stylesheet" href="css/page.css"></head></html>';
@@ -119,9 +138,7 @@ test('Review translations cover every enabled rule and keep the same parameters 
 
 test('Every WCAG detail shows guidance, a separate verdict and the affected elements in that order', t => {
     const f = fixture(t);
-    const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text-webjet9.properties')
-        .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, value]) => [key, value]));
-    f.WJ.translate = key => messages.get(key) || key;
+    useReviewTranslations(f);
     const rules = require(axeRoot).getRules(f.WCAG_TAGS).map(({ ruleId, help }) => ({
         id: ruleId, help, nodes: [{ html: '<div>One</div>' }, { html: '<div>Two</div>' }]
     }));
@@ -542,14 +559,53 @@ test('SEO keyphrase results count distinct matching phrases for each location', 
     }
 });
 
+test('SEO row prefixes match localized verdicts and preserve grouped counts and hints under the SEO filter', t => {
+    const f = fixture(t, '<main><p>Úvod článku.</p><p><a href="">Prvý odkaz</a> <a href="">Druhý odkaz</a></p></main>');
+    const { review } = f;
+    for (const language of ['', '_cz', '_en']) {
+        useReviewTranslations(f, language);
+        review.render(f.analyze({ keyphrase: 'pokus' }), { violations: [], incomplete: [] }, new WeakMap());
+        if (!review.filter) review.filters.querySelector('[data-filter=seo]').click();
+        const section = review.results.querySelector('[data-section=seo]:not([hidden])');
+        for (const [id, title, hint] of [['headingMain', 'missingH1', 'h1Hint'], ['linkEmpty', 'linkEmptyGroup', 'generated'],
+            ['phraseIntro', 'seo.phraseIntro', 'generated']]) {
+            const row = section.querySelector(`[data-rule="${id}"]`);
+            assert.equal(row.querySelector('strong').textContent, f.t(title));
+            assert.equal(row.querySelector('small').textContent, f.t(hint));
+            if (id === 'linkEmpty') assert.equal(row.querySelector('.wj-editor-review__count').textContent, '2');
+            openRow(f, id, 'unmet', 'review');
+            review.hideDetail();
+        }
+    }
+});
+
+test('A matching introduction moves from SEO to passed with a single new verdict after rechecking', async t => {
+    const f = fixture(t, '<main><p>Úvod článku.</p></main>');
+    const { review } = f;
+    review.phrase.value = 'pokus';
+    await check(f);
+    review.filters.querySelector('[data-filter=seo]').click();
+    const count = review.counts.seo;
+    openRow(f, 'phraseIntro', 'unmet', 'review');
+    review.hideDetail();
+    review.phrase.value = 'úvod';
+    await check(f);
+    assert.equal(review.counts.seo, count - 1);
+    assert.equal(review.filter, 'seo');
+    assert.equal(review.results.querySelectorAll('[data-rule=phraseIntro]').length, 1);
+    assert.ok(review.results.querySelector('[data-section=passed][hidden] [data-rule=phraseIntro]'));
+    review.filters.querySelector('[data-filter=seo]').click();
+    openRow(f, 'phraseIntro', 'pass', 'pass');
+});
+
 test('Intentional robots directives require review and unverifiable headers never receive a verdict', t => {
     const f = fixture(t);
     for (const [header, id, status] of [['noindex', 'noindex', 'review'], ['nofollow', 'nofollow', 'review'],
         ['', 'indexAllowed', 'pass'], [null, 'indexUnknown', 'unknown']]) {
-        f.review.render(f.analyze({ robotsHeader: header || '', headersChecked: header !== null }), null, new WeakMap());
-        const result = openFinding(f, id).querySelector('.wj-editor-review__result');
+        f.review.render(f.analyze({ robotsHeader: header || '', headersChecked: header !== null }), { violations: [], incomplete: [] }, new WeakMap());
+        assert.equal(f.review.partial, header === null);
+        const result = openRow(f, id, status, status === 'pass' ? 'pass' : 'review').querySelector('.wj-editor-review__result');
         assert.match(result.previousElementSibling.textContent, /recommend\./);
-        assert.equal(result.querySelector('strong').textContent, f.t('status.' + status));
         assert.equal(result.querySelector('span').textContent, f.t('seo.' + id));
         assert.equal(result.querySelector('b'), null);
         f.review.hideDetail();
@@ -751,7 +807,7 @@ test('A regular canonical row explains the actual fragment as text and preserves
     f.engine.run = async () => ({ incomplete: [], violations: [{ id: 'frame-title', impact: 'serious', nodes: [] }] });
     await check(f);
     const row = f.review.results.querySelector('button[data-rule=canonicalInvalid]');
-    const sheet = openFinding(f, 'canonicalInvalid');
+    const sheet = openRow(f, 'canonicalInvalid', 'unmet', 'error');
     for (const element of [row, sheet]) {
         assert.match(element.textContent, /Kanonická adresa obsahuje/);
         assert.match(element.textContent, /Voliteľné polia.*Kanonická URL adresa.*odstráňte/);
@@ -1269,7 +1325,7 @@ test('Video frames and menu buttons have specific guidance and keep the count fo
     assert.equal(video.previousElementSibling.textContent, f.t('hint.video'));
     assert.equal(video.querySelector('b').textContent, '1');
     f.review.hideDetail();
-    const menu = openFinding(f, 'aria-valid-attr-value').querySelector('.wj-editor-review__result.is-review');
+    const menu = openRow(f, 'aria-valid-attr-value', 'review', 'review').querySelector('.wj-editor-review__result.is-review');
     assert.equal(menu.previousElementSibling.textContent, f.t('hint.menuControls'));
     assert.equal(menu.querySelector('b').textContent, '2');
     assert.equal(f.review.counts.manual, 1);
@@ -1316,9 +1372,9 @@ test('Priority counts use WCAG rules and individual SEO links, with no second me
 });
 
 test('Priority ranks severity, direct access and document order, and chooses one new feature on each check', async t => {
-    const f = fixture(t, '<main><iframe></iframe><img><a href="#missing">Link</a><button></button></main>');
+    const f = fixture(t, '<main><iframe></iframe><img><a href="#missing">Link</a><button></button><button></button></main>');
     f.preview.querySelector('button').setAttribute('data-wj-review-node', '3');
-    const rule = (id, impact, selector) => ({ id, impact, help: id, nodes: [{ element: f.preview.querySelector(selector) }] });
+    const rule = (id, impact, selector) => ({ id, impact, help: id, nodes: [...f.preview.querySelectorAll(selector)].map(element => ({ element })) });
     const violations = [
         rule('custom-check', 'moderate', 'main'), rule('image-alt', 'serious', 'img'), rule('frame-title', 'serious', 'iframe'),
         rule('button-name', 'serious', 'button'), rule('color-contrast', 'critical', 'main')
@@ -1330,11 +1386,19 @@ test('Priority ranks severity, direct access and document order, and chooses one
     assert.equal(f.review.results.querySelectorAll('.wj-editor-review__feature').length, 1);
     assert.ok(f.review.results.querySelector('.wj-editor-review__art .ti-contrast'));
     assert.ok(f.review.results.querySelector('[data-rule="frame-title"] .ti-browser'));
+    openRow(f, 'button-name', 'unmet', 'error');
+    f.review.hideDetail();
     f.review.filters.firstChild.click();
     f.review.results.querySelector('[data-section=error] .review-fold').click();
     violations.pop();
     await check(f);
     assert.equal(rules()[0], 'button-name');
+    const card = f.review.results.querySelector('.wj-editor-review__feature[data-rule="button-name"]');
+    const title = card.querySelector('.review-title');
+    assert.equal(title.querySelector('.visually-hidden'), null);
+    assert.equal(title.querySelector('strong').textContent, 'button-name');
+    assert.equal(title.querySelector('.wj-editor-review__count').textContent, '2');
+    assert.ok(card.querySelector('.wj-editor-review__actions button'));
     assert.ok(f.review.results.querySelector('.wj-editor-review__art .ti-forms'));
     assert.equal(f.review.results.querySelector('[data-section=error] .review-fold').getAttribute('aria-expanded'), 'false');
     assert.equal(f.review.filters.firstChild.getAttribute('aria-pressed'), 'true');
