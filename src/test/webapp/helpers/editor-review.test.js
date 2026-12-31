@@ -99,7 +99,7 @@ function useReviewTranslations(f, language = '') {
     f.window.userLng = language.slice(1) || 'sk';
     const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text' + language + '-webjet9.properties')
         .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, value]) => [key, value]));
-    f.WJ.translate = key => messages.get(key) || key;
+    f.WJ.translate = (key, ...params) => (messages.get(key) || key).replace(/\{(\d+)\}/g, (_, i) => params[i - 1] ?? '');
 }
 
 test('Review resolves relative assets from the page directory and respects explicit template bases', t => {
@@ -1931,9 +1931,21 @@ test('Normalize NFC and spaces, keep accents, reject invalid items without trunc
     const long = 'a'.repeat(100);
     assert.deepEqual(Array.from(f.parseKeyphrases('Žltý  kôň, žltý kôň, zlty kon, Žltý kôň'.normalize('NFD') + ', ' + long).names),
         ['Žltý kôň', 'zlty kon', long]);
-    assert.equal(f.parseKeyphrases('valid, ' + long + 'b').invalid, 2);
-    assert.equal(f.parseKeyphrases(',,, !!!').invalid, 4);
-    assert.equal(f.parseKeyphrases('2026, C++, \u0301').invalid, 3);
+    assert.equal(f.parseKeyphrases('valid, ' + long + 'b').invalid.position, 2);
+    assert.equal(f.parseKeyphrases(',,, !!!').invalid.position, 4);
+    assert.equal(f.parseKeyphrases('2026, C++, \u0301').invalid.position, 3);
+    for (const empty of ['', '   ', ', ,']) {
+        assert.equal(f.parseKeyphrases(empty).invalid, undefined);
+        assert.equal(f.parseKeyphrases(empty).names.length, 0);
+    }
+    const raw = 'a\u0301'.repeat(99) + '  \u00a0 😀';
+    const value = 'prva\u0301, , PRVÁ,  ' + raw + '   , C++, ???';
+    const { names, invalid } = f.parseKeyphrases(value);
+    assert.deepEqual(Array.from(names), ['prvá', 'C++']);
+    assert.equal(invalid.position, 4);
+    assert.equal(invalid.length, 102);
+    assert.equal(value.slice(invalid.start, invalid.end), raw);
+    assert.equal(f.parseKeyphrases('a\u0301'.repeat(100)).names[0], 'á'.repeat(100));
 });
 
 test('Phrase overview and SEO details share distinct matches from the same preview', t => {
@@ -1990,14 +2002,45 @@ test('Phrase input keeps a stable label, instructions and separate validation wh
         assert.equal(review.phrase.value, text);
         return review.phrase.getAttribute('aria-describedby').split(' ').map(id => f.document.getElementById(id).textContent);
     };
-    const hint = f.t('keyphraseHint');
+    const hint = f.t('keyphraseHint') + ' ' + f.t('keyphraseSave');
+    assert.match(hint, /Aj uložením pracovnej verzie zmeníte frázy pre všetky verzie stránky/);
     assert.deepEqual(type(' , ', ''), [hint]);
     type('a'.repeat(100), ' (1)');
     type('Žltý kôň, ŽLTÝ  KÔŇ, zlty kon', ' (2)');
-    assert.deepEqual(type('prvá, !!!, ďalšia, ???', ' (2)'), [f.t('phraseInvalid'), hint]);
+    const missing = i => 'Fráza č. ' + i + ' musí obsahovať aspoň jedno písmeno alebo číslicu.';
+    assert.deepEqual(type('prvá, !!!, ďalšia, ???', ' (2)'), [missing(2), hint]);
     assert.equal(review.phrase.getAttribute('aria-invalid'), 'true');
+    const error = review.footer.querySelector('.wj-editor-review__phrase-error[aria-live="polite"]');
+    const first = error.firstChild;
+    type('prvá, !!!!, ďalšia, ???', ' (2)');
+    assert.equal(error.firstChild, first);
+    assert.deepEqual(type('prvá, 2026, ďalšia, ???', ' (3)'), [missing(4), hint]);
+    assert.deepEqual(type('prvá, , PRVÁ, !!!', ' (1)'), [missing(4), hint]);
+    assert.deepEqual(type('prvá, 2026, ďalšia', ' (3)'), [hint]);
+    assert.equal(error.textContent, '');
+    assert.deepEqual(type('C++', ' (1)'), [hint]);
+    for (const length of [100, 101, 102, 100]) {
+        const message = 'Fráza č. 2 má ' + length + ' znakov. Skráťte ju najviac na 100 znakov.';
+        assert.deepEqual(type('prvá, ' + 'a'.repeat(length) + ', ďalšia', length > 100 ? ' (2)' : ' (3)'),
+            length > 100 ? [message, hint] : [hint]);
+    }
     assert.deepEqual(type(Array.from({ length: 120 }, (_, i) => 'term ' + i).join(', '), ' (120)'), [hint]);
     assert.equal(review.phrase.getAttribute('aria-invalid'), 'false');
+});
+
+test('Phrase errors use the translated position, length and limit even for overlong punctuation', t => {
+    const f = fixture(t);
+    for (const [language, missing, long] of [
+        ['_cz', 'Fráze č. 2 musí obsahovat alespoň jedno písmeno nebo číslici.', 'Fráze č. 4 má 101 znaků. Zkraťte ji nejvýše na 100 znaků.'],
+        ['_en', 'Phrase 2 must contain at least one letter or digit.', 'Phrase 4 is 101 characters long. Shorten it to at most 100 characters.']
+    ]) {
+        useReviewTranslations(f, language);
+        for (const [value, expected] of [['one, !!!', missing], ['one, , ONE, ' + '!'.repeat(101), long]]) {
+            f.review.phrase.value = value;
+            f.review.updatePhrase();
+            assert.equal(f.review.footer.querySelector('.wj-editor-review__phrase-error').textContent, expected);
+        }
+    }
 });
 
 test('Empty phrases omit only phrase checks, and literal punctuation remains distinct in the overview', t => {
@@ -2046,6 +2089,59 @@ test('A late scan cannot replace the last result after a phrase edit', async t =
     assert.equal(f.review.lastSnapshot, null);
 });
 
+test('A queued check does not select text that became invalid while waiting', async t => {
+    const f = fixture(t);
+    const { review, window } = f;
+    const run = review.run();
+    await until(() => f.requests.length === 1);
+    await review.run();
+    review.phrase.value = 'first, !!!';
+    review.phrase.setSelectionRange(8, 8);
+    review.phrase.dispatchEvent(new window.Event('input'));
+    f.requests[0].deferred.resolve(previewResponse);
+    await until(() => f.requests.length === 2);
+    f.requests[1].deferred.resolve({});
+    await run;
+    assert.deepEqual([review.phrase.selectionStart, review.phrase.selectionEnd], [8, 8]);
+    assert.equal(review.panel.hidden, true);
+    assert.equal(review.stale, true);
+    assert.equal(f.requests.length, 2);
+});
+
+test('Only explicit checks and saves select the invalid phrase, preserving the raw draft', async t => {
+    const f = fixture(t);
+    const { review, editor, window } = f;
+    review.bindEvents();
+    const input = review.phrase;
+    const value = 'prva\u0301, , PRVÁ,  !!! \u00a0, ďalšia';
+    input.value = value;
+    input.setSelectionRange(3, 3);
+    input.dispatchEvent(new window.Event('input'));
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [3, 3]);
+    const assertSelected = () => {
+        assert.equal(f.document.activeElement, input);
+        assert.equal(input.value, value);
+        assert.equal(value.slice(input.selectionStart, input.selectionEnd), '!!!');
+        assert.equal(review.panel.hidden || input.parentElement.hidden || !review.sheet.hidden, false);
+        assert.equal(editor.get('title'), 'Unsaved title');
+        assert.equal(f.requests.length, 0);
+    };
+    const submit = () => f.$(editor).triggerHandler('preSubmit', [{ data: { 42: { editorFields: {} } } }, 'edit']);
+    assert.equal(submit(), false);
+    assertSelected();
+    review.footer.querySelector('.review-key').click();
+    review.info.click();
+    assert.equal(review.sheet.hidden, false);
+    assert.equal(submit(), false);
+    assertSelected();
+    input.setSelectionRange(0, 0);
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    assertSelected();
+    input.setSelectionRange(0, 0);
+    await review.run();
+    assertSelected();
+});
+
 test('Submitting an untouched panel omits assignments, clearing it sends an explicit empty list', t => {
     const f = fixture(t);
     f.WJ.hasPermission = () => true;
@@ -2073,6 +2169,7 @@ test('Submitting an untouched panel omits assignments, clearing it sends an expl
 
 test('A successful draft save refreshes the comparison list without changing the open revision', t => {
     const f = fixture(t);
+    useReviewTranslations(f);
     f.WJ.hasPermission = () => true;
     f.editor.add({ name: 'historyId' });
     f.editor.set('historyId', '7');
@@ -2098,6 +2195,16 @@ test('A successful draft save refreshes the comparison list without changing the
     assert.equal(f.review.phrase.value, 'second, third');
     assert.equal(f.review.isDirty(), true);
     assert.deepEqual(submit(), { seoKeyphrases: ['second', 'third'], seoOriginal: ['second'] });
+    const pending = 'second, third, ,  !!!  ';
+    f.review.phrase.value = pending;
+    f.review.phrase.dispatchEvent(new f.window.Event('input'));
+    f.$(f.editor).triggerHandler('submitSuccess', [{ data: [{ editorFields: { seoKeyphrases: ['second', 'third'] } }] }]);
+    assert.equal(f.review.phrase.value, pending);
+    assert.equal(f.review.phrase.getAttribute('aria-invalid'), 'true');
+    assert.equal(f.review.footer.querySelector('.wj-editor-review__phrase-error').textContent,
+        'Fráza č. 4 musí obsahovať aspoň jedno písmeno alebo číslicu.');
+    assert.deepEqual(submit(), {});
+    assert.equal(f.review.phrase.value, pending);
 });
 
 test('Generated phrase matches keep their context without a misleading jump', async t => {

@@ -153,12 +153,12 @@ export class EditorReview {
             const rows = Object.values(data.data);
             if (rows.length !== 1 || !rows[0].editorFields) return;
             const fields = rows[0].editorFields;
-            this.submittedPhrase = { input: this.phrase, value: this.phrase.value };
-            const { names, invalid } = parseKeyphrases(this.submittedPhrase.value);
+            const { names, invalid } = this.updatePhrase();
             if (invalid) {
-                this.showInvalidPhrase();
+                this.showInvalidPhrase(invalid);
                 return false;
             }
+            this.submittedPhrase = { input: this.phrase, value: this.phrase.value };
             if (this.phrase.value !== this.initialPhrase || (action === 'create' && names.length)) {
                 fields.seoKeyphrases = names;
                 fields.seoOriginal = this.original;
@@ -270,11 +270,12 @@ export class EditorReview {
         this.updatePhrase();
     }
 
-    showInvalidPhrase() {
+    showInvalidPhrase({ start, end }) {
         if (this.panel.hidden) this.toggle(true);
         if (!this.sheet.hidden) this.hideDetail();
         if (this.phrase.parentElement.hidden) this.footer.querySelector('.review-key').click();
         this.phrase.focus();
+        this.phrase.setSelectionRange(start, end);
     }
 
     mountPhrase() {
@@ -287,10 +288,12 @@ export class EditorReview {
         this.phrase.id = this.panel.id + '-phrase';
         label.htmlFor = this.phrase.id;
         const hint = part('hint', 'p', t('keyphraseHint'));
+        hint.append(' ', node('span', 'd-block', t('keyphraseSave')));
         hint.id = this.phrase.id + '-hint';
         const error = part('phrase-error', 'p');
         error.id = this.phrase.id + '-error';
         error.setAttribute('aria-live', 'polite');
+        error.setAttribute('aria-atomic', 'true');
         const toggle = button('', () => {
             box.hidden = !box.hidden;
             toggle.setAttribute('aria-expanded', String(!box.hidden));
@@ -302,12 +305,16 @@ export class EditorReview {
         toggle.append(text);
         this.updatePhrase = () => {
             const { names, invalid } = parseKeyphrases(this.phrase.value);
-            const message = invalid ? t('phraseInvalid', invalid) : '';
+            const message = invalid ? t(invalid.reason, invalid.position, invalid.length, invalid.limit) : '';
             if (error.textContent !== message) error.textContent = message;
-            this.phrase.setAttribute('aria-describedby', invalid ? error.id + ' ' + hint.id : hint.id);
-            this.phrase.setAttribute('aria-invalid', String(!!invalid));
-            text.textContent = t('phrase') + (names.length ? ' (' + names.length + ')' : '');
+            if (this.phrase.getAttribute('aria-invalid') !== String(!!invalid)) {
+                this.phrase.setAttribute('aria-describedby', invalid ? error.id + ' ' + hint.id : hint.id);
+                this.phrase.setAttribute('aria-invalid', String(!!invalid));
+            }
+            const labelText = t('phrase') + (names.length ? ' (' + names.length + ')' : '');
+            if (text.textContent !== labelText) text.textContent = labelText;
             toggle.classList.toggle('is-used', names.length > 0);
+            return { names, invalid };
         };
         this.loadPhrases(this.editor.currentJson?.editorFields);
         this.phrase.addEventListener('input', () => {
@@ -376,7 +383,7 @@ export class EditorReview {
         }
         if (open) {
             this.closeButton.focus();
-            if (!this.lastSnapshot && !this.busy) this.run();
+            if (!this.lastSnapshot && !this.busy) this.run({ focusInvalid: false });
         } else {
             this.cancelFocus();
             if (!this.sheet.hidden) this.hideDetail();
@@ -473,11 +480,18 @@ export class EditorReview {
     /**
      * Checks one unsaved draft. The review ID selects its server snapshot across tabs,
      * while the local generation prevents late results from updating a reopened editor.
+     * @param {Object} [options]
+     * @param {boolean} [options.focusInvalid=true] Automatic checks must not interrupt typing.
      * @returns {Promise<void>} Resolves after updating the panel or discarding an obsolete scan.
      */
-    async run() {
-        if (this.phrase.getAttribute('aria-invalid') === 'true') return this.showInvalidPhrase();
+    async run({ focusInvalid = true } = {}) {
+        const { invalid } = this.updatePhrase();
+        if (invalid) {
+            if (focusInvalid) this.showInvalidPhrase(invalid);
+            return;
+        }
         if (this.busy) { this.recheck = true; return; }
+        const phrase = this.phrase.value;
         this.cancelFocus();
         const generation = ++this.generation;
         this.busy = true;
@@ -503,7 +517,6 @@ export class EditorReview {
             const current = this.editor.currentJson;
             if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
             const serialized = JSON.stringify(snapshot);
-            const phrase = this.phrase.value;
             const parser = await import(/* webpackChunkName: "editor-review-parser" */ 'parse5').catch(() => null);
             if (generation !== this.generation) return;
             const marked = markReviewSource(snapshot.data, parser);
@@ -582,7 +595,7 @@ export class EditorReview {
                 this.results.removeAttribute('aria-busy');
                 this.frame?.remove();
                 this.frame = null;
-                if (this.recheck) { this.recheck = false; this.run(); }
+                if (this.recheck) { this.recheck = false; this.run({ focusInvalid: false }); }
             }
         }
     }

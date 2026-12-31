@@ -3,11 +3,15 @@ package sk.iway.iwcm.components.seo.rest;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,14 +44,37 @@ class PageKeywordsTest {
     @Test
     void validatesEachNormalizedPhraseWithoutFoldingAccents() {
         var prop = mock(Prop.class);
-        when(prop.getText("editor.review.phraseInvalid.js", "2")).thenReturn("Invalid phrase 2");
         String hundred = "x".repeat(100);
         assertEquals(List.of("Žltý kôň", "zlty kon", hundred), PageKeywordsService.normalize(
             List.of("  Žltý\u00a0  kôň ", "ŽLTÝ KO\u0302Ň", "", "zlty kon", hundred), prop));
-        for (String invalid : List.of("!!!", "one,two", hundred + "x")) {
-            var error = assertThrows(IllegalArgumentException.class, () -> PageKeywordsService.normalize(List.of("one", invalid), prop));
-            assertEquals("Invalid phrase 2", error.getMessage());
+        assertEquals(List.of("á".repeat(100), "2026", "C++"), PageKeywordsService.normalize(
+            List.of("a\u0301".repeat(100), "2026", "C++"), prop));
+        assertEquals(List.of(), PageKeywordsService.normalize(List.of("", " ", "\u00a0"), prop));
+    }
+
+    @Test
+    void reportsTheFirstInvalidPositionAndNormalizedLength() throws IOException {
+        var messages = new Properties();
+        try (var reader = Files.newBufferedReader(Path.of("src/main/webapp/WEB-INF/classes/text-webjet9.properties"))) {
+            messages.load(reader);
         }
+        // Use the real Prop parameter substitution without bootstrapping the CMS.
+        var prop = mock(Prop.class, CALLS_REAL_METHODS);
+        doAnswer(call -> messages.getProperty(call.getArgument(0))).when(prop).getText(anyString());
+        assertPhraseError(prop, List.of("prvá", "!!!", "ďalšia", "???"),
+            "Fráza č. 2 musí obsahovať aspoň jedno písmeno alebo číslicu.");
+        assertPhraseError(prop, List.of("prvá", "", "PRVÁ", "???"),
+            "Fráza č. 4 musí obsahovať aspoň jedno písmeno alebo číslicu.");
+        assertPhraseError(prop, List.of("prvá", "one,two"), "Fráza č. 2 nesmie obsahovať čiarku.");
+        assertPhraseError(prop, List.of("prvá", "!".repeat(101)),
+            "Fráza č. 2 má 101 znakov. Skráťte ju najviac na 100 znakov.");
+        assertPhraseError(prop, List.of("prvá", "2026", "ďalšia", "  " + "a\u0301".repeat(99) + " \u00a0  😀 "),
+            "Fráza č. 4 má 102 znakov. Skráťte ju najviac na 100 znakov.");
+    }
+
+    private static void assertPhraseError(Prop prop, List<String> phrases, String expected) {
+        var error = assertThrows(IllegalArgumentException.class, () -> PageKeywordsService.normalize(phrases, prop));
+        assertEquals(expected, error.getMessage());
     }
 
     @Test

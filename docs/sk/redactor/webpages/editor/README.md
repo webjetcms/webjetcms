@@ -81,6 +81,10 @@ V spodnej časti panela otvorte **Kľúčové frázy**. Napíšte alebo vložte 
 
 Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, panel vynechá kontroly aj prehľad fráz. Ostatné kontroly prebehnú ako zvyčajne.
 
+Pri písaní sa pod poľom zobrazí prvá chyba. Číslo frázy zodpovedá jej poradiu v poli vrátane prázdnych a opakovaných položiek. Napríklad v zozname `prvá, , PRVÁ, !!!` je chybná štvrtá položka. Môžete ju nahradiť aj číslom `2026`. Pri príliš dlhej fráze uvidíte jej dĺžku aj povolený limit.
+
+Ak spustíte kontrolu alebo skúsite stránku uložiť, editor označí chybnú frázu a ostatný text ponechá. Po oprave sa zobrazí prípadná ďalšia chyba. Kým neopravíte všetky frázy, kontrola ani uloženie neprebehnú. Samotné nálezy prístupnosti a SEO uloženiu stránky nebránia.
+
 Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile každého miesta vidíte počet aj zoznam nájdených fráz. Ak sa tá istá fráza opakuje, počíta sa raz. Ak na danom mieste chýbajú všetky frázy, pribudne jedno odporúčanie do **Vylepšiť**.
 
 Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.

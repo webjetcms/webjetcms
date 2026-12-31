@@ -7,6 +7,7 @@ const wordPattern = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’\-][\p{L}\p{N}][\p{L}
 // Keep punctuation literal (C++, C#, a.b) and each whitespace run as a single separator.
 const phrasePattern = new RegExp(wordPattern.source + '|\\s+|\\S', 'gu');
 const hasWord = value => /[\p{L}\p{N}]/u.test(value);
+const MAX_PHRASE_LENGTH = 100;
 
 export function words(value) {
     return clean(value).match(wordPattern) || [];
@@ -24,12 +25,20 @@ export function httpUrl(value, base) {
 export function parseKeyphrases(value) {
     const names = [], seen = new Set();
     let invalid;
+    let offset = 0;
     for (const [index, raw] of value.split(',').entries()) {
+        const start = offset;
+        offset += raw.length + 1;
         const name = clean(raw).normalize('NFC');
         if (!name) continue;
-        if (name.length > 100 || !hasWord(name)) {
-            // Report the first error but count valid phrases on either side of it.
-            invalid ??= index + 1;
+        const tooLong = name.length > MAX_PHRASE_LENGTH;
+        if (tooLong || !hasWord(name)) {
+            // Select the original text, even when NFC or collapsed spaces change its length.
+            invalid ??= {
+                position: index + 1, reason: tooLong ? 'phraseTooLong' : 'phraseInvalid',
+                length: name.length, limit: MAX_PHRASE_LENGTH,
+                start: start + raw.search(/\S/), end: start + raw.trimEnd().length
+            };
             continue;
         }
         const key = name.toLowerCase();

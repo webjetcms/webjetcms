@@ -34,6 +34,7 @@ import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 @Service
 @RequiredArgsConstructor
 public class PageKeywordsService {
+    private static final int MAX_PHRASE_LENGTH = 100;
     private static final Pattern SPACE = Pattern.compile("[\\p{Z}\\t-\\r\\uFEFF]+");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]");
 
@@ -55,7 +56,14 @@ public class PageKeywordsService {
     }
 
     static boolean isValidPhrase(String name) {
-        return name.length() <= 100 && !name.contains(",") && WORD.matcher(name).find();
+        return phraseErrorKey(name) == null;
+    }
+
+    private static String phraseErrorKey(String name) {
+        if (name.length() > MAX_PHRASE_LENGTH) return "editor.review.phraseTooLong.js";
+        if (name.contains(",")) return "editor.review.phraseComma.js";
+        if (!WORD.matcher(name).find()) return "editor.review.phraseInvalid.js";
+        return null;
     }
 
     public static List<String> normalize(List<String> values, Prop prop) {
@@ -65,8 +73,10 @@ public class PageKeywordsService {
             index++;
             String name = normalizePhrase(value);
             if (name.isEmpty()) continue;
-            if (!isValidPhrase(name)) {
-                throw new IllegalArgumentException(prop.getText("editor.review.phraseInvalid.js", String.valueOf(index)));
+            String errorKey = phraseErrorKey(name);
+            if (errorKey != null) {
+                throw new IllegalArgumentException(prop.getText(errorKey, String.valueOf(index),
+                    String.valueOf(name.length()), String.valueOf(MAX_PHRASE_LENGTH)));
             }
             unique.putIfAbsent(key(name), name);
         }
