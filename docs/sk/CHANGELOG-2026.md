@@ -1,10 +1,20 @@
 # Zoznam zmien verzia 2026
 
-## 2026-SNAPSHOT
+## 2026.53
 
-> Vývojová verzia aktualizovaná z main repozitára.
+> WebJET CMS 2026.53 prináša [**tvorbu a úpravu stránok priamo v AI Čete**](#tvorba-webových-stránok-priamo-v-ai-Čete). Požiadajte asistenta napríklad o pracovnú verziu pozvánky na školenie. Z četu ju otvoríte v editore a po kontrole môžete ďalšou správou naplánovať jej zverejnenie.
+>
+> Pri návrhu novej sekcie v [**PageBuilderi**](#tvorba-webových-stránok-priamo-v-ai-Čete) asistent vyberie vhodný blok z knižnice vašej šablóny a doplní doň nadpis a text. Pred vložením do stránky si sekciu môžete pozrieť v náhľade.
+>
+> V [**Prieskumníku súborov**](#prieskumník-súborov) vyhľadáte priečinok podľa názvu, skopírujete jeho cestu a zistíte, koľko miesta zaberá aj s podpriečinkami. Ak jazykové verzie webu používajú rovnakú doménu, môžete ju [**premenovať vo všetkých priečinkoch naraz**](#filtrovanie-noviniek-a-premenovanie-domény).
+>
+> V nových projektoch môžete obrázky a dokumenty ukladať do [**objektového úložiska S3**](#objektové-úložisko-s3). Súbory sú dostupné všetkým serverom v klastri, takže pri pridaní ďalšieho servera ich nemusíte kopírovať.
+>
+> [**Sémantické vyhľadávanie**](#sémantické-vyhľadávanie-s-microsoft-sql-serverom) teraz podporuje aj **Microsoft SQL Server 2025** a novšie verzie. Ak ho používate ako hlavnú databázu WebJET CMS, samostatnú vektorovú databázu už nepotrebujete.
 
-### Prelomové zmeny
+!> **Pred aktualizáciou** si pozrite [prelomové zmeny](#prelomové-zmeny-pri-aktualizácii) týkajúce sa indexu Lucene, histórie súborov, záloh a viackrokových formulárov. Pri vlastných rozšíreniach skontrolujte aj [pravidlá pre JSP súbory](#bezpečnosť) a [zmeny vo verejnom REST API](#pre-programátora).
+
+### Prelomové zmeny pri aktualizácii
 
 - **Vyhľadávanie Lucene** – pri novej predvolenej hodnote `luceneIndexDir=auto` ukladá WebJET CMS index do `WEB-INF/lucene_index/<meno-uzla>/` pod globálnym `cloudStaticFilesDir`. Bez neho zostáva index v `/WEB-INF/lucene_index/` vo webovej aplikácii. Vlastná cesta má naďalej prednosť. **WebJET CMS index automaticky nepresúva.** Ak sa umiestnenie zmení, na každom uzle [vytvorte index znova alebo preneste pôvodný index](redactor/apps/search/README.md#presun-indexu-pri-aktualizácii). Každý uzol potrebuje jedinečné meno a vlastný zapisovateľný adresár. Druhý uzol ten istý adresár súčasne neotvorí (#470).
 - **História súborov** – pri nastavenom `cloudStaticFilesDir` a predvolenom `fileHistoryPath=/WEB-INF/libfilehistory/` ukladá WebJET CMS históriu do externého adresára každej domény. Ak používate `iwfs_useVersioning=true`, pred aktualizáciou zálohujte existujúce verzie a [presuňte ich podľa domény](redactor/files/fbrowser/README.md#presun-histórie-pri-aktualizácii). WebJET ich automaticky nepresúva. Kým súbory zostanú iba v pôvodnom adresári, staršie verzie nebudete môcť zobraziť ani obnoviť (#470).
@@ -47,11 +57,11 @@ Redaktori naďalej pracujú v Prieskumníku a Galérii. Môžu nahrávať veľk�
 
 Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJET vytvorí v pripravenom `bucket` chýbajúce priečinky. Na lokálne vyskúšanie je k dispozícii kontajner so SeaweedFS. [Nastavenie S3 úložiska](install/s3-storage.md) (#58886).
 
-### Sémantické vyhľadávanie
+### Sémantické vyhľadávanie s Microsoft SQL Serverom
 
 - Ak používate **Microsoft SQL Server 2025 (17.x)** alebo novší, vektory pre sémantické a hybridné vyhľadávanie aj odpovede RAG môžete ukladať priamo do hlavnej databázy WebJET CMS. [Databázové požiadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databázy-a-verzie)
 
-### Webové stránky
+### Filtrovanie noviniek a premenovanie domény
 
 - V aplikácii [Novinky](redactor/apps/news/README.md#filter) môžete operátorom `IN` vybrať viac stránok podľa ID alebo zadať zoznam hodnôt pre iné celočíselné pole (#58914).
 - Doménu teraz môžete [premenovať vo všetkých priečinkoch naraz](redactor/webpages/editor/README.md#premenovanie-domény). Ak napríklad koreňové priečinky `SK`, `CZ` a `EN` používajú rovnakú doménu, stačí v jednom z nich zadať novú doménu a zapnúť voľbu **Zmeniť doménu vo všetkých priečinkoch pôvodnej domény**. WebJET zachová priečinok `System` aj s obsahom a presunie externý adresár so statickými súbormi. Zmenu presmerovaní a nastavení domény si môžete zvoliť samostatne (#455).
@@ -64,7 +74,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 
 - [Prieskumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenú lištu a nápovedu. Priečinky môžete vyhľadať podľa názvu a zistiť ich veľkosť vrátane podpriečinkov. Tlačidlom **Kopírovať cestu** skopírujete URL adresu otvoreného priečinka. Pri úprave webovej stránky sa jej editor otvorí na novej karte (#420).
 
-## Oprava chýb
+### Oprava chýb
 
 - [Prihlasovací formulár](redactor/apps/user/README.md#prihlasovací-formulár) po prihlásení heslom opäť presmeruje používateľa podľa jeho skupiny alebo parametra `successUrl` aj vtedy, keď formulár ponúka prihlásenie cez OAuth2. Pri otvorení chráneného súboru sa zachová jeho pôvodná adresa vrátane parametrov.
 - Vyhľadávanie Lucene – pri zapnutom vykonávaní aplikácií počas indexovania (`fulltextExecuteApps`) sa na Tomcate 11.0.27 opäť indexuje aj text, ktorý aplikácie vygenerujú. Oprava platí aj pre WebJET nasadený pod cestou ako `/webjet`.
@@ -95,7 +105,7 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 - Opravené načítanie dátumov zariadení na Microsoft SQL Serveri, ktoré pri prihlásení spôsobovalo chybu `Device history is temporarily unavailable`. Časy overenia zariadení aj vytvorenia a použitia prístupových kľúčov (passkeys) sa ukladajú v UTC s presnosťou na milisekundy. Overovacie odkazy a kódy tak vypršia v správnom okamihu aj pri zmene z letného času na zimný (#431).
 - Zlepšili sme zápis štatistík v klastri. Pri `deadlock` v MariaDB WebJET odloží dotknutý záznam na ďalší beh a pokračuje v zápise ostatných. Aj pri oneskorenom zápise započíta návštevu SEO robota, zobrazenie bannera či kliknutie na banner a zachová čas poslednej aktivity.
 
-## Bezpečnosť
+### Bezpečnosť
 
 - **Spájanie skriptov a priame volanie JSP** – ak používate vlastné JSP súbory, skontrolujte po aktualizácii, ako ich načítavate. Výkričník na konci cesty označuje presnú zhodu.
   - **Spájanie cez `/components/_common/combine.jsp`** – z `combineEnabledJspsSystem` sme odstránili priečinok `/components/gallery/` a všeobecné pravidlo `%jscript.jsp`. Predvolený zoznam teraz obsahuje iba `/components/_common/javascript/page_functions.js.jsp!` a `/components/basket/jscript.jsp!`. Vlastné skripty povoľte v `combineEnabledJsps`, napríklad `/components/gallery/moj-skript.js.jsp!`. Nastavenie `combineEnabledPathsSystem` a spájanie statických súborov JS a CSS zostávajú bez zmeny.
@@ -148,11 +158,11 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 - Opravili sme chybu, ktorá pri importe stránok, konfigurácie alebo archívu súborov umožňovala spustiť na serveri kód z upraveného XML. Limit veľkosti jedného XML súboru po rozbalení (`xmlImportMaxSizeMB`, predvolene 64 MiB) platí aj pri sťahovaní zoznamov verzií a modulov (#432).
 - Klasické formuláre (FormMail) - návratové presmerovanie sa riadi výhradne nastaveniami formulára v administrácii. Historické parametre `forward`, `forwardFail` a `forwardType` odoslané v URL alebo HTML formulári sa ignorujú aj pri AJAX odoslaní. Pred aktualizáciou preneste ich hodnoty do polí **Presmerovanie po vyplnení**, **Presmerovanie po chybe** a **Spôsob presmerovania**. Prázdne nastavenie už nepoužije hodnotu z odoslaného formulára.
 
-## Výkon
+### Výkon
 
 - Pri importe web stránok zo ZIP archívu sa úplná obnova cache priečinkov a stránok vykoná na konci importu. Opakované požiadavky na tú istú obnovu dostanú ostatné uzly klastra iba raz (#435).
 
-## Pre programátora
+### Pre programátora
 
 - Aktualizovali sme Apache Commons Lang z 3.19.0 na 3.22.0, ClassGraph zo 4.8.179 na 4.8.201 a Guava z 33.7.2-jre na 33.8.0-jre.
 - Apache Velocity Engine sme aktualizovali z 2.4.1 na 2.5. Vo vlastných šablónach Noviniek overte najmä použitie kľúča `size` v mapách. [Velocity 2.5](https://velocity.apache.org/engine/2.5/upgrading.html) uprednostňuje metódu `Map.size()`.
@@ -187,6 +197,8 @@ Správca vyberie priečinky, ktoré má WebJET ukladať do S3. Pri štarte WebJE
 - Audit - nastavením `auditMaxChangeLength=0` možno zaznamenať celé zmenené hodnoty polí. Pre celý vstup a odpoveď AI použite `ai_auditMaxLength=2147483647`. Pri `ai_auditMaxLength=0` sa naďalej evidujú iba údaje o úspešnom volaní a spotrebe tokenov. Limit opisu pri zápise do databázy určuje nová premenná `adminlogDescriptionMaxLength` (predvolene `60000`). [Nastavenie auditu inštrukcií a odpovedí](redactor/ai/settings/README.md#audit-inštrukcií-a-odpovedí) (#452).
 - AI asistenti - po zapnutí `ai_auditFinalPrompt` nájdete v audite konkrétneho serverového volania aj inštrukcie po dosadení makier. [Ako dohľadať prompt pre konkrétnu odpoveď](redactor/ai/settings/README.md#ako-dohľadať-prompt-pre-konkrétnu-odpoveď)
 - AI asistenti - nastavením `ai_blockPromptInjection=true` môžete zastaviť požiadavku s rozpoznaným pokusom o prompt injection ešte pred odoslaním do OpenAI, Gemini alebo OpenRouter. Predvolene WebJET detekciu zaznamená a požiadavku odošle. [Ochrana proti zneužitiu AI](redactor/ai/settings/README.md#ochrana-proti-zneužitiu-ai)
+
+![meme](_media/meme/2026-53.jpg ":no-zoom")
 
 ## 2026.40
 

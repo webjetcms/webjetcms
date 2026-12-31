@@ -43,6 +43,9 @@ Zvažujeme rozšíření [nástrojů pro vyhledávače](redactor/apps/seo/README
 - [ ] Migrace na `Spring Boot` projekt (#58569).
 - [x] Testování - přidat testování přístupnosti pomocí rozšíření [codeceptjs-a11y-helper](https://github.com/kobenguyent/codeceptjs-a11y-helper) (#58389).
 - [ ] Práva - přidat možnost nastavit práva jen na čtení a případně nastavit pouze povolené ID pro editaci.
+- [ ] +Bezpečnost - vytvořit centrální REST endpoint pro opětovné ověření hesla před vybranými operacemi. Při externím přihlašování umožnit opětovné ověření přes poskytovatele identity (IdP). Po zapojení endpointu do aktivace dvoustupňového ověřování odstranit konfigurační proměnnou `2factorAuthAllowEnrollmentWithoutPassword`.
+- [ ] +Průzkumník - u všech příkazů elFindera kromě `file` vyžadovat a na serveru ověřovat CSRF token uživatelské relace.
+- [ ] Průzkumník - u příkazů elFindera `mkfile`, `put` a `rename` kontrolovat příponu cílového souboru a použít stejný seznam zakázaných přípon jako při nahrávání souborů.
 - [x] Formuláře - přidat možnost nastavit celkovou velikost příloh pro formulář, nyní lze nastavit jedině per soubor (#58517).
 - [x] Statistika - upravit zápis do `seo_bots` přes `StatWriteBuffer` pro méně konfliktů při vysokém zatížení a cluster databázi (#303).
 - [x] Skripty - přidat možnost nastavit, zda se má skript vkládat iv editoru stránek, nebo ne (#58349).

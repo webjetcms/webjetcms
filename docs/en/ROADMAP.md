@@ -43,6 +43,9 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [ ] Migration to `Spring Boot` project (#58569).
 - [x] Testing - add accessibility testing using the [codeceptjs-a11y-helper](https://github.com/kobenguyent/codeceptjs-a11y-helper) extension (#58389).
 - [ ] Rights - add the option to set read-only rights and optionally set only allowed IDs for editing.
+- [ ] +Security - create a central REST endpoint to re-verify the password before selected operations. Enable re-verification through an identity provider (IdP) for external login. After the endpoint is involved in activating two-factor authentication, remove the configuration variable `2factorAuthAllowEnrollmentWithoutPassword`.
+- [ ] +Explorer - require and verify the CSRF user session token on the server for all elFinder commands except `file`.
+- [ ] +Explorer - for elFinder commands `mkfile`, `put` and `rename` check the extension of the target file and use the same list of prohibited extensions as when uploading files.
 - [x] Forms - add option to set total attachment size for form, now can only be set per file (#58517).
 - [x] Statistics - adjust write to `seo_bots` via `StatWriteBuffer` for fewer conflicts under high load and cluster database (#303).
 - [x] Scripts - add option to set whether the script should also be inserted in the page editor or not (#58349).

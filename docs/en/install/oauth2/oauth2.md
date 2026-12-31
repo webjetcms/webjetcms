@@ -715,27 +715,16 @@ oauth2_googleClientSecret=your-google-client-secret
 
 ### OAuth2 for customer zone (User logon)
 
-To implement OAuth2 login in the customer zone:
+The standard login form for OAuth2 remembers the page address in the session attribute `oauth2_user_redirect`. When logging in with a password, redirection based on the user group will still be used (`afterLogonRedirectGroup_4` for group with ID 4), or `successUrl`. If the visitor opened a protected file, its address in `afterLogonRedirect` takes precedence for both login methods.
 
-**Controller configuration for user logon:**
+If you have your own configuration variable value `logonPreservedSessionObjects`, add `oauth2_user_redirect` to the list. This will return the user to the original page even if they choose OAuth2 after a failed password login.
+
+In your own customer zone controller, you can use the same method as the standard form.
 
 ```java
 @GetMapping("logon/")
-public String showLogonForm(ModelMap model, HttpServletRequest request, HttpSession session) {
-    if (Tools.isNotEmpty(Constants.getString("oauth2_clients")) && clientRegistrationRepository != null) {
-        // Nenastavujeme oauth2_is_admin_section (default je false/user handler)
-
-        // Nastav redirect po prihlásení
-        if (session.getAttribute("afterLogonRedirect") == null) {
-            session.setAttribute("afterLogonRedirect", "/");
-        }
-
-        // Generuj URL pre všetkých OAuth2 providerov
-        clientRegistrations.forEach(registration ->
-            oauth2AuthenticationUrls.put(registration.getClientName(),
-                authorizationRequestBaseUri + "/" + registration.getRegistrationId()));
-        model.addAttribute("logonUrls", oauth2AuthenticationUrls);
-    }
+public String showLogonForm(ModelMap model, HttpServletRequest request) {
+    model.addAttribute("logonUrls", OAuth2LoginHelper.getLogonUrls(false, request));
     return USER_LOGON_FORM;
 }
 ```
@@ -743,7 +732,7 @@ public String showLogonForm(ModelMap model, HttpServletRequest request, HttpSess
 **Difference from the admin zone:**
 
 - **Does not** set the `oauth2_is_admin_section` session attribute (or sets it to `false`)
-- Uses `afterLogonRedirect` instead of `adminAfterLogonRedirect`
+- The login page address in `oauth2_user_redirect` will only be used when logging in via OAuth2 and only once.
 - OAuth2UserSuccessHandler:
   - Synchronizes only user groups
   - Does not set permission groups

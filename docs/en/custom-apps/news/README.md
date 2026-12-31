@@ -172,3 +172,11 @@ public class AbTestingRestController extends WebpagesDatatable {
     }
 }
 ```
+
+## News in JSON format
+
+`/components/news/news-json.jsp` returns an array of news items with content type `application/json`. The `callback` parameter is ignored. If you were loading news items via JSONP, remove this parameter and process the response as JSON, for example using `response.json()` when calling `fetch()`.
+
+In your own JSPs, use `JsonTools.printJSON(out, json)`. The original calls to `Tools.printJSON` remain functional and call the corresponding method in `JsonTools`.
+
+In both classes, the version with the `callback` parameter is marked as `@Deprecated`. For JSONP, it accepts a function name with a length of 1 to 128 characters. The first character must be a letter `A–Z` or `a–z`, and can also be followed by digits `0–9` and underscores. For a missing or invalid name, a JavaScript reserved word, or the names `eval` and `arguments`, it returns plain JSON.

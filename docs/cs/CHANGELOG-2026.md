@@ -1,10 +1,20 @@
 # Seznam změn verze 2026
 
-## 2026-SNAPSHOT
+## 2026.53
 
-> Vývojová verze aktualizovaná z main repozitáře.
+> WebJET CMS 2026.53 přináší [**tvorbu a úpravu stránek přímo v AI Četě**](#tvorba-webových-stránek-přímo-v-ai-Četě). Požádejte asistenta například o pracovní verzi pozvánky na školení. Z četu ji otevřete v editoru a po kontrole můžete další zprávou naplánovat její zveřejnění.
+>
+> Při návrhu nové sekce v [**PageBuilderu**](#tvorba-webových-stránek-přímo-v-ai-Četě) asistent vybere vhodný blok z knihovny vaší šablony a doplní do něj nadpis a text. Před vložením do stránky si sekci můžete prohlédnout v náhledu.
+>
+> V [**Průzkumníku souborů**](#průzkumník-souborů) vyhledáte složku podle názvu, zkopírujete její cestu a zjistíte, kolik místa zabírá is podsložkami. Pokud jazykové verze webu používají stejnou doménu, můžete ji [**přejmenovat ve všech složkách najednou**](#filtrování-novinek-a-přejmenování-domény).
+>
+> V nových projektech můžete obrázky a dokumenty ukládat do [**objektového úložiště S3**](#objektové-úložiště-s3). Soubory jsou dostupné všem serverům v clusteru, takže při přidání dalšího serveru je nemusíte kopírovat.
+>
+> [**Sémantické vyhledávání**](#sémantické-vyhledávání-s-microsoft-sql-serverem) nyní podporuje i **Microsoft SQL Server 2025** a novější verze. Pokud jej používáte jako hlavní databázi WebJET CMS, samostatnou vektorovou databázi již nepotřebujete.
 
-### Průlomové změny
+!> **Před aktualizací** viz [průlomové změny](#průlomové-změny-při-aktualizaci) týkající se indexu Lucene, historie souborů, záloh a vícekrokových formulářů. Při vlastních rozšířeních zkontrolujte také [pravidla pro JSP soubory](#bezpečnost) a [změny ve veřejném REST API](#pre-programátora).
+
+### Průlomové změny při aktualizaci
 
 - **Vyhledávání Lucene** – při nové výchozí hodnotě `luceneIndexDir=auto` ukládá WebJET CMS index do `WEB-INF/lucene_index/<meno-uzla>/` pod globálním `cloudStaticFilesDir`. Bez něj zůstává index v `/WEB-INF/lucene_index/` ve webové aplikaci. Vlastní cesta má nadále přednost. **WebJET CMS index automaticky nepřesouvá.** Pokud se umístění změní, na každém uzlu [vytvořte index znovu nebo přeneste původní index](redactor/apps/search/README.md#přesun-indexu-při-aktualizaci). Každý uzel potřebuje jedinečné jméno a vlastní zapisovatelný adresář. Druhý uzel tentýž adresář současně neotevře (#470).
 - **Historie souborů** – při nastaveném `cloudStaticFilesDir` a výchozím `fileHistoryPath=/WEB-INF/libfilehistory/` ukládá WebJET CMS historii do externího adresáře každé domény. Pokud používáte `iwfs_useVersioning=true`, před aktualizací zálohujte stávající verze a [přesuňte je podle domény](redactor/files/fbrowser/README.md#přesun-historie-při-aktualizaci). WebJET je automaticky nepřesouvá. Dokud soubory zůstanou pouze v původním adresáři, starší verze nebudete moci zobrazit ani obnovit (#470).
@@ -47,11 +57,11 @@ Redaktoři nadále pracují v Průzkumníku a Galerii. Mohou nahrávat velké so
 
 Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vytvoří v připraveném `bucket` chybějící složky. K místnímu vyzkoušení je k dispozici kontejner se SeaweedFS. [Nastavení S3 úložiště](install/s3-storage.md) (#58886).
 
-### Sémantické vyhledávání
+### Sémantické vyhledávání s Microsoft SQL Serverem
 
 - Pokud používáte **Microsoft SQL Server 2025 (17.x)** nebo novější, vektory pro sémantické a hybridní vyhledávání i odpovědi RAG můžete ukládat přímo do hlavní databáze WebJET CMS. [Databázové požadavky](custom-apps/apps/rag/semantic-search/README.md#podporované-databáze-a-verze)
 
-### Webové stránky
+### Filtrování novinek a přejmenování domény
 
 - V aplikaci [Novinky](redactor/apps/news/README.md#filter) můžete operátorům `IN` vybrat více stránek podle ID nebo zadat seznam hodnot pro jiné celočíselné pole (#58914).
 - Doménu nyní můžete [přejmenovat ve všech složkách najednou](redactor/webpages/editor/README.md#přejmenování-domény). Pokud například kořenové složky `SK`, `CZ` a `EN` používají stejnou doménu, stačí v jednom z nich zadat novou doménu a zapnout volbu **Změnit doménu ve všech složkách původní domény**. WebJET zachová složku `System` is obsahem a přesune externí adresář se statickými soubory. Změnu přesměrování a nastavení domény si můžete zvolit samostatně (#455).
@@ -64,8 +74,10 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 
 - [Průzkumník](redactor/files/fbrowser/README.md) (elFinder `2.1.664`) má upravenou lištu a nápovědu. Složky můžete vyhledat podle názvu a zjistit jejich velikost včetně podsložek. Tlačítkem **Kopírovat cestu** zkopírujete URL adresu otevřené složky. Při úpravě webové stránky se její editor otevře na nové kartě (#420).
 
-## Oprava chyb
+### Oprava chyb
 
+- [Přihlašovací formulář](redactor/apps/user/README.md#přihlašovací-formulář) po přihlášení heslem opět přesměruje uživatele podle jeho skupiny nebo parametru `successUrl` i tehdy, když formulář nabízí přihlášení přes OAuth2. Při otevření chráněného souboru se zachová jeho původní adresa včetně parametrů.
+- Vyhledávání Lucene – při zapnutém provádění aplikací během indexování (`fulltextExecuteApps`) se na Tomcate 11.0.27 opět indexuje i text, který aplikace vygenerují. Oprava platí i pro WebJET nasazený pod cestou jako `/webjet`.
 - Po publikování změn v hlavičce, patičce nebo menu se nový obsah zobrazí hned i tehdy, když je složka `System` vnořena pod složkou domény nebo jazyka.
 - [Průzkumník souborů](redactor/files/fbrowser/README.md#karta-export-import) při exportu do TGZ zachová i soubory, jejichž cesta v archivu má 100 a více bajtů (#474).
 - Při přihlášení přes LDAP si uživatel zachová fotografii nahranou přes profilový formulář ve WebJETu. Pokud nahraný soubor chybí, WebJET opět použije dostupnou fotografii z LDAP. Opravili jsme první import fotografie z LDAP i selhání přihlášení při výpadku úložiště fotografií. WebJET odmítne nečitelnou fotografii i při vypnutém generování zmenšenin.
@@ -93,8 +105,22 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 - Opraveno načtení dat zařízení na Microsoft SQL Serveru, které při přihlášení způsobovalo chybu `Device history is temporarily unavailable`. Časy ověření zařízení i vytvoření a použití přístupových klíčů (passkeys) se ukládají v UTC s přesností na milisekundy. Ověřovací odkazy a kódy tak vyprší ve správném okamžiku i při změně z letního času na zimní (#431).
 - Zlepšili jsme zápis statistik v clusteru. Při `deadlock` v MariaDB WebJET odloží dotčený záznam na další běh a pokračuje v zápisu ostatních. I při opožděném zápisu započte návštěvu SEO robota, zobrazení banneru či kliknutí na banner a zachová čas poslední aktivity.
 
-## Bezpečnost
+### Bezpečnost
 
+- **Spojování skriptů a přímé volání JSP** – pokud používáte vlastní JSP soubory, zkontrolujte po aktualizaci, jak je načítáte. Vykřičník na konci cesty označuje přesnou shodu.
+  - **Spojování přes `/components/_common/combine.jsp`** – z `combineEnabledJspsSystem` jsme odstranili složku `/components/gallery/` a obecné pravidlo `%jscript.jsp`. Výchozí seznam nyní obsahuje pouze `/components/_common/javascript/page_functions.js.jsp!` a `/components/basket/jscript.jsp!`. Vlastní skripty povolte v `combineEnabledJsps`, například `/components/gallery/moj-skript.js.jsp!`. Nastavení `combineEnabledPathsSystem` a spojování statických souborů JS a CSS zůstávají beze změny.
+  - **Přímé načtení** – pokud jste pro přímé volání vlastního JSP využívali některou ze změněných výjimek v `componentsDirectCallExceptionsSystem`, přidejte přesnou cestu k souboru do `componentsDirectCallExceptions`, například `/components/mojprojekt/upload.jsp!`. Více silnic oddělte čárkou.
+    - Pravidlo `%jscript.jsp` jsme nahradili přesnou cestou `/components/basket/jscript.jsp!` a odstranili jsme `%jscripts.jsp`.
+    - Pravidlo `%.js.jsp` jsme nahradili třemi přesnými cestami `/components/_common/javascript/page_functions.js.jsp!`, `/components/_common/javascript/ajax_form_send.js.jsp!` a `/components/_common/javascript/password_strenght.js.jsp!`.
+    - Pravidlo `%json` jsme nahradili přesnou cestou `/components/news/news-json.jsp!`. K načtení [exportu dat](redactor/apps/export/README.md) ve formátu JSON používejte URL adresu nastavenou v aplikaci Export dat, například `/export-dat/json/`.
+    - Pravidlo `%ajax` jsme nahradili 14 přesnými cestami. Pro přímé volání vlastního JSP již nestačí, aby název souboru nebo složky obsahoval `ajax`. Do `componentsDirectCallExceptions` přidejte přesnou cestu, například `/components/mojprojekt/ajax/zoznam.jsp!`. Funkce `isReCaptchaValid()` před odesláním formuláře kontroluje pouze přítomnost odpovědi. Jednorázovou odpověď reCAPTCHA ověří server při odeslání formuláře.
+    - Dalších 29 pravidel jsme omezili na konkrétní soubory. Například `%/upload.jsp` jsme nahradili cestou `/components/_common/upload/upload.jsp!` a `%new.jsp` cestou `/components/forum/new.jsp!`. Výjimka pro složku `/components/_common/wysiwyg/` se nyní vztahuje pouze na `empty.jsp` a `wysiwyg.jsp`.
+    - Odstranili jsme také 16 výjimek pro soubory, které již standardní WebJET CMS neobsahuje, například `%/detail.jsp`, `%import.jsp`, `%/send_card.jsp`, `%videoplayer.jsp` a `/components/zmluvy/`.
+    - Odstranili jsme poslední dvě výjimky bez přesné shody. Všech 53 cest v `componentsDirectCallExceptionsSystem` nyní končí vykřičníkem.
+      - [Otázky a odpovědi](redactor/apps/qa/README.md) – pro `/components/qa/admin_answer.jsp` jsme zrušili i výjimku v `xsrfUrlExceptionSystem` a zvláštní povolení přístupu bez přihlášení do administrace. Výchozí odkazy v e-mailech a ve výsledcích vyhledávání GDPR otevírají otázku přes `/apps/qa/admin/?id=…` bez parametru `hash`. Odkaz v e-mailu zachová i cestu nasazení WebJETu, například `/site`. Pokud WebJET neumí určit důvěryhodnou adresu administrace, uvede cestu jako text. Pokud máte v `sk.iway.iwcm.qa.AddAction.sendAdminMail.url` nastavenou starou JSP stránku, změňte hodnotu na `/apps/qa/admin/`. Vlastní stránky k zodpovězení nadále dostávají parametr `hash`.
+      - [Kalendář událostí](redactor/apps/calendar/non-approved-events/README.md) – odkazy na schválení a smazání přes `/components/cloud/calendar/potvrd_akciu_verejnost.jsp` jsme nahradili odkazem na **Neschválené události** v administraci. Veřejný formulář přijme pouze typ události z aktuální domény. Pokud používáte veřejný formulář, nastavte [schvalovatele pro každý typ události](redactor/apps/calendar/calendar-types/README.md#schvalování) v příslušné doméně. WebJET ignoruje parametry formuláře `domain` a `approverMail`. Bez schvalovatele zůstane událost čekat na schválení a e-mail se neodešle.
+- [Novinky](custom-apps/news/README.md#novinky-ve-formátu-json) – `/components/news/news-json.jsp` vrací pouze JSON a ignoruje parametr `callback`. Ve vlastních JSP nahraďte zastaralé volání `Tools.printJSON(out, json, callback)` voláním `JsonTools.printJSON(out, json)`. Původní metody v `Tools` zůstávají dostupné. Při neplatném názvu funkce vrátí i verze s parametrem `callback` čistý JSON.
+- Bez [důvěryhodné domény administrace](sysadmin/pentests/README.md#pravidla-hesel) WebJET neodešle e-mail o přihlášení z nového zařízení ani kód pro jeho potvrzení nebo odblokování. To platí i pro vlastní metodu `sendPasswordMethod`. Na chybějící doménu WebJET upozorní správce na úvodní stránce administrace (#480).
 - Synchronizace souborů používá společné neveřejné úložiště `syncExportStorageDir` místo `importArchivePath`, `exportArchivePath` a `rollbackArchivePath`. Náhled i potvrzení importu jsou dostupné pouze na doméně, na které jste archiv nahráli. Naplánovaná úloha odstraňuje exporty a nedokončené importy starší 24 hodin. Zálohy na obnovu uchovává bez časového omezení. Při aktualizaci [přeneste starší zálohy](redactor/files/fbrowser/README.md#karta-export-import) a zkontrolujte [bezpečné nastavení úložiště](redactor/webpages/import-export.md#bezpečné-nastavení-úložiště) (#474).
 - Instalace `cloud` s nastaveným `cloudStaticFilesDir` nyní ukládá [dočasné soubory](sysadmin/pentests/README.md#dočasné-soubory-a-přílohy-formulářů) z `/WEB-INF/tmp/` do externího adresáře každé domény. Před aktualizací dokončete rozpracovaná nahrávání a ověřte práva zápisu do externího úložiště (#470).
 - Při [aktivaci instalátoru](install/setup/README.md#aktivace-režimu-setup) WebJET zkontroluje délku tokenu `WEBJET_SETUP_TOKEN`. Pokud token přesáhne 72 bajtů v kódování UTF-8, chybová zpráva uvede název nastavení i povolený limit (#459).
@@ -132,12 +158,21 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 - Opravili jsme chybu, která při importu stránek, konfigurace nebo archivu souborů umožňovala spustit na serveru kód z upraveného XML. Limit velikosti jednoho XML souboru po rozbalení (`xmlImportMaxSizeMB`, ve výchozím nastavení 64 MiB) platí i při stahování seznamů verzí a modulů (#432).
 - Klasické formuláře (FormMail) - návratové přesměrování se řídí výhradně nastaveními formuláře v administraci. Historické parametry `forward`, `forwardFail` a `forwardType` odeslané v URL nebo HTML formuláři se ignorují i ​​při AJAX odeslání. Před aktualizací přeneste jejich hodnoty do polí **Přesměrování po vyplnění**, **Přesměrování po chybě** a **Způsob přesměrování**. Prázdné nastavení již nepoužije hodnotu z odeslaného formuláře.
 
-## Výkon
+### Výkon
 
 - Při importu web stránek ze ZIP archivu se úplná obnova cache složek a stránek provede na konci importu. Opakované požadavky na tutéž obnovu dostanou ostatní uzly clusteru pouze jednou (#435).
 
-## Pro programátora
+### Pro programátora
 
+- Aktualizovali jsme Apache Commons Lang z 3.19.0 na 3.22.0, ClassGraph ze 4.8.179 na 4.8.201 a Guava z 33.7.2-jre na 33.8.0-jre.
+- Apache Velocity Engine jsme aktualizovali z 2.4.1 na 2.5. Ve vlastních šablonách Novinek ověřte zejména použití klíče `size` v mapách. [Velocity 2.5](https://velocity.apache.org/engine/2.5/upgrading.html) upřednostňuje metodu `Map.size()`.
+- Aktualizovali jsme Bouncy Castle `bcprov-jdk18on` z 1.86 na 1.87, Jackson 2 z 2.22.4 na 2.23.1 a Jackson 3 z 3.2.4 na 3.3.1.
+- JAXB a nástroj XJC jsme aktualizovali z 4.0.5 na 4.0.10 včetně knihovny XSOM. Pokud vlastní rozšíření používají XML s deklarací `DOCTYPE` nebo externí schémata, ověřte jejich zpracování podle [změn v JAXB 4.0.10](https://github.com/eclipse-ee4j/jaxb-ri/releases/tag/4.0.10-RI).
+- Výjimku v Dependency Check pro `CVE-2026-47842` jsme omezili na používanou verzi `spring-security-crypto` 7.1.4. [Spring uvádí opravu od verze 7.1.1](https://spring.io/security/cve-2026-47842/).
+- Sestavení administrace používá `@tabler/icons-webfont` 3.49.0 místo 3.44.0. Z jeho závislostí vypadly `svgtofont`, `cross-spawn` 7.0.6 a `tar` 7.5.21.
+- Aktualizovali jsme `webjet-ai` a `webjet-ai-local` z verze 2.2.1 na 2.2.2. [Lokální modely](redactor/ai/settings/README.md) používají DJL 0.39.0 místo 0.36.0. Pokud si `webjet-ai-local` přidáváte do projektu samostatně, aktualizujte jej na stejnou verzi jako `webjet-ai`.
+- Dependency Check u knihovn `webjet-ai` a `webjet-ai-local` ve verzi 2.2.2 vynechává falešný nález `CVE-2022-37830`. Týká se editoru médií WebJET CMS, který tyto knihovny neobsahují.
+- Pro `ai.djl:api` 0.39.0 jsme přidali výjimku v Dependency Check pro `CVE-2026-129266`. [AWS potvrzuje opravu v této verzi](https://aws.amazon.com/security/security-bulletins/2026-183-aws/).
 - [Automatizované testy](developer/testing/README.md#jako-najít-zaseknutý-scénář) v CI vypisují název scénáře a při pomalých krocích i soubor a řádek volání. Časové limity chrání běh testů před zaseknutím.
 - Vícekrokové formuláře – opravili jsme zpracování možností z číselníku, jejichž název obsahuje dvojtečku. Například při názvu `09:00` a hodnotě `AM` se odesílá `AM` místo `00:AM`. Oprava mění odesílanou hodnotu i ve vlastních šablonách možností, které používají `${value}` bez `${value-label}`. Na kartě [Vazby](redactor/apps/multistep-form/README.md#vazby) naleznete pole, jejichž zobrazení nebo povinnost závisí na tomto výběru. Pokud podmínka obsahuje původní hodnotu, v poli **Srovnávaná hodnota** znovu vyberte možnost nebo upravte text a změnu uložte (#460).
 - Veřejné REST služby při chybě vracejí JSON s poli `code`, `message` a `correlationId`. Podle identifikátoru naleznete podrobnosti chyby v aplikačním logu. Při aktualizaci upravte integrace, které při chybě očekávaly prázdné tělo, pole navigace nebo samotnou hodnotu `-1` při výpočtu ceny rezervace. Stavové kódy HTTP se zachovávají. [Chybové odpovědi veřejného REST API](custom-apps/spring/public-services.md#chybové-odpovědi-veřejného-rest-api)
@@ -162,6 +197,8 @@ Správce vybere složky, které má WebJET ukládat do S3. Při startu WebJET vy
 - Audit - nastavením `auditMaxChangeLength=0` lze zaznamenat celé změněné hodnoty polí. Pro celý vstup a odpověď AI použijte `ai_auditMaxLength=2147483647`. U `ai_auditMaxLength=0` se nadále evidují pouze údaje o úspěšném volání a spotřebě tokenů. Limit popisu při zápisu do databáze určuje nová proměnná `adminlogDescriptionMaxLength` (výchozí `60000`). [Nastavení auditu instrukcí a odpovědí](redactor/ai/settings/README.md#audit-instrukcí-a-odpovědí) (#452).
 - AI asistenti - po zapnutí `ai_auditFinalPrompt` najdete v auditu konkrétního serverového volání i instrukce po dosazení maker. [Jak dohledat prompt pro konkrétní odpověď](redactor/ai/settings/README.md#jak-dohledat-prompt-pro-konkrétní-odpověď)
 - AI asistenti - nastavením `ai_blockPromptInjection=true` můžete zastavit požadavek s rozpoznaným pokusem o prompt injection ještě před odesláním do OpenAI, Gemini nebo OpenRouter. Ve výchozím nastavení WebJET detekci zaznamená a požadavek odešle. [Ochrana proti zneužití AI](redactor/ai/settings/README.md#ochrana-proti-zneužití-ai)
+
+![meme](_media/meme/2026-53.jpg ":no-zoom")
 
 ## 2026.40
 
@@ -975,6 +1012,15 @@ Předěláno nastavení vlastností aplikací v editoru ze starého kódu v `JSP
 
 > Opravná verze původní verze 2026.0.
 
+- Bezpečnost - při zapnutém dvoustupňovém ověřování WebJET dokončí přihlášení do administrace až po ověření kódu. Platí to i po vynucené změně hesla.
+- Bezpečnost - při zapnutí [dvoustupňového ověřování](redactor/admin/logon.md#nastavení-dvoustupňového-ověřování) WebJET ve výchozím nastavení vyžaduje aktuální heslo a kód z nové aplikace. Nastavením [`2factorAuthAllowEnrollmentWithoutPassword=true`](sysadmin/pentests/README.md#pravidla-hesel) vypnete požadavek na heslo pro všechny administrátory. Výměna zařízení vyžaduje kódy z původní i nové aplikace. Vypnutí vyžaduje kód z aktuální aplikace (#480).
+- Administrace - u `2factorAuthEnabled=false` se odkaz na nastavení dvoustupňového ověřování nezobrazuje ani v původním rozhraní WebJET 8 (#480).
+- Bezpečnost - při [obnově hesla](redactor/admin/password-recovery/README.md#ak-e-mail-nepřišel) v administraci iv zákaznické zóně WebJET kontroluje doménu v odkazu. **Bez důvěryhodné domény nevytvoří token ani neodešle e-mail.** Před aktualizací zkontrolujte [nastavení domén](sysadmin/pentests/README.md#pravidla-hesel). Další domény můžete povolit v konfigurační proměnné `passwordResetAllowedHosts`. Pokud je web dostupný pouze přes HTTP, v `httpServerName` uveďte také protokol `http://` (#480).
+- Registrace uživatelů - pokud registrace vyžaduje potvrzení e-mailové adresy, WebJET před vytvořením účtu zkontroluje [doménu ověřovacího odkazu](sysadmin/pentests/README.md#pravidla-hesel). Bez důvěryhodné domény registraci zastaví. Platí to také pro vlastní šablony e-mailů.
+- Bezpečnost - [Průzkumník](redactor/files/fbrowser/README.md) kontroluje hlavičku `Referer` i při stahování souborů. WebJET také blokuje interní přesměrování na JSP soubory ve složkách `/files`, `/images` a `/shared` (#479).
+- Web stránky - WebJET již při požadavcích na adresy s příponou `.php` nebo `.asp` automaticky nehledá stejnojmenný soubor `.jsp`. Pokud váš projekt využíval tuto náhradu, nastavte pro původní adresy [přesměrování na novou adresu](redactor/webpages/redirects/README.md#přesměrování-cest). Virtuální adresy web stránek s těmito příponami zůstávají funkční (#479).
+- Bezpečnost - zpřísněná kontrola domén v hlavičce `Referer` při ochraně před CSRF. V konfiguraci `xsrfReferers` se původní pravidlo `%pixlr.com` vztahuje už jen na `pixlr.com` a jeho subdomény. Pravidlo `%.google.%` povoluje pouze subdomény `google.com`, `google.sk`, `google.cz`, `google.at`, `google.hu`, `google.pl`, `google.de` a `google.com.ua`. Hodnota uložená v databázi se nemění. Další domény přidejte podle potřeby, například. `%.google.fr` (#478).
+- Uživatelé - k importu uživatelů z Excelu musí mít administrátor alespoň jedno z práv `users.edit_public_users` nebo `users.edit_admins`. Vytvoření administrátora, aktualizace jeho údajů i změna členství ve skupinách vyžadují právo `users.edit_admins` (#478).
 - [Hromadný email](redactor/apps/dmail/form/README.md) - opravena kontrola oprávnění při přihlašování do newsletteru. Přihlášení do newsletteru již neaktivuje stávající deaktivovaný uživatelský účet. Potvrzovací odkazy vytvořené před aktualizací pozbývají platnosti. Při nedokončených registracích může být nutný zásah administrátora. Při vlastních implementacích odhlašování doporučujeme používat evidenci odhlášených e-mailových adres prostřednictvím `EmailDB.addUnsubscribedEmail()` (#477).
 - [Hromadný email](redactor/apps/dmail/campaings/how-sender-works.md) - **po aktualizaci WebJET ve výchozím nastavení nestahuje obrázky přes HTTP ani HTTPS.** Obrázky s absolutní URL a náhledy z `/thumb/` zůstanou v e-mailu jako externí odkazy. Chcete-li je nadále přikládat přímo do těla e-mailu, do výchozí prázdné konfigurační proměnné `dmailAllowedImageDownloadDomains` zadejte přesné názvy povolených domén oddělené čárkou. `www.example.sk,cdn.example.sk`. Pro náhledy z `/thumb/` povolte doménu stránky. Domény uvedené v `dmailWhitelistImageDomains` zůstávají ze stahování vyloučeny (#471).
 - Administrace - při opakovaném zobrazování náhledů stránek s formuláři se v otevřené kartě mohla zobrazit chyba neplatného CSRF tokenu. Po prvním úspěšném ověření u AJAX požadavku se token uchovává odděleně od nových formulářových tokenů. Limit `csrfMaxTokensInSession` platí pro každý seznam samostatně (#450).

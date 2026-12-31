@@ -60,7 +60,7 @@ CODECEPT_URL="http://demotest.webjetcms.sk" CODECEPT_SHOW=false npm run all
 
 ### Jak najít zaseknutý scénář
 
-Při spuštění v CI nebo bez zobrazení prohlížeče (`CODECEPT_SHOW=false` nebo `HEADLESS=true`) vyhledejte v logu řádky s označením `[E2E]`. Monitor uvádí místní čas počítače, na kterém běží testy, včetně posunu vůči UTC (např. `2026-12-29 22:54:13.125 +01:00`). Řádek `START` vznikne ještě před přihlášením v `Before`. Obsahuje název testu, cestu a pořadové číslo scénáře v souboru. Při testech `Data(...)` rozlišíte jednotlivé případy podle pořadového čísla.
+Při spuštění v CI nebo bez zobrazení prohlížeče (`CODECEPT_SHOW=false` nebo `HEADLESS=true`) vyhledejte v logu řádky s označením `[E2E]`. Monitor uvádí lokální čas počítače, na kterém běží testy, is posunem vůči UTC (např. `2026-12-29 22:54:13.125 +01:00`). Řádek `START` vznikne ještě před přihlášením v `Before`. Obsahuje název testu, cestu a pořadové číslo scénáře v souboru. Při testech `Data(...)` rozlišíte jednotlivé případy podle pořadového čísla.
 
 - **Po 15 sekundách** vypíše monitor `SLOW` s fází testu, názvem právě vykonávaného kroku a místem volání v kódu. Pokud test čeká mimo krok, údaj `last step` označuje poslední krok. Argumenty kroků ani vstupní data se do těchto hlášení nezapisují. Po skončení pomalé operace vypíše `FINISHED` nebo `FAILED` s trváním v milisekundách.
 - **Po 30 sekundách** čekání na odstranění mocků po scénáři vypíše CodeceptJS `TIMEOUT` s názvem `context.unrouteAll()` nebo `page.unrouteAll()`. Limit je společný pro všechny kontexty a stránky. Výsledek dokončeného scénáře se nemění. Další scénář obdrží nový prohlížeč.

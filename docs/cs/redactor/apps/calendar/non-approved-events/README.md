@@ -1,10 +1,14 @@
 # Neschválené události
 
-Sekce Kalendární události -> Neschválené události slouží k procesu schválení/zamítnutí kalendářových [událostí](../README.md), které čekají na schválení. Právě přihlášený uživatel vidí/může schválit pouze takové události, které čekají na schválení a současně je jejich schvalovatel právě on. To, kdo je schvaluje událost je dáno [typem události](../calendar-types/README.md).
+V části **Kalendář událostí → Neschválené události** můžete schválit nebo zamítnout [události](../README.md), které čekají na vaše rozhodnutí. Seznam obsahuje pouze události těch [typů](../calendar-types/README.md#schvalování), které v aktuální doméně schvalujete.
+
+Veřejný formulář uloží událost pouze tehdy, pokud zvolený typ existuje v aktuální doméně. Každá takto uložená událost čeká na schválení.
+
+WebJET pošle schvalovateli e-mail s údaji o události a odkazem na tento seznam. Pokud WebJET neumí určit důvěryhodnou adresu administrace, v e-mailu uvede pouze název sekce. Pokud typ události nemá schvalovatele, e-mail se neodešle. Po přiřazení schvalovatele se mu v seznamu zobrazí i čekající události tohoto typu.
 
 ![](page.png)
 
-!>**Upozornění:** po schválení/zamítnutí události se tato událost již nadále **nebude zobrazovat** v sekci Neschválené události, takže nebude mít možnost změnit svou volbu. Událost však bude nadále viditelná v části [Seznam událostí](../README.md).
+!> Po schválení nebo zamítnutí událost ze seznamu zmizí a své rozhodnutí zde již nemůžete změnit. Událost nadále naleznete v části [Seznam událostí](../README.md).
 
 ## Schválení události
 

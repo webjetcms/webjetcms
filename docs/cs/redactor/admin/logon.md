@@ -140,9 +140,9 @@ Klepnutím na ikonu odhlášení se odhlásíte z WebJET CMS. Z důvodu bezpečn
 
 !>**Upozornění:** Doporučujeme nastavit na všechny účty, přes které lze spravovat uživatelské účty a práva.
 
-Při výchozím nastavení `2factorAuthEnabled=true` mohou administrátoři spravovat dvoustupňové ověřování ve svém profilu. Pokud ověřování zajišťuje například externí poskytovatel identity prostřednictvím SSO, můžete nastavit `2factorAuthEnabled=false`. WebJET skryje položku **Dvoustupňové ověřování** a zablokuje také přístup k REST rozhraní pro správu zařízení.
+Při výchozím nastavení `2factorAuthEnabled=true` si administrátoři mohou spravovat dvoustupňové ověřování ve svém profilu. Pokud správu ověřování zajišťuje například externí poskytovatel identity přes SSO, můžete nastavit `2factorAuthEnabled=false`. WebJET skryje položku **Dvoustupňové ověřování** a zablokuje i přístup k REST rozhraní pro správu zařízení.
 
-!> **Přihlášení do WebJETu se tím nemění.** Pokud už máte nastavené zařízení, WebJET bude při přihlášení nadále vyžadovat kód. Při `isGoogleAuthRequiredForAdmin=true` je ověřování povinné pro všechny administrátory. Těm, kteří ještě nemají nastavené zařízení, WebJET při přihlášení zobrazí QR kód.
+!> **Přihlášení k WebJETu se tím nemění.** Pokud již máte nastavené zařízení, WebJET bude při přihlášení nadále vyžadovat kód. U `isGoogleAuthRequiredForAdmin=true` je ověřování povinné pro všechny administrátory. Těm, kteří ještě nemají nastavené zařízení, WebJET při přihlášení zobrazí QR kód.
 
 Účet se zapnutým dvoustupňovým ověřováním se přes HTTP Basic, API klíč (`x-auth-token`), `doFilterLogon` ani `wjlogontoken` nepřihlásí. Použijte přihlašovací formulář. Při povinném dvoustupňovém ověřování to platí i pro administrátora, který si ještě nenastavil autentifikační aplikaci.
 
@@ -170,13 +170,13 @@ ale můžete používat také `Microsoft Authenticator` nebo jinou aplikaci podp
 - <a href="https://apps.apple.com/us/app/microsoft-authenticator/id983156458" target="_blank">Microsoft Authenticator pro iOS</a>
 - <a href="https://play.google.com/store/search?q=microsoft%20auth&c=apps" target="_blank">Microsoft Authenticator pro Android</a>
 
-Zaškrtněte **Povolit dvoustupňové ověřování**. V mobilní aplikaci naskenujte QR kód zobrazený ve svém profilu nebo ručně zadejte klíč pod ním. QR kód a klíč na snímku slouží pouze jako příklad.
+Zaškrtněte **Povolit dvoustupňové ověřování**. V mobilní aplikaci naskenujte QR kód zobrazený ve svém profilu nebo ručně zadejte klíč pod ním. QR kód a klíč na snímku jsou pouze ukázky.
 
-![Nastavení dvoustupňového ověřování s poli pro aktuální heslo a kód z nového zařízení](2fa_part_4.png)
+![Nastavení dvoustupňového ověřování s poli na aktuální heslo a kód z nového zařízení](2fa_part_4.png)
 
-Zadejte **aktuální heslo do WebJETu** a **šestimístný kód z nové aplikace**. Pokud správce nastavil `2factorAuthAllowEnrollmentWithoutPassword=true`, pole pro heslo se nezobrazí. Kód z aplikace zadejte vždy.
+Zadejte **aktuální heslo** do WebJETu a **šestimístný kód z nové aplikace**. Pokud správce povolil [zapnutí bez opětovného zadání hesla](../../sysadmin/pentests/README.md#pravidla-hesel) (`2factorAuthAllowEnrollmentWithoutPassword=true`), pole pro heslo se nezobrazí. Kód z aplikace zadejte vždy.
 
-Nastavení potvrďte tlačítkem **OK**. Na dokončení nastavení máte 10 minut od zobrazení QR kódu. Pokud čas vyprší, obnovte stránku a naskenujte nový QR kód.
+Nastavení potvrďte tlačítkem **OK**. Na dokončení nastavení máte 10 minut od zobrazení QR kódu. Pokud čas uplyne, obnovte stránku a naskenujte nový QR kód.
 
 ### Výměna zařízení a vypnutí ověřování
 

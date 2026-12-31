@@ -10,7 +10,7 @@ Clicking on the ![](admin-recover-password-btn.png ":no-zoom") option will displ
 
 ![](admin-recovery-page.png)
 
-Enter **email address** or **login name** and press ![](admin-send-btn.png ":no-zoom"). The form will display the same confirmation for both known and unknown accounts. If the entered data belongs to an active administrator, WebJET will send an email to the address specified in their account.
+Enter **email address** or **login name** and press ![](admin-send-btn.png ":no-zoom"). The form will display the same confirmation for both known and unknown accounts. If the entered data belongs to an active administrator and the password recovery link points to a trusted domain, WebJET will send an email to the address specified in their account.
 
 ![](admin-recovery-page-notif.png)
 
@@ -18,7 +18,7 @@ Enter **email address** or **login name** and press ![](admin-send-btn.png ":no-
 
 If you have forgotten your password for the customer zone, you can request a password reset on the login page.
 
-Clicking on the **Forgot your password?** option will display a hidden recovery field.
+Clicking on **Forgot your password?** will display a password recovery box.
 
 Before | After
 :------------------------------:|:-------------------------:
@@ -27,9 +27,19 @@ Before | After
 
  | ![](user-recovery-page-2.png)
 
-You must enter your **email address** or **login name** in the field. Send the request by pressing the ![](user-send-btn.png ":no-zoom" button. The displayed notification will warn you that if an account exists, an email will be sent to the appropriate email address.
+Enter your **email address** or **login name**. Press the ![](user-send-btn.png ":no-zoom" button to submit your request. You will see a confirmation of receipt of your request.
 
 ![](user-recovery-page-notif.png)
+
+## If the email did not arrive
+
+Check your spam folder. If you don't find the email there, send the webmaster the address of the login page from which you requested a password reset.
+
+WebJET will only send an email if **the password reset link points to a [trusted domain](../../../sysadmin/pentests/README.md#password-rules) **. If no trusted domain is set, the email will not be sent. This applies to both the administration and customer zones.
+
+If the login page domain is missing from the list, the ** webmaster** will add it to the variable `passwordResetAllowedHosts` in the [Settings > Configuration](../../../admin/setup/configuration/README.md) section. The exact domain name is given without protocol, port, and path. Separate multiple domains with a comma, e.g. `cms.domena.sk,portal.domena.sk`.
+
+After saving the settings, request password recovery again.
 
 ## Password change email
 

@@ -6,11 +6,11 @@ V případě, že jste zapomněli své heslo můžete ho obnovit následujícím
 
 Pokud jste zapomněli své heslo pro admin sekci, můžete požádat o obnovení hesla na přihlašovací stránce.
 
-Klepnutím na možnost ![](admin-recover-password-btn.png ":no-zoom") se zobrazí formulář pro obnovení hesla.
+Klepnutím na možnost ![](admin-recover-password-btn.png ":no-zoom") se zobrazí formulář pro obnovu hesla.
 
 ![](admin-recovery-page.png)
 
-Zadejte **e-mailovou adresu** nebo **přihlašovací jméno** a stiskněte ![](admin-send-btn.png ":no-zoom"). Formulář zobrazí stejné potvrzení pro známý i neznámý účet. Pokud zadané údaje patří aktivnímu správci, WebJET odešle e-mail na adresu uvedenou v jeho účtu.
+Zadejte **e-mailovou adresu** nebo **přihlašovací jméno** a stiskněte ![](admin-send-btn.png ":no-zoom"). Formulář zobrazí stejné potvrzení pro známý i neznámý účet. Pokud zadané údaje patří aktivnímu správci a odkaz na obnovu hesla směřuje na důvěryhodnou doménu, WebJET odešle e-mail na adresu uvedenou v jeho účtu.
 
 ![](admin-recovery-page-notif.png)
 
@@ -18,7 +18,7 @@ Zadejte **e-mailovou adresu** nebo **přihlašovací jméno** a stiskněte ![](a
 
 Pokud jste zapomněli své heslo pro zákaznickou zónu, můžete požádat o obnovení hesla na přihlašovací stránce.
 
-Klepnutím na možnost **Zapomněli jste vaše heslo?** se zobrazí skryté pole pro obnovení.
+Klepnutím na možnost **Zapomněli jste heslo?** se zobrazí pole pro obnovu hesla.
 
 Před | Po
 :------------------------------:|:-------------------------:
@@ -27,9 +27,19 @@ Před | Po
 
  | ![](user-recovery-page-2.png)
 
-Do pole musíte zadat Vaši **emailovou adresu** nebo **přihlašovací jméno**. Žádost odešlete stisknutím tlačítka ![](user-send-btn.png ":no-zoom"). Zobrazená notifikace Vás upozorní, že pokud účet existuje, bude zaslán email na patřičnou e-mailovou adresu.
+Zadejte svou **e-mailovou adresu** nebo **přihlašovací jméno**. Žádost odešlete stisknutím tlačítka ![](user-send-btn.png ":no-zoom"). Zobrazí se potvrzení o přijetí žádosti.
 
 ![](user-recovery-page-notif.png)
+
+## Pokud e-mail nepřišel
+
+Zkontrolujte složku s nevyžádanou poštou. Pokud e-mail nenajdete ani tam, pošlete správci webu adresu přihlašovací stránky, ze které jste požádali o obnovu hesla.
+
+WebJET odešle e-mail pouze tehdy, když **odkaz na obnovu hesla směřuje na [důvěryhodnou doménu](../../../sysadmin/pentests/README.md#pravidla-hesel) **. Pokud není nastavena žádná důvěryhodná doména, e-mail neodešle. Platí to pro administraci i zákaznickou zónu.
+
+Pokud v seznamu chybí doména přihlašovací stránky, ** správce webu** ji doplní do proměnné `passwordResetAllowedHosts` v části [Nastavení > Konfigurace](../../../admin/setup/configuration/README.md). Uvádí se přesný název domény bez protokolu, portu a cesty. Více domén oddělte čárkou, například. `cms.domena.sk,portal.domena.sk`.
+
+Po uložení nastavení požádejte o obnovu hesla znovu.
 
 ## Email ke změně hesla
 
