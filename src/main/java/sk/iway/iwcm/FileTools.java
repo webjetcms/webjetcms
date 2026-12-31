@@ -88,6 +88,41 @@ public class FileTools
 	};
 
 	/**
+	 * Returns a checked virtual path for WebJET storage without creating any files.
+	 * The caller must control the destination directory and handle entry types.
+	 */
+	public static String resolveArchiveEntry(String virtualDir, String name) throws IOException
+	{
+		checkArchiveEntryName(name);
+		String path = virtualDir + (virtualDir.endsWith("/") ? "" : "/") + name;
+		// Check the decoded filesystem path but preserve WebJET's virtual path for writing.
+		checkArchiveTarget(new File(Tools.getRealPath(virtualDir)), new File(Tools.getRealPath(path)));
+		return path;
+	}
+
+	/** Returns a canonical file in the caller's private extraction directory without creating it. */
+	public static File resolveArchiveEntry(File directory, String name) throws IOException
+	{
+		checkArchiveEntryName(name);
+		return checkArchiveTarget(directory, new File(directory, name));
+	}
+
+	private static void checkArchiveEntryName(String name) throws IOException
+	{
+		if (name == null || name.isBlank() || name.startsWith("/") || name.contains("\\") || name.contains(":"))
+			throw new IOException("Invalid archive entry name");
+	}
+
+	private static File checkArchiveTarget(File directory, File file) throws IOException
+	{
+		File root = directory.getCanonicalFile();
+		File target = file.getCanonicalFile();
+		if (target.equals(root) || !target.toPath().startsWith(root.toPath()))
+			throw new IOException("Archive entry outside extraction directory");
+		return target;
+	}
+
+	/**
 	 * Skopiruje subor src do dest
 	 * @param src
 	 * @param dest
@@ -731,9 +766,14 @@ public class FileTools
 				conn.connect();
 
 				int responseCode = conn.getResponseCode();
-				if ((responseCode / 100) == 3 && redirectCounter < 10) {
+				if ((responseCode / 100) == 3) {
+					if (redirectCounter >= 10) {
+						conn.disconnect();
+						return false;
+					}
 					String newLocation = conn.getHeaderField( "Location" );
-					return downloadFile(newLocation, localPath, reqProperty, redirectCounter++, timeOutSeconds);
+					conn.disconnect();
+					return downloadFile(newLocation, localPath, reqProperty, redirectCounter + 1, timeOutSeconds);
 				}
 
 				BufferedInputStream is = new BufferedInputStream(conn.getInputStream());

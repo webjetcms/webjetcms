@@ -161,11 +161,7 @@ public class UploadFileTools {
 
         if (user == null || user.isDisabledItem("menuFbrowser") || request.getRequestURI().contains("/admin/upload/chunk"))
         {
-            //#32245 pentesty ING Bank
-            //ak user nema povolene subory, stale je dostupny elfinder napr. v banneroch a teoreticky moze nahrat skodlivy subor
-            //zakazeme mu upload skodlivych suborov, nie je dovod aby takyto subor vedel nahrat
-            String ext = FileTools.getFileExtension(fileName);
-            if (ext.equals("jsp") || ext.equals("php") || ext.equals("class") || ext.equals("jar") || FileBrowserTools.hasForbiddenSymbol(fileName))
+            if (FileTools.isFileTypeForbiddenForUpload(fileName) || FileBrowserTools.hasForbiddenSymbol(fileName))
             {
                 request.setAttribute("permissionDenied", "fileType");
                 return false;

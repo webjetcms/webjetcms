@@ -63,6 +63,7 @@ public class ShowDoc extends HttpServlet {
 
     public static final String REMAP_STRING_START = "!REMAP_PAGE(";
     public static final String REMAP_STRING_END = ")!";
+    public static final String DISABLE_REQUEST_FORWARD_OVERRIDES = "ShowDoc.disableRequestForwardOverrides";
 
     /**
      * sem sa uklada hash o aktualnom userovi, kontroluje to ShowDocAction
@@ -99,11 +100,13 @@ public class ShowDoc extends HttpServlet {
         while (parameters.hasMoreElements())
         {
            String name = parameters.nextElement();
-           if (testXss(name) || name.indexOf('"')!=-1 || name.indexOf('\'')!=-1)
+           boolean hasControlCharacter = name.chars().anyMatch(Character::isISOControl);
+           if (hasControlCharacter || testXss(name) || name.indexOf('"')!=-1 || name.indexOf('\'')!=-1)
            {
                hasXss = true;
                continue;
            }
+           String encodedName = Tools.URLEncode(name);
            String[] values = request.getParameterValues(name);
             for (String s : values) {
                 String value = s;
@@ -122,7 +125,7 @@ public class ShowDoc extends HttpServlet {
                 if (redirectUrl.isEmpty() == false) redirectUrl.append('&');
                 if (valueHasXss) {
                     //hodnotu parametra vyhodime
-                    redirectUrl.append(name).append('=');
+                    redirectUrl.append(encodedName).append('=');
                 } else {
                     //vyhadzujeme niektore value, napr. password a podobne, musi to byt contains, lebo v regforme to moze byt usr.password a podobne
                     //nechceme, aby to bolo potom vidno v access logoch a podobne
@@ -131,7 +134,7 @@ public class ShowDoc extends HttpServlet {
                     }
 
                     //pridame celu hodnotu parametra
-                    redirectUrl.append(name).append('=').append(Tools.URLEncode(value));
+                    redirectUrl.append(encodedName).append('=').append(Tools.URLEncode(value));
                 }
             }
         }
@@ -427,7 +430,8 @@ private static String combineCss(String cssStyle)
         }
 
         String doShowdocAction = request.getParameter("doShowdocAction");
-        if (isDoShowdocActionAllowed(doShowdocAction))
+        if (!Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && isDoShowdocActionAllowed(doShowdocAction))
         {
             //submitujeme sa akoze na /showdoc.do, ale chceme vykonat nejaku akciu
             Logger.println(this,"doShowdocAction: " + doShowdocAction);
@@ -1345,24 +1349,9 @@ private static String combineCss(String cssStyle)
             PathFilter.setXRobotsTagValue("NOT_SEARCHABLE_PAGE", response);
         }
 
-        String forward = temp.getForward();
-        boolean allowAdminForward = false;
-
-        if (request.getParameter("forumiframe") != null)
-        {
-            forward = "/components/forum/iframe.jsp";
-            allowAdminForward = true;
-        }
-        if (request.getParameter("forwarddoccompare") != null)
-        {
-            forward = "/admin/tmp_compare_blank.jsp";
-            allowAdminForward = true; //NOSONAR
-        }
-
-        if (request.getParameter("forward") != null && request.getParameter("forward").endsWith(".jsp"))
-        {
-            forward = request.getParameter("forward");
-        }
+        String forward = getRequestedForward(temp.getForward(), request);
+        boolean allowAdminForward = !Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && (request.getParameter("forumiframe") != null || request.getParameter("forwarddoccompare") != null);
 
         if (Constants.getBoolean("springEnableShowdoc"))
         {
@@ -1407,7 +1396,7 @@ private static String combineCss(String cssStyle)
                     Logger.debug(this,"forward="+forward);
                 }
 
-                if (forward.startsWith("/templates")==false) {
+                if (forward.startsWith("/templates/")==false) {
                     forward = "/templates/"+forward;
                 }
             }
@@ -1679,6 +1668,19 @@ private static String combineCss(String cssStyle)
         return new IwcmFile(Tools.getRealPath(template));
     }
 
+    static String getRequestedForward(String templateForward, HttpServletRequest request)
+    {
+        if (Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))) return templateForward;
+        if (request.getParameter("forwarddoccompare") != null) return "/admin/tmp_compare_blank.jsp";
+        if (request.getParameter("forumiframe") != null) return "/components/forum/iframe.jsp";
+
+        String requestedForward = request.getParameter("forward");
+        if (requestedForward == null || !requestedForward.endsWith(".jsp")
+                || (requestedForward.startsWith("/") && !requestedForward.startsWith("/templates/"))
+                || requestedForward.contains("\\") || FileBrowserTools.hasForbiddenSymbol(requestedForward)) return templateForward;
+        return requestedForward;
+    }
+
     public static void setActualUserHash(String hash) {
         ShowDoc.ACTUAL_USER_HASH = hash;
     }
@@ -1689,9 +1691,13 @@ private static String combineCss(String cssStyle)
      * @return
      */
     public static boolean isDoShowdocActionAllowed(String doShowdocAction) {
-        if (doShowdocAction != null && doShowdocAction.length()>3 && !doShowdocAction.contains("WEB-INF") && doShowdocAction.endsWith(".do") && !doShowdocAction.contains("/admin/")) {
-         return true;
-        }
-        return false;
+        if (doShowdocAction == null || !doShowdocAction.matches("/[A-Za-z0-9_./-]+\\.do")
+                || doShowdocAction.contains("//") || doShowdocAction.contains("..")
+                || doShowdocAction.contains("/./")) return false;
+
+        String path = doShowdocAction.toLowerCase(java.util.Locale.ROOT);
+        if (path.contains("/admin/") || path.contains("/web-inf/")) return false;
+
+        return Tools.containsOneItem(Constants.getArray("doShowdocActionAllowedPaths"), doShowdocAction);
     }
 }

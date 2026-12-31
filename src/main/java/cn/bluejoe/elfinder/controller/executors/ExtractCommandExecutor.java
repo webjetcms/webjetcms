@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.zip.ZipException;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,9 +18,11 @@ import org.json.JSONObject;
 import cn.bluejoe.elfinder.controller.executor.AbstractJsonCommandExecutor;
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsService;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.common.FileBrowserTools;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmOutputStream;
@@ -64,10 +67,18 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 
 			String outputFolder = fsi.getParent().getPath().replace(".zip", "");
 
-			List<FsItemEx> added = unZipFile(zipFile, outputFolder, fsi);
-			if (makedir != null) added.add(0, makedir);
+			try
+			{
+				List<FsItemEx> added = unZipFile(zipFile, outputFolder, fsi);
+				if (makedir != null) added.add(0, makedir);
 
-			json.put("added", files2JsonArray(request, added));
+				json.put("added", files2JsonArray(request, added));
+			}
+			catch (IOException ex)
+			{
+				Logger.error(ex);
+				json.put("error", new String[] {"errExtractExec", fsi.getName()});
+			}
 		}
 		else
 		{
@@ -85,37 +96,59 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 					);
 	}
 
-	protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi)
+	protected List<FsItemEx> unZipFile(String zipFile, String outputFolder, FsItemEx fsi) throws IOException
 	{
 		Logger.debug(this.getClass(), "unzipFile, outputFolder="+outputFolder);
 
 		List<FsItemEx> added = new ArrayList<FsItemEx>();
 
 		byte[] buffer = new byte[64000];
-		try
+		try (ZipInputStream zis = new ZipInputStream(new FileInputStream(Tools.getRealPath(zipFile))))
 		{
 			IwcmFile folder = new IwcmFile(sk.iway.iwcm.Tools.getRealPath(outputFolder));
 			if(!folder.exists()){
 				folder.mkdir();
 			}
-			ZipInputStream zis = new ZipInputStream(new FileInputStream(sk.iway.iwcm.Tools.getRealPath(zipFile)));
-			ZipEntry ze = zis.getNextEntry();
+			ZipEntry ze;
 
 			Set<String> allreadyAddedFolders = new HashSet<String>();
 
-			while(ze != null)
+			while ((ze = zis.getNextEntryForExtraction()) != null)
 			{
-				String fileName = ze.getName();
+				String fileName;
+				try
+				{
+					fileName = ze.getNameForExtraction().replace(File.separatorChar, '/');
+				}
+				catch (ZipException ex)
+				{
+					Logger.warn(this.getClass(), "Skipping ZIP entry with invalid name");
+					continue;
+				}
+
+				// elFinder hashes the parent path literally, so "./" would hide items from the current folder.
+				int nameStart = 0;
+				while (fileName.startsWith("./", nameStart))
+				{
+					nameStart += 2;
+				}
+				fileName = fileName.substring(nameStart);
+
+				if (FileBrowserTools.hasForbiddenSymbol(fileName))
+				{
+					Logger.warn(this.getClass(), "Skipping ZIP entry with forbidden characters");
+					continue;
+				}
 				Logger.debug(this.getClass(), "ZE fileName="+fileName);
-				IwcmFile newFile = new IwcmFile(folder.getPath() + File.separator + fileName);
+				IwcmFile newFile = IwcmFile.fromVirtualPath(FileTools.resolveArchiveEntry(outputFolder, fileName));
 
 				if (newFile.getParentFile().exists()==false)
 				{
 					new IwcmFile(newFile.getParent()).mkdirs();
-					if (ze.getName().indexOf("/")>1)
+					if (fileName.indexOf("/")>1)
 					{
 						//je tam indexOf namiesto lastIndexOf lebo chceme tam pridat len root priecinky a nie tie posledne
-						String folderName = ze.getName().substring(0, ze.getName().indexOf("/"));
+						String folderName = fileName.substring(0, fileName.indexOf("/"));
 						if (allreadyAddedFolders.contains(folderName)==false)
 						{
 							allreadyAddedFolders.add(folderName);
@@ -128,34 +161,39 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 				if (ze.isDirectory())
 				{
 					newFile.mkdirs();
-					FsItemEx addedFile = new FsItemEx(fsi.getParent(), ze.getName());
+					FsItemEx addedFile = new FsItemEx(fsi.getParent(), fileName);
 					added.add(addedFile);
 				}
 				else
 				{
-					IwcmOutputStream fos = new IwcmOutputStream(newFile);
-
-					int len;
-					while ((len = zis.read(buffer)) > 0)
-					{
-						fos.write(buffer, 0, len);
-					}
-					fos.close();
+					extractFile(zis, newFile, buffer);
 				}
 
-				FsItemEx addedFile = new FsItemEx(fsi.getParent(), ze.getName());
+				FsItemEx addedFile = new FsItemEx(fsi.getParent(), fileName);
 				added.add(addedFile);
-
-				ze = zis.getNextEntry();
 			}
-
-			zis.closeEntry();
-			zis.close();
-		}
-		catch(IOException ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
 		}
 		return added;
+	}
+
+	private static void extractFile(ZipInputStream zis, IwcmFile newFile, byte[] buffer) throws IOException
+	{
+		try (IwcmOutputStream fos = new IwcmOutputStream(newFile))
+		{
+			boolean complete = false;
+			try
+			{
+				int len;
+				while ((len = zis.read(buffer)) > 0)
+				{
+					fos.write(buffer, 0, len);
+				}
+				complete = true;
+			}
+			finally
+			{
+				if (!complete) fos.discardPendingData();
+			}
+		}
 	}
 }

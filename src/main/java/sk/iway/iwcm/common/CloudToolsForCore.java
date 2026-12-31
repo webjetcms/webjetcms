@@ -22,12 +22,14 @@ import cvu.html.HTMLTokenizer;
 import cvu.html.TagToken;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DB;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -160,15 +162,29 @@ public class CloudToolsForCore {
      */
     public static int getDomainId()
     {
+        return getDomainId(false);
+    }
+
+    /**
+     * Split accounts belong to the request domain even on fixed URLs such as
+     * /admin/logon/, /RegUserAjax.action and the user import endpoint.
+     */
+    public static int getUserDomainId()
+    {
+        return getDomainId(UserDetailsService.isUsersSplitByDomain());
+    }
+
+    private static int getDomainId(boolean splitUsers)
+    {
         String domain = "";
         int domainId = 1;
-        if(InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true)
+        if (splitUsers || InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"))
         {
             RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
             if (rb != null)
             {
                 //pre niektore URL musime vratit default domain (napr. nastenku na welcome obrazovke), ak je to len multidomain
-                if(InitServlet.isTypeCloud()==false && Tools.isNotEmpty(Constants.getString("domainIdFixedUrls")))
+                if (!splitUsers && !InitServlet.isTypeCloud() && Tools.isNotEmpty(Constants.getString("domainIdFixedUrls")))
                 {
                     if(DocTools.isXssStrictUrlException(rb.getUrl(), "domainIdFixedUrls") ||
                             ("/admin/importxls.do".equalsIgnoreCase(rb.getUrl()) && "type=sk.iway.iwcm.users.ImportUsersXLS".equals(rb.getQueryString())))
@@ -754,7 +770,7 @@ public class CloudToolsForCore {
 		if (hasShop != null) return hasShop.booleanValue();
 
 		//vyhladajme stranky pre nas web v ktorom sa nachadza include products.jsp
-		String sqlQuery = "SELECT count(doc_id) FROM documents WHERE doc_id>0 AND root_group_l1 IN ("+GroupsDB.getInstance().expandRootGroupL1(rootGroupId)+") AND (data LIKE '%/components/basket/%' OR data LIKE '%/components/eshop/%')";
+		String sqlQuery = "SELECT count(doc_id) FROM documents WHERE doc_id>0 AND " + DB.getInCondition("root_group_l1", GroupsDB.getInstance().expandRootGroupL1(rootGroupId)) + " AND (data LIKE '%/components/basket/%' OR data LIKE '%/components/eshop/%')";
 		//System.out.println("---------------> " + CloudToolsForCore.getRootGroupId(request));
 		//System.out.println(sqlQuery);
 		int records = (new SimpleQuery()).forInt(sqlQuery);

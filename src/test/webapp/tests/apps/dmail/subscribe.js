@@ -92,6 +92,11 @@ Scenario('Dmail simple', async ({ I, TempMail, DT, DTE }) => {
     I.waitForElement(locate(".modal-content > .modal-header > .modal-title").withText("Newsletter"), 10);
     I.waitForElement(locate("#subscribeSimpleModal > div > div > div.modal-body").withText("Vaša voľba je autorizovaná"), 10);
 
+    I.say("A used confirmation link must not disclose the subscriber's address");
+    I.refreshPage();
+    I.waitForText("E-mail sa nepodarilo autorizovať", 10, "#subscribeSimpleModal .modal-body");
+    I.assertEqual(await I.grabValueFrom("#subscribeForm input[name='email']"), "");
+
     I.say("Verifying user in subscribers");
     I.closeOtherTabs();
     openSubscribers(I, DT, DTE);

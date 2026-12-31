@@ -1,0 +1,196 @@
+package cn.bluejoe.elfinder.controller.executors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import jakarta.servlet.ServletContext;
+
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
+
+import cn.bluejoe.elfinder.controller.executor.FsItemEx;
+import cn.bluejoe.elfinder.service.FsItem;
+import cn.bluejoe.elfinder.service.FsVolume;
+import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.Identity;
+import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.io.IwcmFsDB;
+import sk.iway.iwcm.io.IwcmOutputStream;
+import sk.iway.iwcm.system.elfinder.FsService;
+import sk.iway.iwcm.system.elfinder.IwcmFsVolume;
+import sk.iway.iwcm.test.BaseWebjetTest;
+
+@Isolated
+class ExtractCommandExecutorTest extends BaseWebjetTest {
+    private ServletContext previous;
+    private Path files;
+    private FsItem archive;
+
+    @BeforeEach
+    void setUp(@TempDir Path webRoot) throws IOException {
+        previous = Constants.getServletContext();
+        files = Files.createDirectory(webRoot.resolve("files"));
+        Constants.setServletContext(new MockServletContext(webRoot.toUri().toString()));
+        archive = new IwcmFsVolume("temp", "/").fromPath("/files/reports.zip");
+    }
+
+    @AfterEach
+    void restoreContext() {
+        Constants.setServletContext(previous);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "./report.pdf, report.pdf",
+        "././report.pdf, report.pdf",
+        "./docs/report.pdf, docs/report.pdf"
+    })
+    void reportsExtractedItemsInTheCurrentFolder(String entryName, String relativePath) throws IOException {
+        createArchive(entryName);
+        FsService service = new FsService(FsService.TYPE_FILES);
+        service.setVolumes(new FsVolume[] { archive.getVolume() });
+        FsItemEx item = new FsItemEx(archive, service);
+        FsItemEx folder = item.getParent();
+
+        List<FsItemEx> added = new ExtractCommandExecutor().unZipFile(item.getPath(), folder.getPath(), item);
+
+        assertEquals(entryName, Files.readString(files.resolve(relativePath)));
+        assertEquals("/files/" + relativePath, added.get(added.size() - 1).getPath());
+        assertEquals("/files/" + Path.of(relativePath).getName(0), added.get(0).getPath());
+        assertEquals(folder.getHash(), added.get(0).getParent().getHash());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "report%20final.pdf", "drafts@/notes.txt", "docs/report..final.pdf", "docs../report.pdf" })
+    void skipsForbiddenNamesAndKeepsValidFiles(String forbiddenName) throws IOException {
+        Path existing = Files.writeString(files.resolve("report final.pdf"), "original");
+        createArchive(forbiddenName, "next report.pdf");
+
+        List<FsItemEx> added = extract();
+
+        assertEquals("original", Files.readString(existing));
+        Path entry = Path.of(forbiddenName);
+        assertFalse(Files.exists(files.resolve(entry.getName(0))));
+        if (entry.getNameCount() > 1) {
+            assertFalse(Files.exists(files.resolve(entry.getFileName())));
+        }
+        assertEquals("next report.pdf", Files.readString(files.resolve("next report.pdf")));
+        assertEquals(List.of("next report.pdf"), added.stream().map(FsItemEx::getName).toList());
+    }
+
+    @Test
+    void propagatesWriteFailureAndStopsExtraction() throws IOException {
+        createArchive("first.txt", "second.txt", "last.txt");
+        Files.createDirectory(files.resolve("second.txt"));
+
+        assertThrows(IOException.class, this::extract);
+
+        assertEquals("first.txt", Files.readString(files.resolve("first.txt")));
+        assertFalse(Files.exists(files.resolve("last.txt")));
+    }
+
+    @Test
+    void closesOutputStreamWhenWriteFails() throws IOException {
+        createArchive("report.txt");
+        IOException failure = new IOException("Write failed");
+
+        try (var streams = mockConstruction(IwcmOutputStream.class, (stream, context) ->
+                doThrow(failure).when(stream).write(any(byte[].class), anyInt(), anyInt()))) {
+            assertSame(failure, assertThrows(IOException.class, this::extract));
+            verify(streams.constructed().get(0)).close();
+        }
+    }
+
+    @Test
+    void doesNotFlushIncompleteEntryToDatabase() throws IOException {
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(data)) {
+            zip.putNextEntry(new ZipEntry("report.txt"));
+            zip.write(42);
+            zip.closeEntry();
+            // Truncate the entry descriptor so the read fails after the data has been buffered.
+            Files.write(files.resolve("reports.zip"), Arrays.copyOf(data.toByteArray(), data.size() - 1));
+        }
+
+        try (var storage = mockStatic(IwcmFsDB.class); var database = mockStatic(DBPool.class)) {
+            storage.when(() -> IwcmFsDB.getVirtualPath(any(String.class))).thenCallRealMethod();
+            storage.when(() -> IwcmFsDB.useDBStorage("/files/report.txt")).thenReturn(true);
+            storage.when(IwcmFsDB::getBlockSize).thenReturn(1024);
+
+            assertThrows(EOFException.class, this::extract);
+            assertFalse(Files.exists(files.resolve("report.txt")));
+            database.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void reportsExtractionErrorInsteadOfPartialSuccess() throws Exception {
+        createArchive("first.txt", "second.txt");
+        Files.createDirectory(files.resolve("second.txt"));
+        FsService service = mock(FsService.class);
+        when(service.fromHash("archive")).thenReturn(archive);
+        Identity user = mock(Identity.class);
+        when(user.getWritableFolders()).thenReturn("/files/*");
+        MockHttpServletRequest request = new MockHttpServletRequest(Constants.getServletContext());
+        request.setParameter("target", "archive");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        try (var users = mockStatic(FsService.class); var props = mockStatic(Prop.class)) {
+            users.when(FsService::getCurrentUser).thenReturn(user);
+            props.when(() -> Prop.getInstance(request)).thenReturn(mock(Prop.class));
+            new ExtractCommandExecutor().execute(service, request, response, Constants.getServletContext());
+        }
+
+        JSONObject json = new JSONObject(response.getContentAsString());
+        assertEquals(List.of("errExtractExec", "reports.zip"), json.getJSONArray("error").toList());
+        assertFalse(json.has("added"));
+        assertEquals("first.txt", Files.readString(files.resolve("first.txt")));
+    }
+
+    private List<FsItemEx> extract() throws IOException {
+        FsItemEx item = new FsItemEx(archive, null);
+        return new ExtractCommandExecutor().unZipFile(item.getPath(), item.getParent().getPath(), item);
+    }
+
+    private void createArchive(String... names) throws IOException {
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(files.resolve("reports.zip")))) {
+            for (String name : names) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(name.getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
+    }
+}

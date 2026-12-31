@@ -38,7 +38,9 @@ Následující konfigurační proměnné ovlivňují rychlost odesílání:
 - `dmailMaxRetryCount` - maximální počet opakování odeslání emailu dojde-li k chybě při odesílání (výchozí 5).
 - `dmailSleepTimeAfterException` - interval čekání v ms po chybě odesílání, např. pokud SMTP server přestane odpovídat (výchozí 20000),
 - `dmailBadEmailSmtpReplyStatuses` - seznam čárkou oddělených výrazů vrácených ze SMTP serveru pro které se email nebude znovu pokoušet odeslat (výchozí: Invalid Addresses,Recipient address rejected,Bad recipient address,Local address contains control or whitespace,Domain ends with dot in string,Domain contains illegal character.
-- `dmailDisableInlineImages` - umožňuje vypnout přikládání obrázků do emailu, což zvýší rychlost odeslání a sníží velikost emailu. Nevýhodou je, že příjemce musí potvrdit načtení obrázků ze serveru. Pokud máte více doménovou instalaci můžete výjimky pro přikládání obrázků do emailu nastavit přes konf. proměnnou `dmailWhitelistImageDomains` (pro nastavené domény se obrázky přiloží).
+- `dmailDisableInlineImages` - umožňuje vypnout přikládání obrázků do emailu, což zvýší rychlost odeslání a sníží velikost emailu. Nevýhodou je, že příjemce musí potvrdit načtení obrázků ze serveru.
+- `dmailAllowedImageDownloadDomains` - seznam domén oddělených čárkou (např. `www.example.cz,cdn.example.cz`), ze kterých může WebJET stáhnout obrázky přes HTTP nebo HTTPS a přiložit je do emailu. Pro `/thumb/` se použije doména stránky. WebJET kontroluje přesnou shodu domény před překladem přes `natUrlTranslate`. Ve výchozím nastavení je seznam prázdný a stahování vypnuté.
+- `dmailWhitelistImageDomains` - obrázky z těchto domén zůstanou externí, například kvůli měření otevření emailu. Tato výjimka má přednost před povolením stahování.
 
 Další konf. proměnné, které lze nastavit:
 - `useSMTPServer` - povoluje/úplně vypíná odesílání všech emailů ze serveru (výchozí `true`).
@@ -55,5 +57,5 @@ Pokud potřebujete urychlit odesílání můžete postupovat následovně:
 - Upravte `dmailWaitTimeout` na hodnotu `500`, což zvýší rychlost volání odeslání emailu, z důvodu blokování (viz výše). To ale neznamená, že se email odešle každých 500ms.
 - Pokud databáze obsahuje mnoho neplatných emailů snižte `dmailSleepTimeAfterException`. **Upozornění:**, pokud skutečně nastane výpadek vašeho SMTP serveru, tak se emaily velmi rychle označí jako odeslané, protože přeteče počet `dmailMaxRetryCount`.
 - Nastavte `natUrlTranslate` pro přímé stahování textu emailu z lokálního aplikačního serveru. Máte-li více doménovou instalaci může nastat problém s výběrem správné domény. Doporučujeme v `hosts` souboru na serveru nastavit všechny domény na IP adresu 127.0.0.1, v takovém případě nastavíte pouze přesměrování portu z 80 na 8080 (nebo na jakém portu máte spuštěn lokální aplikační server).
-- Minimalizujte obrázky a přílohy. Ty zvyšují zátěž na server a objem emailu. Případně nastavte konf. proměnnou `dmailDisableInlineImages` na `false` pro vypnutí přikládání obrázků přímo do těla emailu.
+- Minimalizujte obrázky a přílohy. Ty zvyšují zátěž na server a objem emailu. Případně nastavte konf. proměnnou `dmailDisableInlineImages` na `true` pro vypnutí přikládání obrázků přímo do těla emailu.
 - Máte-li cluster můžete povolit odesílání z více nodů paralelně, zvyšuje se ale riziko více duplicitního odeslání emailu příjemci. Seznam nodů, ze kterých se email odesílá se nastavuje v konf. proměnné `senderRunOnNode`.

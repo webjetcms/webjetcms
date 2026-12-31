@@ -21,6 +21,7 @@ import sk.iway.iwcm.system.datatable.Datatable;
 import sk.iway.iwcm.system.datatable.DatatablePageImpl;
 import sk.iway.iwcm.system.datatable.DatatableRequest;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Controller to edit user details for current user without useredit perms (show only limited fields)
@@ -63,6 +64,12 @@ public class UserDetailsSelfController extends DatatableRestControllerV2<UserDet
 	public UserDetailsSelfEntity editItem(UserDetailsSelfEntity entity, long id) {
 		if (id != getUser().getUserId()) {
             throwPermsDenied();
+        }
+        if (UserDetailsService.isUsersSplitByDomain()
+                && Tools.isNotEmpty(entity.getPassword())
+                && !UserTools.PASS_UNCHANGED.equals(entity.getPassword())
+                && UsersDB.getUser((int)id) == null) {
+            throwError("datatables.error.domainId");
         }
         UserDetailsSelfEntity saved = super.editItem(entity, id);
         UserDetailsService.savePassword(entity.getPassword(), saved.getId().intValue());

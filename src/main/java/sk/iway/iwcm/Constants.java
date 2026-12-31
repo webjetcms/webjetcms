@@ -56,6 +56,10 @@ public class Constants {
 
 	public static final String MOD_OBSOLETE = "obsolete";
 
+	static final List<String> XSRF_PIXLR_REFERERS = List.of("pixlr.com", "%.pixlr.com");
+	static final List<String> XSRF_GOOGLE_REFERERS = List.of("%.google.com", "%.google.sk", "%.google.cz",
+			"%.google.at", "%.google.hu", "%.google.pl", "%.google.de", "%.google.com.ua");
+
 	static {
 		clearValues();
 	}
@@ -961,6 +965,8 @@ public class Constants {
 				"Prepína medzi použitím SHA512 hashu a AES. Po prepnuti na true je nutne zavolat /admin/update/update_passwords.jsp. Tato zmena je NEVRATNA!!");
 		setInt("passwordResetValidityInMinutes", 30, mods(MOD_SECURITY, MOD_USER),
 				"Ak sa na šifrovanie hesla použije SHA512, tento parameter určuje, ako dlho je platný token na zmenu hesla");
+		setString("passwordResetAllowedHosts", "", mods(MOD_SECURITY, MOD_USER),
+				"Additional hostnames allowed in password reset and registration verification links, separated by commas. Use exact names without scheme, port or path.");
 
 		setString("jpaAddPackages", "", "jpa;performance", "Čiarkou oddelené zoznamy balíčkov, kde sa hľadajú JPA Beany");
 
@@ -1092,12 +1098,15 @@ public class Constants {
 
 		setString("dmailWhitelistImageDomains", "track.adform.net", "dmail",
 				"Zoznam domen oddelenych ciarkou, pre ktore sa nebude inlinovat obrazok do emailu (napr. kvoli statistike otvorenia emailu)");
+		setString("dmailAllowedImageDownloadDomains", "", "dmail",
+				"Comma-separated domains allowed for HTTP/HTTPS inline image downloads before natUrlTranslate. Empty disables downloads. dmailWhitelistImageDomains takes precedence.");
 
 		// 7.3
 		setBoolean("luceneUpdateSpellCheck", false, MOD_SEARCH + ";" + MOD_SECURITY,
 				"Ak je true a dany vyraz sa nenajde prida sa do slovnika, vyrazne spomaluje vyhladavanie kvoli reindexacii slovnika po pridani slovicka");
 		setString("xsrfReferers",
-				SERVER_NAME_MACRO + ",iwcm.interway.sk,cdn.pixlr.com,%pixlr.com,%.google.com,%.google.%,%.seznam.cz,docs.webjetcms.sk,docs.webjetcms.com",
+				SERVER_NAME_MACRO + ",iwcm.interway.sk,cdn.pixlr.com," + String.join(",", XSRF_PIXLR_REFERERS)
+						+ "," + String.join(",", XSRF_GOOGLE_REFERERS) + ",%.seznam.cz,docs.webjetcms.sk,docs.webjetcms.com",
 				MOD_SECURITY,
 				"Ochrana pred XSRF. Zoznam trusted serverov oddelenych ciarkou, ak je prazdne, ochrana je vypnuta, SERVER_NAME_MACRO sa pri kontrole nahradi za aktualny server");
 		setString("adminLogonMethod", "", "user;config",
@@ -1382,6 +1391,12 @@ public class Constants {
 				"Ak sa nastavi na true spomali sa upload pre jeho simulaciu");
 		setString("showDocActionAllowedDocids", "*", MOD_SECURITY,
 				" Nastavene na \"*\" nerobi ziadnu akciu, nastavene na \" \" (medzeru) blokuje vsetky volania showdoc.do a nastavne na cisla (docId) oddelene ciarkami, povoluje iba konkretne docId ");
+		setString("doShowdocActionAllowedPaths", "/usrlogon.do", MOD_SECURITY,
+				"Comma-separated local .do action paths allowed through the doShowdocAction parameter.");
+		setString("formMailAllowedForwardPaths", "", "form;security",
+				"Additional local paths for internal form forwards, comma-separated without query strings.");
+		setString("proxyAllowedForwardPaths", "/components/search/ajax.jsp", MOD_SECURITY,
+				"Comma-separated component JSP paths allowed for wjforward before custom page resolution.");
 
 		setString("amazonEmailServiceHost", "", "dmail;config",
 				"V pripade ze je zapnute posielanie dmailu cez Amazon SES tak sa tymto specifikuje konkretny region pre odosielanie, inak sa region urcuje dynamicky");
@@ -1595,7 +1610,7 @@ public class Constants {
 
 		setBoolean("elfinderMetadataEnabled", false, mods(MOD_SECURITY, "files"),
 				"Ak je nastavene na true, tak sa povoli metadata plugin pre elfinder (nastavenie opravneni na subory)");
-		setBoolean("elfinerMetadataAutopopup", false, mods(MOD_SECURITY, "files"),
+		setBoolean("elfinderMetadataAutopopup", false, mods(MOD_SECURITY, "files"),
 				"Ak je nastavene na true, tak sa automaticky po uploade suboru zobrazi dialog metadát");
 
 		setString("uploadFileActionReflectionLoader", "", MOD_CONFIG,
@@ -1614,7 +1629,7 @@ public class Constants {
 				"Ak je false nie je mozne vkladat subory (napr. ked je update)");
 		setString("fileArchivAllowExt", ".pdf,.xlsx,.xls,.doc,.docx,.asc,.xml,.csv", MOD_FILE_ARCHIV,
 				"Pripony súborov, ktoré file archiv nahrať");
-		setInt("fileArchivatorCacheTime", 400, MOD_FILE_ARCHIV, "Cache v minutach pre vypis suborov na frontende");
+		setInt("fileArchivCacheTime", 120, MOD_FILE_ARCHIV, "Cache v minutach pre vypis suborov na frontende");
 		setBoolean("fileArchiv-delete-cache-public-node", true, MOD_FILE_ARCHIV, "Ak je true maze aj public nody");
 		setString("fileArchivFromMail", "", MOD_FILE_ARCHIV,
 				"Emailova adresa z ktorej chodia notifikacie, napr o nahrati suboru v urcity cas");

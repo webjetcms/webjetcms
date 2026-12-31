@@ -207,38 +207,23 @@ public class UpdateService {
         int numRead = 0;
 
 		int updateFilesCount = 0;
-		try {
-			File outFile;
-	   		FileOutputStream fos;
-
-	   		InputStream fis = new FileInputStream(archiveFile);
-
-	   		//rozbal si zip subor a prepisuj jednotlive subory
-	   		ZipInputStream zis = new ZipInputStream(fis);
-	   		ZipEntry entry;
-	   		String fileName;
-	   		File localFile;
-	   		boolean fileEquals;
-
-	   		// ziskaj pocet zaznamov
+		try (ZipInputStream zis = new ZipInputStream(new FileInputStream(archiveFile))) {
+			File updateDir = archiveFile.getParentFile();
+			File backupDir = new File(Tools.getRealPath("/WEB-INF/update/" + versionDir + "_backup"));
+			ZipEntry entry;
 			int total = 0;
-			while ((entry = zis.getNextEntry()) != null) { total ++; }
-			zis.close();
-
+			try (ZipInputStream counterStream = new ZipInputStream(new FileInputStream(archiveFile))) {
+				while (counterStream.getNextEntryForExtraction() != null) { total++; }
+			}
 			Logger.debug(UpdateService.class,"total: " + total);
-
-			fis.close();
-			fis = new FileInputStream(archiveFile);
-			zis = new ZipInputStream(fis);
 
 			int lastPercentage = 0;
 			int actualPercentage = 0;
 			int counter = 0;
 
-			while ((entry = zis.getNextEntry()) != null) {
-				fileName = entry.getName();
-				if (!fileName.startsWith("/"))
-					fileName = "/" + fileName; //NOSONAR
+			while ((entry = zis.getNextEntryForExtraction()) != null) {
+				String entryName = entry.getNameForExtraction();
+				String fileName = FileTools.resolveArchiveEntry("/", entryName);
 
 				actualPercentage = (int) ( ((double)counter++ / (double)total) * 100 );
 				if (actualPercentage!=lastPercentage) {
@@ -263,17 +248,9 @@ public class UpdateService {
 				}
 
 				//Logger.println(this,"zip: dir=" + entry.isDirectory()+" name="+fileName);
-				localFile = new File(Tools.getRealPath(fileName));
+				File localFile = new File(Tools.getRealPath(fileName));
 
-				if (entry.isDirectory()) {
-					//toto netreba, adresar sa vytvori pri vytvoreni suboru
-					/*outFile = new File(servlet.getServletContext().getRealPath("/WEB-INF/update/"+versionDir + fileName));
-					if (outFile.exists()==false)
-					{
-						Logger.println(this,"Vytvaram adresar");
-						outFile.mkdirs();
-					}*/
-				} else {
+				if (!entry.isDirectory()) {
 					//kontroluj prava na komponenty
 					boolean isDisabled = false;
 					for (String componentDir : COMPONENTS_DIRS) {
@@ -312,36 +289,23 @@ public class UpdateService {
 					   offset += numRead;
 					}
 
+					File outFile = FileTools.resolveArchiveEntry(updateDir, entryName);
 					if (localFile.exists()) {
-						//skontroluj ci sa zmenil (porovnaj obsah)
-						fileEquals = fileContentEquals(localFile, zipBuff);
+						if (fileContentEquals(localFile, zipBuff)) continue;
 
-						//Ak su rovnake, nema zmysel to prepisovat
-						if (fileEquals) continue;
-
-						//backup subor
-					   	outFile = new File(Tools.getRealPath("/WEB-INF/update/" + versionDir + "_backup" + fileName));
-					   	if (outFile.getParentFile().exists() == false)
-							outFile.getParentFile().mkdirs();
-
-						//vytvor zalohu suboru
-						FileTools.copyFile(localFile, outFile);
+						File backup = FileTools.resolveArchiveEntry(backupDir, entryName);
+						if (!backup.getParentFile().exists()) backup.getParentFile().mkdirs();
+						FileTools.copyFile(localFile, backup);
 					}
 
-					//	zapis subor na disk
-					outFile = new File(Constants.getServletContext().getRealPath("/WEB-INF/update/" + versionDir + fileName));
-					if (outFile.getParentFile().exists() == false)
-						outFile.getParentFile().mkdirs();
-
-					fos = new FileOutputStream(outFile);
-					fos.write(zipBuff);
-					fos.close();
+					if (!outFile.getParentFile().exists()) outFile.getParentFile().mkdirs();
+					try (FileOutputStream fos = new FileOutputStream(outFile)) {
+						fos.write(zipBuff);
+					}
 					updateFilesCount++;
 				}
 			}
 			updateProgressBar(100, out);
-			zis.close();
-			fis.close();
 		}
 		catch (Exception ex) {
 			sk.iway.iwcm.Logger.error(ex);

@@ -15,6 +15,7 @@ import jakarta.servlet.jsp.JspWriter;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -24,6 +25,7 @@ import org.apache.commons.fileupload2.core.FileItem;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmInputStream;
@@ -289,7 +291,9 @@ public class ImportExport
 				BufferedOutputStream dest = null;
 				try
 				{
-					String entryPath = tmpDir + "/" + entry.getName(); //NOSONAR
+					// ZIP entries are written as regular files. Symbolic links are not restored.
+					if (entry.isDirectory()) continue;
+					String entryPath = FileTools.resolveArchiveEntry(tmpDir, entry.getName());
 					makeDirs(entryPath.substring(0, entryPath.lastIndexOf('/')));
 
 					IwcmOutputStream fos = new IwcmOutputStream(entryPath, true);
@@ -356,7 +360,8 @@ public class ImportExport
 				BufferedOutputStream dest = null;
 				try
 				{
-					String entryPath = tmpDir + "/" + entry.getName(); //NOSONAR
+					if (entry.isDirectory() || (entry.getLinkFlag() != TarConstants.LF_NORMAL && entry.getLinkFlag() != TarConstants.LF_OLDNORM)) continue;
+					String entryPath = FileTools.resolveArchiveEntry(tmpDir, entry.getName());
 					makeDirs(entryPath.substring(0, entryPath.lastIndexOf('/')));
 
 					IwcmOutputStream fos = new IwcmOutputStream(entryPath, true);

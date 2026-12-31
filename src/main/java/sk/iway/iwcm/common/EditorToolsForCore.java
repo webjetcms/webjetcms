@@ -4,10 +4,25 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import net.sourceforge.stripes.controller.StripesFilterIway;
+import net.sourceforge.stripes.controller.StripesRequestWrapper;
+import net.sourceforge.stripes.exception.StripesServletException;
+import net.sourceforge.stripes.mock.MockHttpServletRequest;
 import net.sourceforge.stripes.mock.MockHttpServletResponse;
 import sk.iway.Password;
 import sk.iway.iwcm.Cache;
@@ -312,25 +327,106 @@ public class EditorToolsForCore {
         return renderIncludes(data, addInternationalToEnglishSection, request);
     }
 
+    /**
+     * Wraps the request into StripesRequestWrapper when it is missing (e.g. synthetic request used by fulltext indexing),
+     * because included Stripes components require it and the include does not pass through StripesFilter.
+     * @param request request used for the include
+     * @return original request when it is already wrapped, otherwise new StripesRequestWrapper
+     * @throws StripesServletException when the wrapper cannot be created
+     */
+    private static HttpServletRequest wrapForStripes(HttpServletRequest request) throws StripesServletException
+    {
+        ServletRequest current = request;
+        while (current != null)
+        {
+            if (current instanceof StripesRequestWrapper) return request;
+            if (current instanceof ServletRequestWrapper wrapper) current = wrapper.getRequest();
+            else break;
+        }
+
+        //Stripes is initialized lazily on first HTTP request, without configuration the wrapper cannot be created
+        if (!StripesFilterIway.ensureInitialized())
+        {
+            Logger.debug(EditorToolsForCore.class, "Stripes is not initialized, request is not wrapped into StripesRequestWrapper");
+            return request;
+        }
+
+        Locale locale = Locale.forLanguageTag(PageLng.getUserLngIso(request));
+        return new LocaleStripesRequestWrapper(request, locale);
+    }
+
+    /**
+     * StripesRequestWrapper with explicitly set locale, which is otherwise set only by StripesFilter.
+     */
+    private static class LocaleStripesRequestWrapper extends StripesRequestWrapper
+    {
+        LocaleStripesRequestWrapper(HttpServletRequest request, Locale locale) throws StripesServletException
+        {
+            super(request);
+            setLocale(locale);
+        }
+    }
+
+
     public static String renderIncludes(String data, boolean addInternationalToEnglishSection, HttpServletRequest request)
     {
         if (request != null) request.setAttribute("renderingIncludes", true);
         String renderedData = null;
         String includeFileName = "/components/_common/fulltext_preview.jsp";
         StringBuilder htmlCode = null;
+        RequestAttributes originalAttributes = RequestContextHolder.getRequestAttributes();
+        ServletRequestAttributes temporaryAttributes = null;
 
         try
         {
             if (request!=null)
             {
 
-                WJResponseWrapper respWrapper = null;
-                MockHttpServletResponse response = new MockHttpServletResponse();
-                respWrapper = new WJResponseWrapper(response, request);
+                MockHttpServletResponse response = new MockHttpServletResponse() {
+                    @Override
+                    public String getHeader(String name) {
+                        Collection<String> values = getHeaders(name);
+                        if (values.isEmpty()) return null;
+                        return values.iterator().next();
+                    }
+
+                    @Override
+                    public Collection<String> getHeaders(String name) {
+                        List<String> values = new ArrayList<>();
+                        for (Map.Entry<String, List<Object>> header : getHeaderMap().entrySet()) {
+                            if (header.getKey().equalsIgnoreCase(name)) {
+                                for (Object value : header.getValue()) {
+                                    if (value != null) values.add(String.valueOf(value));
+                                }
+                            }
+                        }
+                        return values;
+                    }
+
+                    @Override
+                    public Collection<String> getHeaderNames() {
+                        return new ArrayList<>(getHeaderMap().keySet());
+                    }
+                };
+                WJResponseWrapper respWrapper = new WJResponseWrapper(response, request);
+                // Use the response with header accessors instead of the wrapper's default Stripes mock.
+                respWrapper.setResponse(response);
+                HttpServletRequest renderRequest =
+                        request instanceof MockHttpServletRequest ? wrapForStripes(request) : request;
+
+                if (originalAttributes == null || request instanceof MockHttpServletRequest)
+                {
+                    // Synthetic requests need their own scope even when the caller has a Spring request context.
+                    temporaryAttributes = new ServletRequestAttributes(renderRequest, respWrapper);
+                    RequestContextHolder.setRequestAttributes(temporaryAttributes);
+                }
 
                 request.setAttribute("fulltext_preview", data);
 
-                request.getRequestDispatcher(includeFileName).include(request, respWrapper);
+                RequestDispatcher dispatcher;
+                if (request instanceof MockHttpServletRequest) dispatcher = Constants.getServletContext().getRequestDispatcher(includeFileName);
+                else dispatcher = request.getRequestDispatcher(includeFileName);
+                dispatcher.include(renderRequest, respWrapper);
                 if (Tools.isEmpty(respWrapper.getRedirectURL()))
                 {
                     htmlCode = new StringBuilder(respWrapper.getStrWriterAsString());
@@ -373,6 +469,20 @@ public class EditorToolsForCore {
             sk.iway.iwcm.Logger.error(ex);
             Logger.debug(EditorToolsForCore.class, "renderIncludes ERROR, htmlData:"+htmlCode);
         }
+        finally
+        {
+            if (temporaryAttributes != null)
+            {
+                try
+                {
+                    temporaryAttributes.requestCompleted();
+                }
+                finally
+                {
+                    RequestContextHolder.setRequestAttributes(originalAttributes);
+                }
+            }
+        }
 
         //nastala exception, radsej to do FT indexu nedame
         if (renderedData!=null && renderedData.contains("iwcm.tags.WriteTag.writeText")) renderedData = null;
@@ -382,11 +492,19 @@ public class EditorToolsForCore {
     }
 
     /**
-     * Remove from string html tags and keep the length of string
+     * Removes HTML tags while preserving character positions within the configured input limit.
      */
     public static String removeHtmlTagsKeepLength(String html_text)
     {
         if (Tools.isEmpty(html_text)) return("");
+
+        int maxLength = Constants.getInt("fulltextMaxHtmlLength");
+        if (maxLength <= 0) maxLength = 2000000;
+        if (html_text.length() > maxLength)
+        {
+            Logger.warn(EditorToolsForCore.class, "Truncating HTML input from {} to {} characters (fulltextMaxHtmlLength).", html_text.length(), maxLength);
+            html_text = html_text.substring(0, maxLength);
+        }
 
         //Logger.debug(EditorDB.class, "Html size: "+html_text.length()+" Html text: "+html_text);
 
@@ -407,10 +525,35 @@ public class EditorToolsForCore {
 
         try
         {
+            // Guard against future changes that stop advancing tt.
             int failsafe = 0;
             c = html_text.charAt(tt);
-            while (tt < (html_text.length()) && failsafe++ < 100000)
+            while (tt < html_text.length() && failsafe++ < maxLength)
             {
+                // Ignore tag-like text in comments and quoted attributes, preserving its positions.
+                int skipUntil = -1;
+                if (script == false && c == '<' && html_text.startsWith("<!--", tt))
+                {
+                    int end = html_text.indexOf("-->", tt + 4);
+                    skipUntil = end == -1 ? html_text.length() : end + 3;
+                }
+                else if (intag && script == false && (c == '"' || c == '\''))
+                {
+                    int end = html_text.indexOf(c, tt + 1);
+                    skipUntil = end == -1 ? html_text.length() : end + 1;
+                }
+                if (skipUntil != -1)
+                {
+                    while (tt < skipUntil)
+                    {
+                        s.append(' ');
+                        tt++;
+                    }
+                    if (tt == html_text.length()) break;
+                    c = html_text.charAt(tt);
+                    continue;
+                }
+
                 if (c == '<')
                 {
                     //start of a tag
@@ -469,7 +612,8 @@ public class EditorToolsForCore {
                 if(tt == (html_text.length())) break;
                 c = html_text.charAt(tt);
 
-                if (intag == true)
+                // Only script/style names and their closing tags need to be recognized.
+                if (intag == true && temp.length() < 7)
                 {
                     temp += (char) c;
                 }

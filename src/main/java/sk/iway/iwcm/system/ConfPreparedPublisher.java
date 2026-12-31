@@ -40,9 +40,10 @@ public class ConfPreparedPublisher
 			{
 				sk.iway.iwcm.Logger.println(ConfPreparedPublisher.class, "name = " + name);
 				String value = new SimpleQuery().forString("SELECT value FROM "+ConfDB.CONF_PREPARED_TABLE_NAME+" WHERE name = ? AND date_prepared IS NOT NULL AND date_published IS NULL AND date_prepared < ? ORDER BY date_prepared DESC, id DESC", name, new Timestamp(now));
-				sk.iway.iwcm.Logger.println(ConfPreparedPublisher.class, "value = " + value);
-				ConfDB.setName(name, value);
-				ConfDB.deleteNamePrepared(name, now);
+				if (ConfDB.setName(name, value, true))
+				{
+					ConfDB.deleteNamePrepared(name, now);
+				}
 			}
 		}
 		catch (Exception e)

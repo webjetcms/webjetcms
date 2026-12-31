@@ -38,6 +38,7 @@ import org.json.JSONObject;
 import org.slf4j.LoggerFactory;
 
 import net.sourceforge.stripes.action.ActionBeanContext;
+import net.sourceforge.stripes.action.ErrorResolution;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.Resolution;
 import sk.iway.iwcm.Constants;
@@ -132,6 +133,9 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public Resolution btnLoadData()
 	{
+		if (!isAdminLoggedWithPerms("cmp_sync"))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
+
 		SyncDirWriterService.printStatusMsg("components.syncDirAction.title", true, getContext(), getRequest());
 
 		//aby sa nam vymazala cache (ak je pouzita)
@@ -261,7 +265,8 @@ public class SyncDirAction extends WebJETActionBean
 	 */
 	public Resolution btnSync()
 	{
-		if (isAdminLogged()==false) return new ForwardResolution(RESOLUTION_NOT_LOGGED);
+		if (!isAdminLoggedWithPerms("cmp_sync"))
+			return new ErrorResolution(HttpServletResponse.SC_FORBIDDEN);
 
 		try
 		{

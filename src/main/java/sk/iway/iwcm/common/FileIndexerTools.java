@@ -605,34 +605,23 @@ public class FileIndexerTools {
         {
             if(".zip".equals(ext))
             {
-                IwcmInputStream fis = new IwcmInputStream(realPath);
-                ZipInputStream zis = new ZipInputStream(new BufferedInputStream(fis));
-                ZipEntry entry;
-
-                while((entry = zis.getNextEntry()) != null)
+                try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new IwcmInputStream(realPath))))
                 {
-                    Logger.debug(FileIndexer.class, "Extracting: "+entry);
-
-                    String url = tempUrl;
-
-                    url += entry.getName();
-
-                    final String fullEntryPath = Tools.getRealPath(url);
-
-                    if(entry.getName().endsWith("/")) {
-                        new IwcmFile(fullEntryPath).mkdirs();
-                        continue;
-                    }
-                    else
+                    ZipEntry entry;
+                    while ((entry = zis.getNextEntryForExtraction()) != null)
                     {
-                        IwcmFile f = new IwcmFile(fullEntryPath);
-                        IwcmFile parent = f.getParentFile();
-                        parent.mkdirs();
-                    }
+                        Logger.debug(FileIndexer.class, "Extracting: "+entry);
 
-                    IwcmFsDB.writeFiletoDest(zis, new File(fullEntryPath), (int)entry.getSize(), false);
+                        String url = FileTools.resolveArchiveEntry(tempUrl, entry.getNameForExtraction());
+                        File target = new File(Tools.getRealPath(url));
+                        if (entry.isDirectory()) {
+                            new IwcmFile(target).mkdirs();
+                            continue;
+                        }
+                        new IwcmFile(target.getParentFile()).mkdirs();
+                        IwcmFsDB.writeFiletoDest(zis, target, (int)entry.getSize(), false);
+                    }
                 }
-                zis.close();
             }
             /*else if(".rar".equals(ext))
             {
@@ -667,6 +656,10 @@ public class FileIndexerTools {
         catch (Exception e)
         {
             sk.iway.iwcm.Logger.error(e);
+        }
+        finally
+        {
+            FileTools.deleteDirTree(new IwcmFile(realTempUrl));
         }
 
         return data;

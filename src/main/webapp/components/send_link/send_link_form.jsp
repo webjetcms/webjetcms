@@ -1,4 +1,4 @@
-<%@page import="sk.iway.iwcm.components.proxy.ProxyDB"%>
+<%@page import="sk.iway.iwcm.components.sendlink.SendLinkApp"%>
 <%
 sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html");
 %><%@ page pageEncoding="utf-8"  import="sk.iway.iwcm.*,sk.iway.iwcm.i18n.*,java.net.*,sk.iway.iwcm.doc.*,java.util.*,java.sql.*,sk.iway.iwcm.system.*,sk.iway.Password"%><%@page import="org.apache.commons.codec.binary.Base64"%>
@@ -166,11 +166,6 @@ if (Constants.getBoolean("disableWysiwyg"))
 	message = Tools.replace(message, "\n", "<br />");
 }
 
-if (Constants.getBoolean("formMailSendPlainText"))
-{
-	message = SearchAction.htmlToPlain(message);
-}
-
 if (Tools.isEmpty(sendDate))
 {
 	sendDate = Tools.formatDate(new java.util.Date());
@@ -203,7 +198,11 @@ if ("sendPage".equals(request.getParameter("act")) && "post".equalsIgnoreCase(re
 	{
 		serverRoot += ":"+sk.iway.iwcm.Constants.getInt("httpServerPort");
 	}
-	//ochrana proti odosielaniu SPAMu
+
+	// Check the domain in the sanitized visitor message before adding the disclaimer.
+	String originalMessage = message;
+	boolean plainText = Constants.getBoolean("formMailSendPlainText");
+	message = SendLinkApp.sanitizeMessage(originalMessage, serverRoot, "", plainText);
 
 	//text musi obsahovat linku na nasu domenu
 	boolean antispamOK = true;
@@ -231,20 +230,6 @@ if ("sendPage".equals(request.getParameter("act")) && "post".equalsIgnoreCase(re
 		antispamOK = false;
 	}
 
-	String disclaimer = Constants.getString("sendLinkDisclaimer-"+lng);
-	if (disclaimer != null)
-	{
-		message += disclaimer;
-	}
-	else
-	{
-		//		na koniec pridaj reklamny text
-	   if (message.indexOf(adMessage)==-1)
-	   {
-	   	message = message + "<br/><br/><hr/>" + adMessage;
-	   }
-	}
-
 	if (!SpamProtection.canPost("sendLink",message,request)) antispamOK = false;
 	if (request.getCookies()==null) antispamOK = false;
 
@@ -260,7 +245,19 @@ if ("sendPage".equals(request.getParameter("act")) && "post".equalsIgnoreCase(re
 	boolean ok = false;
 	if (antispamOK && captchaOK)
 	{
-	   ok = SendMail.sendLater(fromName, fromEmail, toEmail, null, null, null, subject, message, serverRoot, null, null);
+		String disclaimer = Constants.getString("sendLinkDisclaimer-"+lng);
+		if (disclaimer == null && !message.contains(adMessage))
+		{
+			disclaimer = "<br/><br/><hr/>" + adMessage;
+		}
+		if (Tools.isNotEmpty(disclaimer))
+		{
+			message = SendLinkApp.sanitizeMessage(originalMessage, serverRoot, disclaimer, plainText);
+		}
+		if (Tools.isNotEmpty(message))
+		{
+			ok = SendMail.sendLater(fromName, fromEmail, toEmail, null, null, null, subject, message, serverRoot, null, null);
+		}
 	}
 	if (ok)
 	{
@@ -384,7 +381,7 @@ else
 				//window.alert(textareaId+" equals2="+("wysiwygSendLink"==textareaId));
 				$("#" + textareaId).cleditor({
 					width      : 560,
-					controls   : "bold italic underline bullets numbering outdent indent image link icon size color highlight pastetext",
+					controls   : "bold italic underline bullets numbering outdent indent link pastetext",
 					bodyStyle  : "font: 11px  Arial, Helvetica, sans-serif;"
 				});
 			}

@@ -18,6 +18,7 @@ package sk.iway.iwcm.system.zip;
  * SUN PROPRIETARY/CONFIDENTIAL. Use is subject to license terms.
  */
 import java.util.Date;
+import java.util.zip.ZipException;
 
 /**
  * This class is used to represent a ZIP file entry.
@@ -133,6 +134,13 @@ public class ZipEntry implements ZipConstants, Cloneable
 		}
 
 		return nameFixed;
+	}
+
+	/** Do not extract an entry under a different name after the legacy getName() fallback. */
+	public String getNameForExtraction() throws ZipException
+	{
+		if (!name.equals(getName())) throw new ZipException("Invalid ZIP entry name");
+		return name;
 	}
 
 	/**

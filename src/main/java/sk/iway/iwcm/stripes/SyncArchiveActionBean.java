@@ -1,5 +1,6 @@
 package sk.iway.iwcm.stripes;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
@@ -11,9 +12,9 @@ import net.sourceforge.stripes.action.DefaultHandler;
 import net.sourceforge.stripes.action.FileBean;
 import net.sourceforge.stripes.action.ForwardResolution;
 import net.sourceforge.stripes.action.Resolution;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Tools;
-import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.io.IwcmFsDB;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipInputStream;
@@ -68,44 +69,26 @@ public class SyncArchiveActionBean implements ActionBean
 			{
 				virtualDir="/files/"+MultiDomainFilter.getDomainAlias(DocDB.getDomain(context.getRequest()))+"/protected/backup/"+ new SimpleDateFormat("dd.MM.yyyy-hhmm").format(new Date());
 			}*/
-			String backupDir = Tools.getRealPath(virtualDir);
-			IwcmFile backupDirFile = new IwcmFile(backupDir);
-			if (backupDirFile.exists()==false)
-			{
-				backupDirFile.mkdirs();
-			}
+			File backupDir = new File(Tools.getRealPath(virtualDir));
+			if (!backupDir.exists()) backupDir.mkdirs();
 
-			ZipInputStream zis = new ZipInputStream(archive.getInputStream());
-			ZipEntry entry;
-			IwcmFile outFile;
-
-			while ((entry = zis.getNextEntry()) != null)
+			try (ZipInputStream zis = new ZipInputStream(archive.getInputStream()))
 			{
-				if (entry.getName().endsWith("/")) //je to adresar
+				ZipEntry entry;
+				while ((entry = zis.getNextEntryForExtraction()) != null)
 				{
-					outFile = new IwcmFile(backupDir + java.io.File.separatorChar + entry.getName());
-					outFile.mkdirs();
-				}
-				else
-				{
-					if (entry.getName().contains("/"))
+					File outFile = FileTools.resolveArchiveEntry(backupDir, entry.getNameForExtraction());
+					if (entry.isDirectory())
 					{
-						int index = entry.getName().lastIndexOf('/') + 1;
-						String realDir = backupDir + java.io.File.separatorChar + entry.getName().substring(0, index).replace('/', java.io.File.separatorChar);
-						String realPath = realDir + entry.getName().substring(index);
-						IwcmFile outDir = new IwcmFile(realDir);
-						outDir.mkdirs();
-						outFile = new IwcmFile(realPath);
+						outFile.mkdirs();
 					}
 					else
 					{
-						outFile = new IwcmFile(backupDir + java.io.File.separatorChar + entry.getName());
+						if (!outFile.getParentFile().exists()) outFile.getParentFile().mkdirs();
+						IwcmFsDB.writeFileToDisk(zis, outFile, false);
 					}
-					IwcmFsDB.writeFileToDisk(zis, new java.io.File(outFile.getPath()), false);
 				}
-				//new IwcmFile(outFile.getPath()).setLastModified(entry.getTime());//nastavime lastModified podla suboru zo zip archivu
 			}
-			zis.close();
 			context.getRequest().setAttribute("syncDir", ResponseUtils.filter(virtualDir));
 
 			context.getRequest().setAttribute("compareBy", Tools.getParameter(context.getRequest(), "compareBy"));

@@ -9,10 +9,10 @@
      </object>
     </void>
     <void property="name">
-     <string>24payEshopId</string>
+     <string>autotestConfigImport</string>
     </void>
     <void property="value">
-     <string>HAHA</string>
+     <string>autotest preview value</string>
     </void>
    </object>
   </void>

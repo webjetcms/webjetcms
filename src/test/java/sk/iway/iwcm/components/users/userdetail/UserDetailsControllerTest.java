@@ -315,7 +315,7 @@ class UserDetailsControllerTest {
             initServlet.when(InitServlet::isTypeCloud).thenReturn(false);
             constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(false);
             userDetailsService.when(UserDetailsService::isUsersSplitByDomain).thenReturn(usersSplitByDomain);
-            cloudTools.when(CloudToolsForCore::getDomainId).thenReturn(currentDomainId);
+            cloudTools.when(CloudToolsForCore::getUserDomainId).thenReturn(currentDomainId);
 
             UserDetailsController controller = createController(repository, currentUser);
             return controller.checkItemPerms(submitted, USER_ID);
@@ -406,7 +406,7 @@ class UserDetailsControllerTest {
                 MockedStatic<WebjetEventPublisher> events = mockStatic(WebjetEventPublisher.class)) {
             configureEndpointStatics(initServlet, constants);
             constants.when(() -> Constants.getBoolean("usersSplitByDomain")).thenReturn(true);
-            cloudTools.when(CloudToolsForCore::getDomainId).thenReturn(CURRENT_DOMAIN_ID);
+            cloudTools.when(CloudToolsForCore::getUserDomainId).thenReturn(CURRENT_DOMAIN_ID);
 
             EndpointFixture fixture = createEndpointFixture(users, canEditAdmins, canEditPublicUsers);
             test.accept(fixture);

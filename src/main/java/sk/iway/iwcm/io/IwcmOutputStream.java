@@ -189,6 +189,15 @@ public class IwcmOutputStream extends OutputStream
 		}
 	}
 
+	/**
+	 * Prevent close() from storing the pending database block after a failed write.
+	 * Already written blocks and files on disk are unaffected. Only close() may follow.
+	 */
+	public void discardPendingData()
+	{
+		buffer = null;
+	}
+
 	@Override
 	public void close() throws IOException
 	{

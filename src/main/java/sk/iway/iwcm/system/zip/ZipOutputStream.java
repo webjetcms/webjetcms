@@ -198,6 +198,8 @@ public class ZipOutputStream extends sk.iway.iwcm.system.zip.DeflaterOutputStrea
 			    	throw new ZipException("unsupported compression method");
 		}
 
+		// Use ZIP path separators for both duplicate detection and the stored entry name.
+		e.name = e.name.replace('\\', '/');
 		e.offset = written;
 		if (names.put(e.name, e) != null)
 		{

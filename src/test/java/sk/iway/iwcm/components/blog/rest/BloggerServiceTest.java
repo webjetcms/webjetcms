@@ -400,7 +400,7 @@ class BloggerServiceTest {
         stored.setLogin("stored-login");
 
         UserDetailsRepository repository = mock(UserDetailsRepository.class);
-        when(repository.getById(BLOGGER_ID)).thenReturn(stored);
+        when(repository.getReferenceById(BLOGGER_ID)).thenReturn(stored);
         when(repository.save(stored)).thenReturn(stored);
 
         try (MockedStatic<DocDB> docDB = mockStatic(DocDB.class);
@@ -418,7 +418,7 @@ class BloggerServiceTest {
             assertEquals("updated@example.test", stored.getEmail());
             assertEquals("stored-login", stored.getLogin());
             assertEquals(NEW_PASSWORD, stored.getPassword());
-            verify(repository).getById(BLOGGER_ID);
+            verify(repository).getReferenceById(BLOGGER_ID);
             verify(repository).save(stored);
             passwordService.verify(() -> UserDetailsService.savePassword(NEW_PASSWORD, (int) BLOGGER_ID));
         }

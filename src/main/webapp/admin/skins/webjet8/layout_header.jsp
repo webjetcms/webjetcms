@@ -96,11 +96,13 @@ taglib uri="/WEB-INF/iwcm.tld" prefix="iwcm" %>
 									<i class="ti ti-user"></i> <iwcm:text key="components.forum.bb.profile"/>
 								</a>
 							</li>
+							<% if (Constants.getBoolean("2factorAuthEnabled")) { %>
 							<li>
 								<a href="javascript:openPopupDialogFromLeftMenu('/admin/2factorauth.jsp?userid=<iwcm:beanWrite name="iwcm_useriwcm" property="userId"/>');">
 									<i class="ti ti-device-mobile-message"></i> <iwcm:text key="user.gauth.title"/>
 								</a>
 							</li>
+							<% } %>
 							<iwcm:menu name="cmp_crypto">
 							<li>
 								<a href="javascript:openPopupDialogFromLeftMenu('/components/crypto/admin/keymanagement');">
