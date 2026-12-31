@@ -567,6 +567,85 @@ test('SEO analyzes the page article rather than navigation, footer or an empty p
     assert.ok(!result.issues.some(x => ['headingOrder', 'linkEmpty'].includes(x.id)));
 });
 
+for (const [keyphrase, found, counts] of [
+    ['Orange získal', 1, [1]],
+    ['Kategórie', 0, [0]],
+    ['Orange získal, Kategórie, Kontakt redakcie', 1, [1, 0, 0]]
+]) {
+    test('Phrase checks use the article inside a shared main for ' + keyphrase, t => {
+        const f = fixture(t, `<main>
+            <header><nav><p>Kategórie</p></nav></header>
+            <article>
+                <h1>Digitálna prístupnosť</h1>
+                <p><img src="photo.png" alt=""></p>
+                <p hidden>Skrytý odsek</p>
+                <p data-wj-review-node="0">Orange <strong>získal</strong> ocenenie.</p>
+                <p>Ďalší text článku.</p>
+            </article>
+            <footer><p>Kontakt redakcie</p></footer>
+        </main>`);
+        const result = f.analyze({ keyphrase });
+        const intro = result.issues.find(issue => issue.id === 'phraseIntro');
+        assert.equal(intro.status, found ? 'pass' : 'review');
+        assert.deepEqual(Array.from(intro.params), [found, counts.length]);
+        assert.equal(intro.elements[0], f.preview.querySelector('[data-wj-review-node]'));
+        assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), counts);
+        if (found) {
+            const match = result.overview.phraseCount[0].matches[0];
+            assert.equal(match.element, intro.elements[0]);
+            assert.equal(f.phraseRange(match.element, match).toString(), 'Orange získal');
+        }
+    });
+}
+
+test('A page without a readable paragraph has no introduction or navigation target', t => {
+    const f = fixture(t, '<main><nav><p>Menu</p></nav><article><p><br></p><p hidden>Menu</p></article><footer><p>Menu</p></footer></main>');
+    const result = f.analyze({ keyphrase: 'Menu' });
+    const intro = result.issues.find(issue => issue.id === 'phraseIntro');
+    assert.equal(intro.status, 'review');
+    assert.equal(intro.elements.length, 0);
+    assert.equal(result.overview.phraseCount[0].matches.length, 0);
+});
+
+test('An unmarked lead and a template H1 remain readable without an article', t => {
+    const f = fixture(t, `<div role="main">
+        <header><p>Brand</p><h1>Headline</h1></header>
+        <div role="navigation"><p>Menu</p></div>
+        <section><p>Lead</p><p data-wj-review-node="0">Body</p></section>
+        <footer><p>Contact</p></footer>
+    </div>`);
+    const result = f.analyze({ keyphrase: 'Lead, Headline, Body, Brand, Menu, Contact' });
+    assert.equal(result.issues.find(i => i.id === 'phraseIntro').elements[0], f.preview.querySelector('section p'));
+    assert.equal(result.issues.find(i => i.id === 'phraseHeading').status, 'pass');
+    assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), [1, 1, 1, 0, 0, 0]);
+});
+
+test('Editor markers identify the article while preserving its header, other content and page metrics', t => {
+    const f = fixture(t, `<main>
+        <article><h1>Teaser</h1><p>Teaser</p><a href="#missing"><img src="photo.png"></a></article>
+        <h1>Headline</h1>
+        <article><header><nav><p>Menu</p></nav><p>Lead</p></header><p data-wj-review-node="0">Body</p></article>
+        <section id="more"><p>More</p><a href="#more">Link</a></section>
+    </main>`);
+    const result = f.analyze({ keyphrase: 'Lead, Body, More, Teaser, Menu, Headline' });
+    assert.equal(result.issues.find(i => i.id === 'phraseIntro').elements[0], f.preview.querySelector('header > p'));
+    const heading = result.issues.find(i => i.id === 'phraseHeading');
+    assert.equal(heading.status, 'pass');
+    assert.deepEqual(Array.from(heading.elements), [f.preview.querySelector('main > h1')]);
+    assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), [1, 1, 1, 0, 0, 1]);
+    assert.equal(result.metrics.images, 1);
+    assert.equal(result.metrics.internal, 2);
+    assert.deepEqual(Array.from(result.issues.filter(i => i.id === 'linkFragment'), i => i.params[0]), ['missing']);
+});
+
+test('A rendered article without editor markers still includes its lead and later sections', t => {
+    const f = fixture(t, '<main><header><p>Brand</p></header><aside><p>Notice</p></aside><article><header><p>Lead</p></header>' +
+        '<section><p>Body</p></section></article><footer><p>Contact</p></footer></main>');
+    const result = f.analyze({ keyphrase: 'Lead, Body, Brand, Contact' });
+    assert.equal(result.issues.find(i => i.id === 'phraseIntro').elements[0], f.preview.querySelector('article p'));
+    assert.deepEqual(Array.from(result.overview.phraseCount, group => group.matches.length), [1, 1, 0, 0]);
+});
+
 test('Noindex from response headers is reported; unavailable headers cannot produce an indexing pass', t => {
     const f = fixture(t);
     assert.ok(f.analyze({ robotsHeader: 'googlebot: noindex', headersChecked: true }).issues.some(x => x.id === 'noindex'));

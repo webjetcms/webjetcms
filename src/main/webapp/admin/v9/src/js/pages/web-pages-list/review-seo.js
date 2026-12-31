@@ -90,9 +90,30 @@ export function phraseRange(element, { index, text, start, end }) {
     return range;
 }
 
-function checkPhrases(names, blocks, title, titles, description, descriptions, h1, add) {
+/** Keep the original blocks and offsets for highlighting, even when a template wraps the whole page in main. */
+function phraseContent(main, blocks, h1) {
+    const marker = `[${REVIEW_MARKER}]`;
+    const articles = [...main.querySelectorAll('article')];
+    if (main.matches('article')) articles.push(main);
+    const edited = new Set(articles.filter(article => article.closest(marker) || article.querySelector(marker)));
+    const inContent = element => {
+        if (element.closest('nav,[role="navigation"]')) return false;
+        const layout = element.closest('header,footer,[role="banner"],[role="contentinfo"]');
+        // Keep the article's own lead and a page heading supplied by the template.
+        if (layout && !layout.closest('article') && !element.matches('h1')) return false;
+        const article = element.closest('article');
+        return !article || !edited.size || edited.has(article);
+    };
+    const content = blocks.filter(block => inContent(block.element));
+    const paragraphs = content.filter(block => block.element.matches('p') && hasWord(block.text));
+    // A rendered application may supply a single article without any editor markers.
+    const preferArticle = edited.size > 0 || (articles.length === 1 && !main.querySelector(marker));
+    const intro = preferArticle ? paragraphs.find(block => block.element.closest('article')) : paragraphs[0];
+    return { blocks: content, intro, h1: h1.filter(inContent) };
+}
+
+function checkPhrases(names, { blocks, intro, h1 }, title, titles, description, descriptions, add) {
     const groups = names.map(name => ({ name, needle: tokens(name), matches: [] }));
-    const intro = blocks.find(block => block.element.matches('p') && hasWord(block.text));
     for (const { element, index, text } of blocks) {
         const haystack = tokens(text);
         for (const { needle, matches } of groups) {
@@ -228,7 +249,7 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
 
     const { names, invalid } = parseKeyphrases(keyphrase);
     if (names.length && !invalid) {
-        overview.phraseCount = checkPhrases(names, blocks, title, titles, description, descriptions, h1, add);
+        overview.phraseCount = checkPhrases(names, phraseContent(main, blocks, h1), title, titles, description, descriptions, add);
     }
 
     const structured = [...doc.querySelectorAll('script[type="application/ld+json"]')];
