@@ -42,7 +42,7 @@ import sk.iway.iwcm.users.SettingsBean;
  */
 @StrictBinding(defaultPolicy = StrictBinding.Policy.DENY, allow = {
 	"userId", "calendarId", "akcia", "event.*", "eventType.*", "approveEventId", "approveStatus",
-	"odporuceneId", "odporucitAkcia", "vyraz", "region", "eventTypes", "domain", "approverMail"
+	"odporuceneId", "odporucitAkcia", "vyraz", "region", "eventTypes"
 })
 public class CalendarActionBean extends WebJETActionBean
 {
@@ -445,7 +445,7 @@ public class CalendarActionBean extends WebJETActionBean
 			event.setAddress(DB.filterHtml(event.getAddress()));
 			event.setDescription(DB.filterHtml(event.getDescription()));
 
-			boolean saveOk = CalendarDB.saveEventPublicToDB(event, domain, approverMail, prop);
+			boolean saveOk = CalendarDB.saveEventPublicToDB(event, context.getRequest(), prop);
 			if(saveOk)
 			{
 				context.getRequest().setAttribute("saveOk",  prop.getText("components.calendar.akciaSaved"));

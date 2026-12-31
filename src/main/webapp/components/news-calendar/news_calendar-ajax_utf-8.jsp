@@ -99,7 +99,7 @@ public List<DocDetails> getEventsForMonth(String groupIds, String perexGroupIds,
 
 		}
 		sql.append(" ORDER BY publish_start DESC, sort_priority ASC LIMIT 200");
-		System.out.println(">>> SQL: "+sql.toString());
+		//System.out.println(">>> SQL: "+sql.toString());
 		ps = db_conn.prepareStatement(sql.toString());
 		int ind = 1;
 		ps.setTimestamp(ind++, new Timestamp(dateFrom));
@@ -212,7 +212,7 @@ public static List<DocDetails> getEventsForDay(List<DocDetails> events, long dat
   boolean isAdmin = false;
   if (user != null) isAdmin = true;
 
-  System.out.println("========== c="+o);
+  //System.out.println("========== c="+o);
 
   if(isAdmin == false && o != null)
   {

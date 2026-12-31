@@ -489,6 +489,19 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         }
     }
 
+    /** A legacy project exception must still respect the administration restriction. */
+    @Test
+    void retiredAnswerPageRequiresAdminAccess() {
+        String path = "/components/qa/admin_answer.jsp";
+        String original = Constants.getString("componentsDirectCallExceptions");
+        try (var audit = mockStatic(Adminlog.class)) {
+            Constants.setString("componentsDirectCallExceptions", path + "!");
+            assertFalse(PathFilter.checkWebAccess(new MockHttpServletRequest("GET", path), path));
+        } finally {
+            Constants.setString("componentsDirectCallExceptions", original);
+        }
+    }
+
     /** A virtual page is looked up by its normalized path while links can use the original URL. */
     @Test
     void looksUpVirtualPageByNormalizedPath() throws Exception {

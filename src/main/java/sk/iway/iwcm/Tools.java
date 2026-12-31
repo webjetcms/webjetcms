@@ -3118,31 +3118,31 @@ public class Tools
 	}
 
 	/**
-	 * Prints JSON to JspWriter, if callback is not null, it will print JSONP with callback as a function name
-	 * @param out JspWriter
-	 * @param json JSONArray with news
-	 * @param callback name of callback you want to call with json as a parameter
-	 * @throws JSONException
-	 * @throws IOException
+	 * Delegates legacy JSONP output to {@link JsonTools#printJSON(JspWriter, JSONArray, String)}.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @param callback trusted function name for a legacy client
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 * @deprecated Use {@link JsonTools#printJSON(JspWriter, JSONArray)} to return plain JSON.
 	 */
+	@Deprecated
 	public static void printJSON(JspWriter out, JSONArray json, String callback) throws JSONException, IOException {
-		if (callback == null) {
-			out.println(Tools.getJsonUnsafe(json.toString(4)));
-		} else {
-			out.println(callback + "(" + Tools.getJsonUnsafe(json.toString(4)) + ");");
-		}
+		JsonTools.printJSON(out, json, callback);
 	}
 
-    /**
-     *
-     * @param out JspWriter
-     * @param json JSONArray with news
-     * @throws JSONException
-     * @throws IOException
-     */
-    public static void printJSON(JspWriter out, JSONArray json) throws JSONException, IOException {
-        printJSON(out, json, null);
-    }
+	/**
+	 * Delegates JSON output to {@link JsonTools#printJSON(JspWriter, JSONArray)}.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 */
+	public static void printJSON(JspWriter out, JSONArray json) throws JSONException, IOException {
+		JsonTools.printJSON(out, json);
+	}
 
     public static String getRequestURI(HttpServletRequest request) {
         return Tools.escapeHtml(request.getRequestURI());

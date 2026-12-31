@@ -3,6 +3,7 @@ package sk.iway.iwcm.calendar;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -17,7 +18,6 @@ import java.util.StringTokenizer;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import sk.iway.Password;
 import sk.iway.iwcm.Cache;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
@@ -28,10 +28,12 @@ import sk.iway.iwcm.PageParams;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.UserTools;
+import sk.iway.iwcm.components.calendar.jpa.CalendarTypesEntity;
+import sk.iway.iwcm.components.calendar.jpa.CalendarTypesRepository;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.i18n.Prop;
-import sk.iway.iwcm.users.PasswordSecurity;
 import sk.iway.iwcm.users.SettingsBean;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupDetails;
@@ -2481,21 +2483,42 @@ public class CalendarDB
 	}
 
 	/**
-	 * ulozi verejnu udalost do databazy ako neschvalenu a posle mail schvalovatelovi
-	 * @param event
-	 * @param domain
-	 * @param approverMail
-	 * @return
+	 * @deprecated Use {@link #saveEventPublicToDB(EventForm, HttpServletRequest, Prop)}.
+	 * The domain and recipient supplied by the form are ignored.
 	 */
+	@Deprecated
 	public static boolean saveEventPublicToDB(EventForm event, String domain, String approverMail, Prop prop)
 	{
+		return saveEventPublicToDB(event, null, prop);
+	}
+
+	/**
+	 * Saves a public submission for an event type in the current domain and notifies its approver.
+	 *
+	 * @param event submitted event
+	 * @param request request used to resolve the trusted administration URL, or null
+	 * @param prop localized notification messages
+	 * @return true if the event was saved, even if the notification could not be sent
+	 */
+	public static boolean saveEventPublicToDB(EventForm event, HttpServletRequest request, Prop prop)
+	{
+		if (event == null || event.getTypeId() <= 0) return false;
+
+		CalendarTypesEntity type;
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 		try
 		{
-			String pass = Password.generatePassword(32);
+			// Only types owned by this domain can be approved in its pending events list.
+			int domainId = CloudToolsForCore.getDomainId();
+			CalendarTypesRepository types = Tools.getSpringBean("calendarTypesRepository", CalendarTypesRepository.class);
+			if (types == null) return false;
+			type = types.findFirstByIdAndDomainId((long) event.getTypeId(), domainId).orElse(null);
+			if (type == null) return false;
+
+			event.setApprove(-1);
 			db_conn = DBPool.getConnection();
-			String sql = "INSERT INTO calendar (title, date_from, date_to, type_id, description, time_range, area, city, address, info_1, info_2, info_3, info_4, info_5, notify_hours_before, notify_emails, notify_sender, notify_introtext, notify_sendsms, lng, creator_id, approve, suggest, domain_id, hash_string) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+			String sql = "INSERT INTO calendar (title, date_from, date_to, type_id, description, time_range, area, city, address, info_1, info_2, info_3, info_4, info_5, notify_hours_before, notify_emails, notify_sender, notify_introtext, notify_sendsms, lng, creator_id, approve, suggest, domain_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 			ps = db_conn.prepareStatement(sql);
 			DB.setClob(ps, 1, event.getTitle());
 			if (event.getDateFrom().length()>12)
@@ -2534,8 +2557,7 @@ public class CalendarDB
 			ps.setInt(21, event.getCreatorId());
 			ps.setInt(22, event.getApprove());
 			ps.setBoolean(23, false);
-			ps.setInt(24, CloudToolsForCore.getDomainId());
-			ps.setString(25, pass);
+			ps.setInt(24, domainId);
 			ps.execute();
 			ps.close();
 
@@ -2556,52 +2578,6 @@ public class CalendarDB
 			db_conn.close();
 			ps = null;
 			db_conn = null;
-
-			if(Tools.isEmail(approverMail))
-			{
-				//String hash=CryptoUtil.encrypt(pass);
-				String hash = PasswordSecurity.calculateHash(pass, "5671203548520459");
-				hash = hash.replace("=", "|");
-
-				String datumAkcie = "";
-				String potvrdenieLink = domain+"/components/cloud/calendar/potvrd_akciu_verejnost.jsp?calendarID="+event.getCalendarId()+"&hash="+Tools.URLEncode(hash)+"&schvalit=ano";
-				String zrusenieLink = domain+"/components/cloud/calendar/potvrd_akciu_verejnost.jsp?calendarID="+event.getCalendarId()+"&hash="+Tools.URLEncode(hash)+"&schvalit=nie";
-				if(Tools.isNotEmpty(event.getDateFrom()))
-					datumAkcie = event.getDateFrom();
-				if(Tools.isNotEmpty(event.getDateTo()))
-					datumAkcie = datumAkcie.concat(" - "+event.getDateTo());
-				if(Tools.isNotEmpty(event.getTimeRange()))
-					datumAkcie = datumAkcie.concat(" o "+event.getTimeRange());
-
-				StringBuilder emailClientData=new StringBuilder();
-				emailClientData.append("<html><head>");
-				emailClientData.append("<style>");
-				emailClientData.append("body{");
-				emailClientData.append("font-family: Arial;");
-				emailClientData.append("font-size: 11pt;");
-				emailClientData.append('}');
-				emailClientData.append("</style></head><body>");
-
-				if(Tools.isNotEmpty(event.getTitle()))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info1", event.getTitle()));
-				if(Tools.isNotEmpty(datumAkcie))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info2", datumAkcie));
-				if(Tools.isNotEmpty(EventTypeDB.getTypeById(event.getTypeId()).getName()))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info3", EventTypeDB.getTypeById(event.getTypeId()).getName()));
-				if(Tools.isNotEmpty(event.getCity()))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info4", event.getCity()));
-				if(Tools.isNotEmpty(event.getAddress()))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info5", event.getAddress()));
-				if(Tools.isNotEmpty(event.getDescription()))
-					emailClientData.append(prop.getText("calendar.verejna_akcia_info6", event.getDescription()));
-
-				emailClientData.append(prop.getText("calendar.potvrdit_verejnu_akciu", potvrdenieLink));
-				emailClientData.append(prop.getText("calendar.zmazat_verejnu_akciu", zrusenieLink));
-
-				emailClientData.append("</body></html>");
-				SendMail.send(domain, approverMail, approverMail, prop.getText("calendar.na_schvalenie"), emailClientData.toString());
-			}
-
 		}
 		catch (Exception ex)
 		{
@@ -2622,7 +2598,62 @@ public class CalendarDB
 			}
 		}
 
+		try
+		{
+			notifyPublicEventApprover(event, type, request, prop);
+		}
+		catch (Exception ex)
+		{
+			Logger.error(ex);
+		}
 		return true;
+	}
+
+	/** Sends the assigned approver to the pending events list in the administration. */
+	static void notifyPublicEventApprover(EventForm event, CalendarTypesEntity type, HttpServletRequest request, Prop prop)
+	{
+		if (type.getApproverId() == null || type.getApproverId() < 1) return;
+
+		UserDetails approver = UsersDB.getUser(type.getApproverId());
+		if (approver == null || !approver.isAdmin() || !approver.isAuthorized() || !Tools.isEmail(approver.getEmailAddress())) return;
+
+		String date = Tools.isNotEmpty(event.getDateFrom()) ? event.getDateFrom() : "";
+		if (Tools.isNotEmpty(event.getDateTo())) date += " - " + event.getDateTo();
+		if (Tools.isNotEmpty(event.getTimeRange())) date += " " + event.getTimeRange();
+
+		StringBuilder message = new StringBuilder("<html><body>");
+		if (Tools.isNotEmpty(event.getTitle()))
+			message.append(prop.getText("calendar.verejna_akcia_info1", Tools.escapeHtml(event.getTitle()))).append(' ');
+		if (Tools.isNotEmpty(date))
+			message.append(prop.getText("calendar.verejna_akcia_info2", Tools.escapeHtml(date)));
+		if (Tools.isNotEmpty(type.getName()))
+			message.append(prop.getText("calendar.verejna_akcia_info3", Tools.escapeHtml(type.getName())));
+		if (Tools.isNotEmpty(event.getCity()))
+			message.append(prop.getText("calendar.verejna_akcia_info4", Tools.escapeHtml(event.getCity())));
+		if (Tools.isNotEmpty(event.getAddress()))
+			message.append(prop.getText("calendar.verejna_akcia_info5", Tools.escapeHtml(event.getAddress())));
+		if (Tools.isNotEmpty(event.getDescription()))
+			message.append(prop.getText("calendar.verejna_akcia_info6", Tools.escapeHtml(event.getDescription())));
+
+		String baseHref = UserTools.getTrustedBaseHref(request, true);
+		String label = prop.getText("calendar.neschvalene_udalosti");
+		message.append("<p>");
+		if (Tools.isNotEmpty(baseHref))
+		{
+			baseHref = baseHref.replaceFirst("/$", "");
+			if (request != null && URI.create(baseHref).getPath().isEmpty()) baseHref += request.getContextPath();
+			message.append("<a href=\"").append(Tools.escapeHtml(baseHref)).append("/apps/calendar/admin/non-approved-events/\">")
+				.append(label).append("</a>");
+		}
+		else
+		{
+			message.append(prop.getText("menu.calendar")).append(" &rarr; ").append(label);
+		}
+		message.append("</p></body></html>");
+
+		String senderName = SendMail.getDefaultSenderName("calendar", "WebJET CMS");
+		String senderEmail = SendMail.getDefaultSenderEmail("calendar", Constants.getString("notifyEmail"));
+		SendMail.send(senderName, senderEmail, approver.getEmailAddress(), prop.getText("calendar.na_schvalenie"), message.toString());
 	}
 
 	/**

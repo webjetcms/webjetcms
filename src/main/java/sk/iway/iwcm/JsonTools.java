@@ -1,16 +1,21 @@
 package sk.iway.iwcm;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.jsp.JspWriter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -19,6 +24,14 @@ import org.json.JSONObject;
  */
 public class JsonTools
 {
+	private static final Pattern JSONP_CALLBACK_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,127}");
+	private static final Set<String> JSONP_RESERVED_NAMES = Set.of(
+		"arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default",
+		"delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function",
+		"if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package",
+		"private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true",
+		"try", "typeof", "var", "void", "while", "with", "yield");
+
 	private JsonTools() {
 		//private constructor
 	}
@@ -76,6 +89,39 @@ public class JsonTools
 	        }
 	    }
 	    return flattened;
+	}
+
+	/**
+	 * Writes legacy JSONP for a simple callback name, falling back to plain JSON for missing or invalid names.
+	 * The name must start with an ASCII letter and contain at most 128 ASCII letters, digits or underscores.
+	 * JavaScript reserved words, {@code arguments} and {@code eval} are excluded.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @param callback trusted function name for a legacy client
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 * @deprecated Use {@link #printJSON(JspWriter, JSONArray)} to return plain JSON.
+	 */
+	@Deprecated
+	public static void printJSON(JspWriter out, JSONArray json, String callback) throws JSONException, IOException {
+		if (callback == null || !JSONP_CALLBACK_NAME.matcher(callback).matches() || JSONP_RESERVED_NAMES.contains(callback)) {
+			printJSON(out, json);
+			return;
+		}
+		out.println(callback + "(" + Tools.getJsonUnsafe(json.toString(4)) + ");");
+	}
+
+	/**
+	 * Writes a JSON array to the JSP response.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 */
+	public static void printJSON(JspWriter out, JSONArray json) throws JSONException, IOException {
+		out.println(Tools.getJsonUnsafe(json.toString(4)));
 	}
 
 	/**

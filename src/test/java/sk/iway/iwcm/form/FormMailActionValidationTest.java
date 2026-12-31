@@ -21,15 +21,37 @@ import org.springframework.test.util.ReflectionTestUtils;
 import net.sourceforge.stripes.action.ActionBeanContext;
 import net.sourceforge.stripes.validation.SimpleError;
 import net.sourceforge.stripes.validation.ValidationErrors;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.LabelValueDetails;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.form.validators.PhoneValidator;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.system.captcha.Captcha;
 
 /**
  * Verifies minimum-length extraction and validation messages for classic forms.
  */
 class FormMailActionValidationTest {
+
+    /** The final submit verifies the submitted response once and honours the verifier's result. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void verifiesRecaptchaOnSubmit(boolean accepted) {
+        var request = new MockHttpServletRequest();
+        request.setParameter("g-recaptcha-response", "form-response");
+        try (var config = mockStatic(Constants.class); var captcha = mockStatic(Captcha.class)) {
+            config.when(() -> Constants.getString("captchaType")).thenReturn("reCaptcha");
+            config.when(() -> Constants.getBoolean("reCaptchaEnabled")).thenReturn(true);
+            config.when(() -> Constants.getString("reCaptchaSiteKey")).thenReturn("test-site");
+            config.when(() -> Constants.getString("reCaptchaSecret")).thenReturn("test-secret");
+            captcha.when(() -> Captcha.validateResponse(request, "form-response", null)).thenReturn(accepted);
+
+            boolean valid = ReflectionTestUtils.invokeMethod(FormMailAction.class, "checkCaptcha", request, true);
+
+            assertEquals(accepted, valid);
+            captcha.verify(() -> Captcha.validateResponse(request, "form-response", null));
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({

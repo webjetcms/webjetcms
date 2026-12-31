@@ -1210,7 +1210,36 @@ public class Constants {
 				"Zoznam nahrad URL adries pre ContextFilter.removeContextPath vo formate stara_url|nova_url, kazdy zaznam na novom riadku, vyraz {CP} sa nahradza za ContextPath");
 
 		setString("componentsDirectCallExceptionsSystem",
-				"/components/_common/clk.jsp,/components/_common/combine.jsp,/components/_common/html_tags_support.jsp,/components/_common/wysiwyg/,%.js.jsp,/components/banner/banner.jsp,%/invoice_email.jsp,/components/basket/order_payment_bank_reply.jsp,/components/blog/blog_save.jsp,%/detail.jsp,%/upload.jsp,/components/forum/iframe.jsp,%new.jsp,%/saveok.jsp,%/savefail.jsp,%/new_file.jsp,%/send_card.jsp,%/show_gallery_image,%videoplayer.jsp,%ajax,%voteResultsDiv,%check_form,%/forum-open,%/forum/forum_mb_open.jsp!,%/forum/forum_mb.jsp!,%-approve.jsp,%send_link_form,/components/reservation/addReservation.jsp!,/components/reservation/reservation_getimage.jsp!,/components/reservation/reservation_list.jsp!,/components/user/change_password.jsp,/components/user/authorize.jsp,%import.jsp,/components/zmluvy/,/components/server_monitoring/monitor.jsp,/components/page_update_info/add_subscriber,/components/page_update_info/remove_subscriber,%jscript.jsp,%addbasket_popup.jsp,/components/messages/refresher-ac.jsp,%/iframe_blank,/components/user/fileforward.jsp,%spamprotectiondisable.jsp,%/htmlarea/,%json,/components/qa/admin_answer.jsp,%popcalendar.jsp,%jscripts.jsp,%chart.jsp,%date_locale.jsp,%click.jsp,/components/cloud/calendar/potvrd_akciu_verejnost.jsp,/components/customer_reviews/potvrd_review.jsp,/components/gis/potvrd_gis.jsp,/components/gallery/photoswipe/photoswipe.jsp",
+				"/components/_common/clk.jsp!,/components/_common/combine.jsp!,/components/_common/html_tags_support.jsp!"
+						+ ",/components/_common/wysiwyg/empty.jsp!,/components/_common/wysiwyg/wysiwyg.jsp!"
+						+ ",/components/_common/javascript/page_functions.js.jsp!"
+						+ ",/components/_common/javascript/ajax_form_send.js.jsp!"
+						+ ",/components/_common/javascript/password_strenght.js.jsp!"
+						+ ",/components/banner/banner.jsp!,/components/basket/invoice_email.jsp!"
+						+ ",/components/_common/upload/upload.jsp!"
+						+ ",/components/forum/iframe.jsp!,/components/forum/new.jsp!,/components/forum/saveok.jsp!,/components/forum/new_file.jsp!"
+						+ ",/components/basket/basket_ajax.jsp!"
+						+ ",/components/form/catpcha_ajax.jsp!,/components/form/re_captcha_ajax.jsp!,/components/form/set_re_catpcha_ajax.jsp!"
+						+ ",/components/gallery/ajax/getimagedata.jsp!"
+						+ ",/components/gdpr/cookie_bar_ajax.jsp!,/components/gdpr/cookie_save_ajax.jsp!"
+						+ ",/components/grideditor/phantom/phantom_sablona_ajax.jsp!"
+						+ ",/components/inquiry/ajax_vote.jsp!"
+						+ ",/components/news-calendar/news_calendar-ajax_utf-8.jsp!"
+						+ ",/components/rating/ajax-star-rating.jsp!"
+						+ ",/components/reservation/get_reservation_objects_ajax.jsp!,/components/reservation/reservation-ajax_utf-8.jsp!"
+						+ ",/components/stat/stat_async_ajax.jsp!"
+						+ ",/components/inquiry/voteResultsDiv.jsp!,/components/form/check_form_impl.jsp!"
+						+ ",/components/forum/forum-open.jsp!,/components/forum/forum_mb_open.jsp!,/components/forum/forum_mb.jsp!"
+						+ ",/components/send_link/send_link_form.jsp!"
+						+ ",/components/reservation/addReservation.jsp!,/components/reservation/reservation_getimage.jsp!"
+						+ ",/components/reservation/reservation_list.jsp!"
+						+ ",/components/user/change_password.jsp!,/components/user/authorize.jsp!,/components/server_monitoring/monitor.jsp!"
+						+ ",/components/basket/jscript.jsp!,/components/basket/addbasket_popup.jsp!"
+						+ ",/components/messages/refresher-ac.jsp!,/components/iframe_blank.jsp!,/components/iframe_blank_transparent.jsp!"
+						+ ",/components/user/fileforward.jsp!,/components/form/spamprotectiondisable.jsp!,/components/news/news-json.jsp!"
+						+ ",/components/calendar/popcalendar.jsp!"
+						+ ",/components/news-calendar/jscripts/date_locale.jsp!,/components/banner/click.jsp!"
+						+ ",/components/gallery/photoswipe/photoswipe.jsp!",
 				MOD_SECURITY, "Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
 		setString("componentsDirectCallExceptions", "", MOD_SECURITY,
 				"Zoznam zaciatkov URL adries pre ktore je povolena vynimka priameho volania JSP komponenty");
@@ -1764,7 +1793,7 @@ public class Constants {
 				"Ak je nastavene na true bude zobrazovat klasicku validacnu hlasku formularu hore nad formularom namiesto hlasky pri jednotlivych poliach");
 
 		setString("combineEnabledJspsSystem",
-				"/components/_common/javascript/page_functions.js.jsp,%jscript.jsp,/components/gallery/",
+				"/components/_common/javascript/page_functions.js.jsp!,/components/basket/jscript.jsp!",
 				mods(MOD_SYSTEM_COMBINE, MOD_SECURITY),
 				"Zoznam JSP suborov, ktore je mozne vkladat cez combine.jsp, definovane pre system, odporucame nemenit");
 		setString("combineEnabledJsps", "", mods(MOD_SYSTEM_COMBINE, MOD_SECURITY),
@@ -1830,7 +1859,7 @@ public class Constants {
 				"Ak je nastavena na true tak bude komponenta /components/server_monitoring/monitor.jsp vracat chybu 'UNAVAILABLE' ");
 
 		setString("xsrfUrlExceptionSystem",
-				"%.gif!,%.jpg!,%.png!,%.css!,%.woff2!,%.js!,%.map!,/admin/mem.jsp!,/admin/!,/admin/index.jsp!,/admin/logon.jsp!,/admin/logon.do!,/sync/getobject,%approve,%Approve,/localconf.jsp,/admin/elFinder/elfinder-dialog.jsp!,/admin/tail.jsp,/admin/skins/webjet8/ckeditor/plugins/webjetcomponents/component_preview.jsp,/admin/skins/webjet8/ckeditor/dist/plugins/webjetcomponents/component_preview.jsp,/components/qa/admin_answer.jsp,/components/user/change_password.jsp",
+				"%.gif!,%.jpg!,%.png!,%.css!,%.woff2!,%.js!,%.map!,/admin/mem.jsp!,/admin/!,/admin/index.jsp!,/admin/logon.jsp!,/admin/logon.do!,/sync/getobject,%approve,%Approve,/localconf.jsp,/admin/elFinder/elfinder-dialog.jsp!,/admin/tail.jsp,/admin/skins/webjet8/ckeditor/plugins/webjetcomponents/component_preview.jsp,/admin/skins/webjet8/ckeditor/dist/plugins/webjetcomponents/component_preview.jsp,/components/user/change_password.jsp",
 				MOD_CSRF,
 				"Zoznam systemovych povolenych URL pre ktore sa nekontroluje referer (ODPORUCAME NEMENIT, pre nastavenie klientskej hodnoty pre danu instalaciu pouzite xsrfUrlException)");
 
@@ -1908,7 +1937,7 @@ public class Constants {
 		setBoolean("editorDisableAutomaticRedirect", false, mods(MOD_EDITOR, MOD_REDIRECTS),
 				"Ak je nastavena na true, tak sa nebudu automaticky vytvarat presmerovania po zmene URL stranky");
 
-		setString("logonPreservedSessionObjects", "adminAfterLogonRedirect,BasketDB.browserIdSession,afterLogonRedirect,last_doc_id,iwcm_useriwcm_changepassword", MOD_SECURITY,
+		setString("logonPreservedSessionObjects", "adminAfterLogonRedirect,BasketDB.browserIdSession,afterLogonRedirect,oauth2_user_redirect,last_doc_id,iwcm_useriwcm_changepassword", MOD_SECURITY,
 				"Zoznam session objektov, ktore sa zachovaju po prihlaseni pouzivatela");
 
 		setBoolean("enableJspJarPackaging", false, MOD_CONFIG,

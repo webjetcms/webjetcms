@@ -358,7 +358,7 @@ Modelové balíky vo formáte ZIP musia byť vopred pripravené a schválené pr
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.2.1"
+	implementation "com.webjetcms:webjet-ai-local:2.2.2"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')

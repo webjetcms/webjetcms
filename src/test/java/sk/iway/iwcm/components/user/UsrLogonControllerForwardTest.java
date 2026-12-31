@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.user;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -12,14 +13,21 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.ShowDoc;
+import sk.iway.iwcm.system.spring.oauth2.OAuth2LoginHelper;
 import sk.iway.iwcm.users.UsersDB;
 
 class UsrLogonControllerForwardTest {
@@ -68,6 +76,39 @@ class UsrLogonControllerForwardTest {
         }
     }
 
+    /** Rendering OAuth2 buttons must not select the return page for a subsequent password login. */
+    @ParameterizedTest
+    @CsvSource({
+        "4, /members/, /members/",
+        "5, /members/, /home/",
+        "4, relative, /home/"
+    })
+    void passwordLoginUsesGroupOrSuccessUrlAfterRenderingOAuth2(String group, String target, String expected) {
+        var page = new MockHttpServletRequest("GET", "/customer-zone/");
+        page.setAttribute("path_filter_orig_path", page.getRequestURI());
+        var request = new MockHttpServletRequest("POST", "/usrlogon.do");
+        var response = new MockHttpServletResponse();
+        request.addParameter("successUrl", "/home/");
+        request.addParameter("afterLogonRedirectGroup_" + group, target);
+        Identity user = new Identity();
+        user.setUserGroupsIds("2,4");
+
+        String clients = Constants.getString("oauth2_clients");
+        try (var logon = mockStatic(LogonTools.class); var users = mockStatic(UsersDB.class)) {
+            Constants.setString("oauth2_clients", "google");
+            OAuth2LoginHelper.getLogonUrls(false, page);
+            request.setSession(page.getSession());
+            logon.when(() -> LogonTools.logonUserWithAllChecks(request, "user", "correct")).thenReturn(Collections.emptyList());
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
+
+            new UsrLogonController().usrlogon("user", "correct", 42, request, response);
+
+            assertEquals(expected, response.getRedirectedUrl());
+        } finally {
+            Constants.setString("oauth2_clients", clients);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
         "/WEB-INF/test.txt, /home/",
@@ -97,6 +138,55 @@ class UsrLogonControllerForwardTest {
         assertNull(response.getForwardedUrl());
         assertEquals(302, response.getStatus());
         assertEquals(expectedUrl, response.getRedirectedUrl());
+    }
+
+    /** Distinguish a missing group parameter from an unmatched or rejected rule without exposing request data. */
+    @ParameterizedTest
+    @CsvSource({
+        "4, /files/protected/bankari/test-forward.txt, group, acceptedFile",
+        "5, /members/, successUrl, noMatch",
+        "4, relative, successUrl, rejected",
+        ", , successUrl, noMatch"
+    })
+    void logsOnlyRedirectDecision(String group, String target, String source, String result) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/usrlogon.struts");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addParameter("successUrl", "/home/");
+        if (group != null) request.addParameter("afterLogonRedirectGroup_" + group, target);
+        Identity user = new Identity();
+        user.setUserGroupsIds("2,4");
+
+        var logger = (Logger) LoggerFactory.getLogger(UsrLogonController.class);
+        var level = logger.getLevel();
+        var logs = new ListAppender<ILoggingEvent>() {
+            @Override
+            protected void append(ILoggingEvent event) {
+                event.prepareForDeferredProcessing();
+                super.append(event);
+            }
+        };
+        logs.start();
+        logger.addAppender(logs);
+        logger.setLevel(Level.INFO);
+        try (var logon = mockStatic(LogonTools.class); var users = mockStatic(UsersDB.class);
+                var context = MDC.putCloseable("testLoginContext", "private")) {
+            logon.when(() -> LogonTools.logonUserWithAllChecks(request, "user", "correct")).thenReturn(Collections.emptyList());
+            users.when(() -> UsersDB.getCurrentUser(request)).thenReturn(user);
+
+            new UsrLogonController().usrlogon("user", "correct", 42, request, response);
+
+            assertEquals("group".equals(source) ? target : "/home/", response.getRedirectedUrl());
+            assertEquals(1, logs.list.size());
+            ILoggingEvent event = logs.list.get(0);
+            assertEquals("Login redirect source=" + source + " groupParameter=" + (group != null) + " groupResult=" + result,
+                event.getFormattedMessage());
+            assertTrue(event.getMDCPropertyMap().isEmpty());
+            assertEquals("private", MDC.get("testLoginContext"));
+        } finally {
+            logger.setLevel(level);
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     @Test

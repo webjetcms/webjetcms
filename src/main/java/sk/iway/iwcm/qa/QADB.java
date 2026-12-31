@@ -1,6 +1,7 @@
 package sk.iway.iwcm.qa;
 
 import java.io.IOException;
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -33,6 +34,7 @@ import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.RedirectUrlTools;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.components.qa.rest.QuestionsAnswersService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.ShowDoc;
@@ -61,6 +63,7 @@ public class QADB
 {
 	public static final int ORDER_DATE = 1;
 	public static final int ORDER_PRIORITY = 2;
+	private static final String ADMIN_URL = "/apps/qa/admin/";
 
 	protected QADB() {
 		//utility class
@@ -774,7 +777,7 @@ public class QADB
 
 		boolean delete = "delete".equalsIgnoreCase(request.getParameter("action"));
 		if (delete && qaAdmin && qa.getQaId() > 0 && "GET".equals(request.getMethod()))
-			return SpringUrlMapping.redirect("/apps/qa/admin/?id="+qa.getQaId());
+			return SpringUrlMapping.redirect(getAdminLink(qa.getQaId()));
 		if (delete || qa.getQaId() > 0) return executeAnswer(qa, request, response);
 
 		boolean createWithAnswer = qa.getQaId() == -2;
@@ -877,6 +880,11 @@ public class QADB
 		return SpringUrlMapping.redirect(reloadParentClose);
 	}
 
+	/** Returns the administration link for a question without a moderation code. */
+	public static String getAdminLink(int qaId) {
+		return ADMIN_URL + "?id=" + qaId;
+	}
+
 	public static boolean sendAdminMail(QABean qa, HttpServletRequest request) {
 		boolean ret = true;
 
@@ -884,20 +892,35 @@ public class QADB
 			String lng = PageLng.getUserLng(request);
 			Prop prop = Prop.getInstance(Constants.getServletContext(), lng, false);
 
-			String url = Tools.getBaseHref(request) + "/components/qa/admin_answer.jsp";
-			if(Tools.isNotEmpty(Constants.getString("sk.iway.iwcm.qa.AddAction.sendAdminMail.url")))
-				url = Constants.getString("sk.iway.iwcm.qa.AddAction.sendAdminMail.url");
+			String url = Constants.getString("sk.iway.iwcm.qa.AddAction.sendAdminMail.url", ADMIN_URL);
+			URI target = URI.create(url);
+			String path = target.getPath();
+			if (path != null && !path.endsWith("/")) path += "/";
+			String context = request.getContextPath();
+			String query = "id=" + qa.getQaId();
+			if (!ADMIN_URL.equals(path) && !(context + ADMIN_URL).equals(path)) {
+				query += "&hash=" + Tools.URLEncode(qa.getHash());
+			} else if (target.getRawAuthority() == null) {
+				// SendMail resolves relative links against the host without the servlet context.
+				String base = UserTools.getTrustedBaseHref(request, true);
+				if (base == null) url = null;
+				else {
+					base = base.replaceFirst("/$", "");
+					if (URI.create(base).getPath().isEmpty()) base += context;
+					url = base + (ADMIN_URL.equals(path) ? url : url.substring(context.length()));
+				}
+			}
+			if (request.getParameter("lng") != null)
+				query += "&lng=" + Tools.URLEncode(request.getParameter("lng"));
 
 			StringBuilder message = new StringBuilder(prop.getText("components.qa.add_action.new_question")).append(": <br>\n");
 
-			message.append("<a href='");
-			message.append(url+"?id=").append(qa.getQaId()).append("&hash=").append(qa.getHash());
-			if (request.getParameter("lng")!=null)
-				message.append("&lng="+ResponseUtils.filter(request.getParameter("lng")));
-
-			message.append("'>");
-			message.append(prop.getText("components.qa.add_action.for_answer_click_here"));
-			message.append("</a>");
+			if (url == null) {
+				message.append(ResponseUtils.filter(context + getAdminLink(qa.getQaId())));
+			} else {
+				message.append("<a href='").append(ResponseUtils.filter(RedirectUrlTools.appendQuery(url, query))).append("'>");
+				message.append(prop.getText("components.qa.add_action.for_answer_click_here")).append("</a>");
+			}
 
 			String subject = prop.getText("components.qa.add_action.question");
 

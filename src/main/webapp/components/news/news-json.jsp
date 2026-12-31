@@ -1,13 +1,8 @@
-<%@page import="org.json.JSONException"%><%@page import="java.io.IOException"%><%@page import="org.json.JSONObject"%><%@page import="sk.iway.iwcm.doc.DocDetails"%><%@page import="java.util.List"%><%@page import="org.json.JSONArray"%><%@page import="sk.iway.iwcm.doc.DocDB"%><%sk.iway.iwcm.Encoding.setResponseEnc(request, response, "application/json");response.setHeader("Access-Control-Allow-Origin","*");%><%@
-page pageEncoding="utf-8" import="sk.iway.iwcm.*" %><%@
-taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld" %><%@
-taglib prefix="iway" uri="/WEB-INF/iway.tld" %><%@
-taglib prefix="display" uri="/WEB-INF/displaytag.tld" %><%@
-taglib prefix="stripes" uri="http://stripes.sourceforge.net/stripes.tld"%><%@
-taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %><%!
-JspWriter out;
-String callback = null;
-%><%
+<%@ page pageEncoding="utf-8" import="java.util.List,org.json.JSONArray,org.json.JSONObject" %><%@
+page import="sk.iway.iwcm.*,sk.iway.iwcm.doc.DocDB,sk.iway.iwcm.doc.DocDetails" %><%
+Encoding.setResponseEnc(request, response, "application/json");
+response.setHeader("Access-Control-Allow-Origin", "*");
+
 String lng = PageLng.getUserLng(request);
 pageContext.setAttribute("lng", lng);
 PageParams pageParams = new PageParams(request);
@@ -142,8 +137,5 @@ if(novinky != null && novinky.size() > 0)
 	}
 }
 
-this.out = out;
-this.callback = Tools.getRequestParameter(request, "callback");
-
-Tools.printJSON(out, jsonNovinky, callback);
+JsonTools.printJSON(out, jsonNovinky);
 %>

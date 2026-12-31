@@ -1457,7 +1457,6 @@ public class PathFilter implements Filter
 					}
 				}
 				//duplicitna kontrola, v ziadnom pripade nema zmysel pristupovat na komponenty s URL obsahujucim admin a tiez do statistiky
-				if (canAccess && path.contains("admin_answer.jsp")) return canAccess;
 				if (path.contains("admin"))
 				{
 					if (user != null && (path.contains("FCKeditor") || path.contains("/components/gallery/admin_gallery_popup.jsp") ||
