@@ -24,6 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.components.seo.SeoKeyword;
 import sk.iway.iwcm.components.seo.SeoManager;
@@ -35,6 +37,7 @@ import sk.iway.iwcm.components.seo.jpa.ManagementKeywordsRepository;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
+import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.rest.StatService;
@@ -272,12 +275,16 @@ class PageKeywordsTest {
         when(repository.findFirstByIdAndDomainId(42L, domainId)).thenReturn(Optional.of(linked));
         var position = new GooglePositionEntity();
         position.setKeywordId(42);
-        try (var domains = mockStatic(CloudToolsForCore.class); var stats = mockStatic(StatService.class);
+        var request = new RequestBean();
+        request.setDomain("autotest.invalid");
+        try (var requests = mockStatic(SetCharacterEncodingFilter.class); var groups = mockStatic(GroupsDB.class);
+             var stats = mockStatic(StatService.class);
              var init = mockStatic(InitServlet.class); var constants = mockStatic(Constants.class)) {
             init.when(InitServlet::isTypeCloud).thenReturn(cloud);
             constants.when(() -> Constants.getBoolean("enableStaticFilesExternalDir")).thenReturn(externalDir);
-            if (cloud || externalDir) domains.when(CloudToolsForCore::getDomainId).thenReturn(domainId);
-            else domains.when(CloudToolsForCore::getDomainId).thenCallRealMethod();
+            requests.when(SetCharacterEncodingFilter::getCurrentRequestBean).thenReturn(request);
+            groups.when(() -> GroupsDB.getDomainId("autotest.invalid")).thenReturn(2);
+            assertEquals(domainId, CloudToolsForCore.getDomainId());
             stats.when(() -> StatService.processDateRangeString("")).thenReturn(new Date[] { new Date(0), new Date() });
             when(positions.findAllByKeywordIdAndDayDateBetween(eq(42), any(), any(), any())).thenReturn(Page.empty());
             var charts = new GooglePositionRestController(positions, repository);
@@ -289,7 +296,8 @@ class PageKeywordsTest {
 
             verify(repository, atLeastOnce()).findFirstByIdAndDomainId(42L, domainId);
             if (cloud || externalDir) {
-                domains.when(CloudToolsForCore::getDomainId).thenReturn(3);
+                groups.when(() -> GroupsDB.getDomainId("other.invalid")).thenReturn(3);
+                request.setDomain("other.invalid");
                 assertNull(table.getOneItem(42));
                 assertFalse(charts.checkItemPerms(position, 1L));
                 assertEquals("", charts.getKeywordTitle(42));
