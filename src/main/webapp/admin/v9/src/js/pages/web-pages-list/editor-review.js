@@ -288,7 +288,9 @@ export class EditorReview {
         label.htmlFor = this.phrase.id;
         const hint = part('hint', 'p', t('keyphraseHint'));
         hint.id = this.phrase.id + '-hint';
-        this.phrase.setAttribute('aria-describedby', hint.id);
+        const error = part('phrase-error', 'p');
+        error.id = this.phrase.id + '-error';
+        error.setAttribute('aria-live', 'polite');
         const toggle = button('', () => {
             box.hidden = !box.hidden;
             toggle.setAttribute('aria-expanded', String(!box.hidden));
@@ -298,15 +300,14 @@ export class EditorReview {
         toggle.setAttribute('aria-expanded', 'false');
         const text = node('span');
         toggle.append(text);
-        hint.setAttribute('aria-live', 'polite');
         this.updatePhrase = () => {
             const { names, invalid } = parseKeyphrases(this.phrase.value);
-            hint.textContent = invalid ? t('phraseInvalid', invalid) : t('keyphraseHint');
+            const message = invalid ? t('phraseInvalid', invalid) : '';
+            if (error.textContent !== message) error.textContent = message;
+            this.phrase.setAttribute('aria-describedby', invalid ? error.id + ' ' + hint.id : hint.id);
             this.phrase.setAttribute('aria-invalid', String(!!invalid));
-            const phrase = names.length > 1 ? t('phrase') + ' (' + names.length + ')' : names[0];
-            text.textContent = phrase || t('phrase');
-            toggle.classList.toggle('is-used', !!phrase);
-            toggle.setAttribute('aria-label', names.length === 1 ? t('phrase') + ' · ' + phrase : text.textContent);
+            text.textContent = t('phrase') + (names.length ? ' (' + names.length + ')' : '');
+            toggle.classList.toggle('is-used', names.length > 0);
         };
         this.loadPhrases(this.editor.currentJson?.editorFields);
         this.phrase.addEventListener('input', () => {
@@ -316,7 +317,7 @@ export class EditorReview {
         this.phrase.addEventListener('keydown', event => {
             if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); this.run(); }
         });
-        box.append(label, this.phrase, hint);
+        box.append(label, this.phrase, error, hint);
         this.footer.append(box, toggle);
     }
 
@@ -765,9 +766,14 @@ export class EditorReview {
             item.append(this.entryActions(entry));
             list.append(item);
         }
-        this.appendResult(content, metric);
+        let title = metric.title;
+        if (metric.id === 'phraseCount') {
+            title += ' (' + metric.value + ')';
+            content.append(node('p', '', metric.recommendation));
+            content.classList.add('is-phrases');
+        } else this.appendResult(content, metric);
         content.append(list);
-        this.showDetail(trigger, metric.title, content);
+        this.showDetail(trigger, title, content);
     }
 
     entryActions(entry) {
@@ -778,21 +784,34 @@ export class EditorReview {
         return actions;
     }
 
-    phraseGroup({ name, matches }) {
+    phraseGroup({ name, places, matches }) {
         const heading = part('phrase-title', matches.length ? 'summary' : 'div');
-        heading.append(node('strong', '', name), part('count', 'span', matches.length));
+        heading.append(node('strong', '', name));
+        if (matches.length) heading.append(icon('ti-chevron-down'));
+        const locations = part('places', 'span');
+        for (const [id, found] of Object.entries(places)) {
+            const place = node('span', '', t('place.' + id));
+            place.append(node('span', found ? 'is-found' : '', t(found ? 'phraseYes' : 'phraseNo')));
+            locations.append(place);
+        }
+        const total = part('occurrences', 'span', t('phraseOccurrences'));
+        total.append(node('b', '', matches.length));
+        heading.append(locations, total);
         if (!matches.length) return heading;
-        heading.append(icon('ti-chevron-down'));
         const details = node('details');
         details.append(heading);
-        for (const match of matches) {
+        for (const [index, match] of matches.entries()) {
             const { text, start, end } = match.range;
             const row = part('match');
             const context = node('p');
             context.append((start > 55 ? '…' : '') + text.slice(Math.max(0, start - 55), start),
                 node('mark', '', text.slice(start, end)), text.slice(end, end + 55) + (text.length > end + 55 ? '…' : ''));
             row.append(context, this.entryActions(match));
-            if (this.stale) row.querySelectorAll('button').forEach(button => button.disabled = true);
+            // Two occurrences can have identical excerpts and even the same HTML line.
+            for (const action of row.querySelectorAll('button')) {
+                action.setAttribute('aria-label', action.textContent + ' · ' + name + ' · ' + t('of', index + 1, matches.length));
+                if (this.stale) action.disabled = true;
+            }
             details.append(row);
         }
         return details;
@@ -984,6 +1003,7 @@ export class EditorReview {
         const actions = field ? this.actions(item.field) : [];
         const detail = item.canonicalHint ? { ...item.detail, recommendation: item.canonicalHint(actions[0]) } : item.detail;
         this.appendResult(content, detail);
+        if (detail.phrases?.length) content.append(part('found-phrases', 'p', detail.phrases.join(', ')));
         if (field && !this.stale) {
             if (!actions.some(action => !action.detailOnly)) {
                 content.append(part('hint', 'p', t('unavailable') + ' ' + t('askAdmin')));

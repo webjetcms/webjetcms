@@ -77,9 +77,11 @@ Ak pole nemôžete upraviť alebo nie je jasné, odkiaľ adresa pochádza, tlač
 
 ### Kľúčové frázy
 
-V spodnej časti panela otvorte **Kľúčové frázy** a zadajte výrazy oddelené čiarkou, napríklad `nevidiaci, internet pre nevidiacich, digitálna prístupnosť`. Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, ostatné kontroly prebehnú ako zvyčajne.
+V spodnej časti panela otvorte **Kľúčové frázy**. Napíšte alebo vložte celý zoznam oddelený čiarkami, napríklad `nevidiaci, čítačka obrazovky, hlasový výstup`. Na tlačidle **Kľúčové frázy (3)** vidíte počet rôznych platných fráz. Ak chcete niektorú odobrať, vymažte ju z poľa.
 
-Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile vidíte, koľko rôznych zadaných fráz sa na danom mieste našlo. Ak sa tá istá fráza opakuje, počíta sa raz.
+Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, panel vynechá kontroly aj prehľad fráz. Ostatné kontroly prebehnú ako zvyčajne.
+
+Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile každého miesta vidíte počet aj zoznam nájdených fráz. Ak sa tá istá fráza opakuje, počíta sa raz. Ak na danom mieste chýbajú všetky frázy, pribudne jedno odporúčanie do **Vylepšiť**.
 
 Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.
 
@@ -103,7 +105,7 @@ V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknut�
 
 - **Interné odkazy** a **Externé odkazy** zobrazia text a cieľovú adresu každého odkazu. Aj opakovaný odkaz má vlastný riadok. Interné odkazy smerujú na rovnakú doménu ako kontrolovaná stránka bez ohľadu na protokol (HTTP alebo HTTPS) a port. Odkazy na inú subdoménu sú externé. Kontrola neoveruje dostupnosť cieľov.
 - **Obrázky s atribútom alt** zobrazia miniatúry, názvy súborov a alternatívne texty všetkých obrázkov. Panel rozlíši chýbajúci atribút od prázdneho `alt=""`, ktorý sa používa pri dekoratívnych obrázkoch. Prázdny atribút sa započíta ako prítomný.
-- **Kľúčové frázy** uvádzajú počet rôznych zadaných fráz. V detaile vidíte pri každej počet výskytov v hlavnom obsahu vrátane nuly. Titulok okna a meta popis sa do počtu nezapočítajú. Rozbaľte frázu s výskytmi a kliknite na **Ukázať v obsahu** pri konkrétnom úryvku. Editor dočasne zvýrazní vybranú zhodu aj pri viacerých výskytoch v jednom odseku.
+- **Kľúčové frázy** uvádzajú počet rôznych zadaných fráz. Otvorte ich a pri každej uvidíte, či sa našla v titulku, meta popise, H1 a úvode. **Výskyty v hlavnom obsahu** počítajú každé použitie v článku. Nadpis a úvod sú už v tomto počte zahrnuté. Ak je napríklad fráza `čítačka obrazovky` dvakrát v meta popise a nikde inde, pri meta popise uvidíte **áno** a v hlavnom obsahu **0**. Frázu s výskytmi rozbaľte kliknutím alebo klávesom **Enter**. Pri druhom úryvku zvoľte **Ukázať v obsahu** a editor dočasne zvýrazní len druhú zhodu, aj keď sú obe v jednom odseku.
 - **Vety nad 25 slov** zobrazia celé vety s počtom slov. Kontrola posudzuje každý odsek, nadpis a položku zoznamu samostatne. Počet je orientačný.
 
 Číslom riadka otvoríte HTML náhľadu. Ak je prvok priamo v editore, tlačidlo **Ukázať v obsahu** zvýrazní odkaz, obrázok alebo blok s danou vetou. Zoznam zostane otvorený, takže môžete pokračovať ďalším výskytom. Pri prvkoch zo šablóny alebo aplikácie panel uvedie ich pôvod.

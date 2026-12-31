@@ -23,15 +23,20 @@ export function httpUrl(value, base) {
 /** Use the same identity as the server. Accent folding belongs only to content matching. */
 export function parseKeyphrases(value) {
     const names = [], seen = new Set();
+    let invalid;
     for (const [index, raw] of value.split(',').entries()) {
         const name = clean(raw).normalize('NFC');
         if (!name) continue;
-        if (name.length > 100 || !hasWord(name)) return { names, invalid: index + 1 };
+        if (name.length > 100 || !hasWord(name)) {
+            // Report the first error but count valid phrases on either side of it.
+            invalid ??= index + 1;
+            continue;
+        }
         const key = name.toLowerCase();
         if (!seen.has(key)) names.push(name);
         seen.add(key);
     }
-    return { names };
+    return { names, invalid };
 }
 
 function tokens(text) {
@@ -133,20 +138,27 @@ function checkPhrases(names, { blocks, intro, h1 }, title, titles, description, 
             for (const range of occurrences(haystack, needle)) matches.push({ element, index, text, ...range });
         }
     }
-    const countIn = value => {
-        const haystack = tokens(value);
-        return groups.filter(group => occurrences(haystack, group.needle).length).length;
-    };
-    const matched = predicate => groups.filter(group => group.matches.some(predicate)).length;
-    const checks = [
-        ['phraseTitle', countIn(title), titles, 'title'],
-        ['phraseDescription', countIn(description), descriptions, 'description'],
-        ['phraseHeading', matched(m => m.element.matches('h1')), h1, null],
-        ['phraseIntro', matched(m => m.element === intro?.element), intro ? [intro.element] : [], null]
-    ];
-    checks.forEach(([id, found, elements, field]) => add(id, found ? 'pass' : 'review', [found, groups.length], elements, field));
+    const titleTokens = tokens(title);
+    const descriptionTokens = tokens(description);
+    const entries = groups.map(({ name, needle, matches }) => ({
+        name, matches,
+        places: {
+            phraseTitle: occurrences(titleTokens, needle).length > 0,
+            phraseDescription: occurrences(descriptionTokens, needle).length > 0,
+            phraseHeading: matches.some(m => m.element.matches('h1')),
+            phraseIntro: matches.some(m => m.element === intro?.element)
+        }
+    }));
+    function check(id, elements, field) {
+        const found = entries.filter(entry => entry.places[id]).length;
+        add(id, found ? 'pass' : 'review', [found, groups.length], elements, field);
+    }
+    check('phraseTitle', titles, 'title');
+    check('phraseDescription', descriptions, 'description');
+    check('phraseHeading', h1);
+    check('phraseIntro', intro ? [intro.element] : []);
     add('phraseCount', 'info', [groups.length]);
-    return groups.map(({ name, matches }) => ({ name, matches }));
+    return entries;
 }
 
 function readableText(element) {

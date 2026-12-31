@@ -1936,6 +1936,87 @@ test('Normalize NFC and spaces, keep accents, reject invalid items without trunc
     assert.equal(f.parseKeyphrases('2026, C++, \u0301').invalid, 3);
 });
 
+test('Phrase overview and SEO details share distinct matches from the same preview', t => {
+    const f = fixture(t, '<main><nav><p>e-mail</p></nav><article><h1>Nevidiaci</h1><p><br></p>' +
+        '<p>Hlasový <strong>výstup</strong>. Hlasový výstup.</p><p>Nevidiaci.</p></article></main>');
+    f.preview.title = 'Digitálna prístupnosť | Nevidiaci';
+    f.preview.head.insertAdjacentHTML('beforeend', '<meta name="description" content="Čítačka obrazovky. Čítačka obrazovky.">');
+    const { review } = f;
+    const names = ['digitalna pristupnost', 'citacka obrazovky', 'nevidiaci', 'hlasovy vystup', 'e-mail'];
+    const analyze = () => f.analyze({ keyphrase: names.join(', ') });
+    const seo = analyze();
+    const ids = ['phraseTitle', 'phraseDescription', 'phraseHeading', 'phraseIntro'];
+    const expected = [[0, 2], [1], [2], [3]];
+    review.render(seo, null, new WeakMap());
+    const initial = review.counts.seo;
+    // Changing the preview must not change the completed review.
+    f.preview.querySelector('article p:nth-of-type(2)').textContent = 'Hlasový nový výstup.';
+    for (const [index, id] of ids.entries()) {
+        const found = expected[index].map(i => names[i]);
+        const sheet = openRow(f, id, 'pass', 'pass');
+        assert.equal(sheet.querySelector('.wj-editor-review__result b').textContent, f.t('of', found.length, 5));
+        assert.equal(sheet.querySelector('.wj-editor-review__found-phrases').textContent, found.join(', '));
+        review.hideDetail();
+    }
+    review.results.querySelector('button[data-metric=phraseCount]').click();
+    const rows = [...review.sheet.querySelectorAll('.wj-editor-review__phrase-title')];
+    assert.deepEqual(rows.map(row => row.querySelector('strong').textContent), names);
+    for (const [i, row] of rows.entries()) {
+        const places = [...row.querySelectorAll('.wj-editor-review__places > span')];
+        assert.deepEqual(places.map(place => place.textContent),
+            ids.map((id, j) => f.t('place.' + id) + f.t(expected[j].includes(i) ? 'phraseYes' : 'phraseNo')));
+        assert.equal(Number(row.querySelector('.wj-editor-review__occurrences b').textContent), [0, 0, 2, 2, 0][i]);
+    }
+    review.hideDetail();
+    const changed = analyze();
+    review.render(changed, null, new WeakMap());
+    assert.equal(review.counts.seo, initial + 1);
+    assert.deepEqual(Array.from(changed.overview.phraseCount, row => row.matches.length), [0, 0, 2, 0, 0]);
+    assert.deepEqual(Array.from(changed.issues.filter(issue => ids.includes(issue.id)), issue => issue.params[0]), [2, 1, 1, 0]);
+    assert.equal(openRow(f, 'phraseIntro', 'unmet', 'review').querySelector('.wj-editor-review__found-phrases'), null);
+});
+
+test('Phrase input keeps a stable label, instructions and separate validation while editing long lists', t => {
+    const f = fixture(t);
+    const { review, window } = f;
+    review.dispose();
+    useReviewTranslations(f);
+    review.mount();
+    const toggle = review.footer.querySelector('.review-key');
+    const type = (text, suffix) => {
+        review.phrase.value = text;
+        review.phrase.dispatchEvent(new window.Event('input'));
+        assert.equal(toggle.textContent, 'Kľúčové frázy' + suffix);
+        assert.equal(review.phrase.value, text);
+        return review.phrase.getAttribute('aria-describedby').split(' ').map(id => f.document.getElementById(id).textContent);
+    };
+    const hint = f.t('keyphraseHint');
+    assert.deepEqual(type(' , ', ''), [hint]);
+    type('a'.repeat(100), ' (1)');
+    type('Žltý kôň, ŽLTÝ  KÔŇ, zlty kon', ' (2)');
+    assert.deepEqual(type('prvá, !!!, ďalšia, ???', ' (2)'), [f.t('phraseInvalid'), hint]);
+    assert.equal(review.phrase.getAttribute('aria-invalid'), 'true');
+    assert.deepEqual(type(Array.from({ length: 120 }, (_, i) => 'term ' + i).join(', '), ' (120)'), [hint]);
+    assert.equal(review.phrase.getAttribute('aria-invalid'), 'false');
+});
+
+test('Empty phrases omit only phrase checks, and literal punctuation remains distinct in the overview', t => {
+    const f = fixture(t, '<main><h1 hidden>mail</h1><p>C# C++ e-mail</p><p>C</p><p>mailbox</p></main>');
+    const { review } = f;
+    review.render(f.analyze({ keyphrase: ' , ' }), { violations: [], incomplete: [] }, new WeakMap());
+    assert.equal(review.results.querySelector('[data-metric=phraseCount], [data-rule^=phrase]'), null);
+    assert.ok(review.results.querySelector('[data-rule=headingMain]'));
+    const seo = f.analyze({ keyphrase: 'C, C#, C++, mail, e-mail, e-mail C, <b>mail</b>' });
+    const groups = seo.overview.phraseCount;
+    // Punctuation delimits a bare word, while an explicitly supplied suffix must match literally.
+    assert.deepEqual(Array.from(groups, g => g.matches.length), [3, 1, 1, 0, 1, 0, 0]);
+    assert.deepEqual(Array.from(groups, g => g.places.phraseIntro), [true, true, true, false, true, false, false]);
+    assert.ok(groups.every(g => !g.places.phraseHeading));
+    review.render(seo, null, new WeakMap());
+    review.results.querySelector('button[data-metric=phraseCount]').click();
+    assert.equal(review.sheet.querySelector('li:last-child strong').textContent, '<b>mail</b>');
+});
+
 test('Zero matches still open a list and only matching phrases expand into highlighted context', async t => {
     const f = fixture(t, '<main><p>Word <strong>word</strong> word</p></main>');
     f.review.phrase.value = 'word, absent';
@@ -1944,12 +2025,13 @@ test('Zero matches still open a list and only matching phrases expand into highl
     assert.equal(f.review.sheet.querySelectorAll('summary').length, 1);
     f.review.sheet.querySelector('summary').click();
     assert.equal(f.review.sheet.querySelectorAll('mark').length, 3);
-    assert.match(f.review.sheet.textContent, /absent0/);
+    assert.equal(f.review.sheet.querySelector('div.wj-editor-review__phrase-title .wj-editor-review__occurrences b').textContent, '0');
     f.review.hideDetail();
     f.review.phrase.value = 'absent';
     await check(f);
     f.review.results.querySelector('button[data-metric=phraseCount]').click();
     assert.equal(f.review.sheet.querySelector('summary'), null);
+    assert.equal(f.review.sheet.querySelectorAll('.wj-editor-review__places > span').length, 4);
 });
 
 test('A late scan cannot replace the last result after a phrase edit', async t => {

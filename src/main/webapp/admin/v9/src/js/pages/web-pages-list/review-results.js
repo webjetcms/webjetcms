@@ -151,8 +151,8 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
 
     function metric(id, value) {
         const rows = seo.overview?.[id] || [];
-        const entries = id === 'phraseCount' ? rows.map(({ name, matches }) => ({
-            name, matches: matches.map(({ element, ...range }) => {
+        const entries = id === 'phraseCount' ? rows.map(({ name, places, matches }) => ({
+            name, places, matches: matches.map(({ element, ...range }) => {
                 const { source, location } = position(element);
                 // Do not offer a jump to text inserted by a component inside an original element.
                 const exact = source && source.text === element.textContent;
@@ -259,6 +259,9 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
             item.field = field;
             item.seo = true;
             item.detail = seoDetail(key, status, message, params, elements.length);
+            if (id.startsWith('phrase')) {
+                item.detail.phrases = seo.overview.phraseCount.filter(entry => entry.places[id]).map(entry => entry.name);
+            }
             if (id === 'canonicalInvalid') {
                 const edit = field === 'canonical' && primaryAction(field);
                 item.canonicalHint = target => canonicalHint(target, fragment);

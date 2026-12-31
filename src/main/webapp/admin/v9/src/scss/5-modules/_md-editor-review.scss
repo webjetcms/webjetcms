@@ -445,11 +445,9 @@
             box-shadow: 0 -4px 16px #17326506;
             .review-key, .review-refresh { min-height: 34px; font-size: 13px; line-height: 1.25; white-space: normal; }
             .review-key {
-                max-width: 46%;
                 padding: 7px 6px;
                 color: $text;
                 &.is-used { color: $blue; background: $blue-bg; }
-                span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
             }
             .review-refresh {
                 background: #005ee8;
@@ -465,8 +463,9 @@
             flex-basis: 100%;
             font-size: 13px;
             input { width: 100%; height: 32px; margin: 4px 0; }
-            input[aria-invalid=true] + p { color: $red; }
+            input[aria-invalid=true] { border-color: $red; }
         }
+        &__phrase-error { color: $red; }
         &__hint { color: $quiet; font-size: 12.5px; line-height: 1.45; }
         &__results > .wj-editor-review__hint { padding: 10px 4px 8px; }
         &__empty, &__failure { color: $green; padding: 8px; font-weight: 700; }
@@ -499,15 +498,35 @@
             > p { padding: 0 2px 10px; color: $text; line-height: 1.48; }
             ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 9px; }
         }
+        &__overview.is-phrases {
+            > p { padding-bottom: 0; }
+            ol { gap: 7px; margin-top: 9px; }
+            li { padding: 9px 11px; }
+        }
         &__phrase-title {
-            display: flex;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
             align-items: center;
-            gap: 7px;
-            min-height: 28px;
-            padding-bottom: 3px;
-            strong { flex: 1; overflow-wrap: anywhere; }
+            gap: 5px;
             &::-webkit-details-marker { display: none; }
             .ti { font-size: 15px; color: $quiet; }
+        }
+        &__places, &__occurrences {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            gap: 4px;
+            color: $text;
+        }
+        &__places {
+            text-align: center;
+            span span { display: block; color: $quiet; }
+            .is-found { font-weight: 700; color: $blue; }
+        }
+        &__occurrences {
+            padding-top: 5px;
+            border-top: 1px solid $line;
+            b { color: $ink; }
         }
         summary.wj-editor-review__phrase-title {
             cursor: pointer;
@@ -691,10 +710,12 @@
             &__footer { padding-inline: 7px; .review-refresh, .review-key { padding-inline: 6px; } }
             &__art { transform: scale(.8) rotate(-8deg); margin-inline: 5px 0; }
         }
+        @container (max-width: 299px) {
+            .review-key .ti, .review-refresh .ti { display: none; }
+        }
         @container (max-width: 280px) {
-            &__art, &__heading h2 .ti, .review-refresh .ti { display: none; }
+            &__art, &__heading h2 .ti { display: none; }
             &__feature p { min-height: 0; }
-            &__footer .review-key { max-width: 100%; }
         }
         @media (max-height: 500px), (max-width: 575.98px) {
             overflow-y: auto;
