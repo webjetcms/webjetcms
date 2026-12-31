@@ -40,9 +40,45 @@ function translatedOr(key, fallback) {
     return translated.startsWith('editor.review.') ? fallback : translated;
 }
 
-/** For incomplete checks, keep the reasons without axe's instruction to fix a confirmed error. */
-function manualReasons(node) {
-    return [node.any, node.all, node.none].flat().map(check => check?.message).filter(Boolean).join('\n');
+function checks(node) {
+    return [node.any, node.all, node.none].flat().filter(Boolean);
+}
+
+function diagnostic(id, node, needsReview, description) {
+    // Keep the native semantics of interactive controls. Never parse translated failure summaries.
+    const naming = id === 'button-name' || id === 'frame-title';
+    if (needsReview || naming) {
+        const reasons = checks(node).filter(check => !naming || check.id !== 'presentational-role')
+            .map(check => check.message).filter(Boolean);
+        if (reasons.length) return reasons.join('\n');
+        if (naming) return description || t('axe.' + id);
+    }
+    return node.failureSummary || description;
+}
+
+/** Snapshot a short identifying label before the preview frame is discarded. */
+function targetLabel(element) {
+    if (!element) return '';
+    const references = element.getAttribute('aria-labelledby')?.trim().split(/\s+/)
+        .map(id => element.ownerDocument.getElementById(id)?.textContent).join(' ').trim();
+    const url = httpUrl(element.getAttribute('src'), element.baseURI);
+    const label = references || element.getAttribute('aria-label')?.trim() || element.getAttribute('alt')?.trim() ||
+        (!element.matches('html,body') && element.textContent.trim()) || element.getAttribute('title')?.trim() ||
+        (element.matches('img') && url?.pathname.split('/').pop()) || url?.hostname || '';
+    const text = label.replace(/\s+/g, ' ');
+    return text.length > 80 ? text.slice(0, 79) + '…' : text;
+}
+
+function menuExpectation(element) {
+    const controls = element.getAttribute('aria-controls').trim();
+    if (/^(?:[\w-]+[-_])?search$/i.test(controls)) return t('menu.search');
+    if (/^(?:[\w-]+[-_])?categories$/i.test(controls)) return t('menu.categories');
+    return t('menu.expected');
+}
+
+function isMenuControlCheck(node) {
+    return node.element.hasAttribute('aria-controls') &&
+        checks(node).every(check => !check.data?.messageKey || check.data.messageKey === 'controlsWithinPopup');
 }
 
 function canonicalHint(edit, fragment) {
@@ -128,7 +164,14 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
 
     function wcagFinding({ id, nodes, impact, description, helpUrl, help }, status) {
         const needsReview = status === 'review';
-        const targets = nodes.map(n => target(n.element, n.html, (needsReview && manualReasons(n)) || n.failureSummary || description));
+        const targets = nodes.map(n => {
+            const entry = target(n.element, n.html, diagnostic(id, n, needsReview, description));
+            entry.label = targetLabel(n.element);
+            // A long opening tag can push the relevant attributes past the HTML excerpt.
+            entry.aria = Array.from(n.element?.attributes || []).filter(attr => attr.name.startsWith('aria-'))
+                .map(attr => attr.name + '="' + attr.value + '"').filter(attr => !entry.code.includes(attr)).join(' ');
+            return entry;
+        });
         const name = translatedOr('axe.' + id, help);
         const topic = translatedOr('topic.' + id, name);
         const detail = {
@@ -144,14 +187,25 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
                 item.title = needsReview ? detail.title : t('videoTitle');
                 item.icon = 'player-play';
             }
+            const frame = video ? 'video' : 'frame';
+            detail.steps = [t(frame + '.properties'), t(frame + '.example'), t('frame.recheck')];
             item.hint = t(video ? 'videoHint' : 'frameHint');
-        } else if (id.startsWith('aria-') && nodes.length > 1 && nodes.every(n => n.element?.matches('button') &&
+        } else if (id === 'button-name') {
+            detail.steps = [t('button.action'), t('button.icon'), t('button.recheck')];
+        } else if (id.startsWith('aria-') && nodes.length && nodes.every(n => n.element?.matches('button') &&
             n.element.closest('nav,[role="navigation"],[role="menu"],[class*="megamenu"]'))) {
-            const labels = nodes.map(n => n.element.getAttribute('aria-label') || n.element.textContent.trim());
-            item.menuButtons = true;
-            item.title = t('menuButtons');
-            if (id === 'aria-valid-attr-value' && nodes.every(n => n.element.hasAttribute('aria-controls'))) {
+            const labels = targets.map(entry => entry.label);
+            const controls = needsReview && id === 'aria-valid-attr-value' && nodes.every(isMenuControlCheck);
+            if (nodes.length > 1 || controls) {
+                item.menuButtons = true;
+                item.title = t('menuButtons');
+            }
+            if (controls) {
+                detail.title = item.title;
                 detail.recommendation = t('hint.menuControls');
+                detail.steps = [t('menu.preview'), t('menu.keyboard')];
+                detail.followUp = t('menu.report');
+                targets.forEach((entry, index) => entry.expected = menuExpectation(nodes[index].element));
             }
             if (labels.length === 2 && labels.every(Boolean)) item.hint = t('ariaPair', ...labels);
         }
@@ -200,7 +254,11 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
                 if (edit) item.hint = item.detail.recommendation;
                 else item.field = 'template';
             }
-            if (item.wcag) item.detail.label = 'WCAG 2.2 · SEO · ' + message;
+            if (item.wcag) {
+                item.detail.label = 'WCAG 2.2 · SEO · ' + message;
+                for (const entry of item.targets) entry.label = 'WCAG · ' + item.detail.title;
+                for (const entry of targets) entry.label = 'SEO · ' + item.detail.title;
+            }
             if (id.startsWith('title') || id.startsWith('description')) metadata.push(item);
             if (id === 'headingMain') {
                 const missing = params[0] === 0;
@@ -235,7 +293,8 @@ export function reviewResults(seo, axe, locations, sources, primaryAction) {
     const first = error[0];
     if (first && !first.hint) {
         const id = first.id === 'titleMissing' ? 'document-title' : first.id;
-        first.hint = first.wcag || id === 'canonicalInvalid' ? first.detail.recommendation : translatedOr('hint.' + id, t('findingHint'));
+        if (first.wcag || id === 'canonicalInvalid') first.hint = first.detail.steps?.[0] || first.detail.recommendation;
+        else first.hint = translatedOr('hint.' + id, t('findingHint'));
     }
     const count = items => items.reduce((total, item) => total + item.count, 0);
     // Only recommendations folded into the preview contribute to this subtotal.

@@ -594,6 +594,43 @@
             b { grid-column: 2; grid-row: 1 / 3; font-size: 24px; line-height: 1.1; }
         }
         &__help { color: $blue; min-height: 24px; }
+        &__steps {
+            margin: 0;
+            padding-left: 21px;
+            li + li { margin-top: 5px; }
+            li::marker { color: $ink; font-weight: 700; }
+        }
+        &__elements {
+            display: grid;
+            gap: 8px;
+        }
+        &__element {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 2px 8px;
+            strong { color: $ink; }
+        }
+        &__expected { flex-basis: 100%; }
+        &__technical {
+            border-top: 1px solid $line;
+            padding-top: 6px;
+            summary {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-height: 32px;
+                color: $blue;
+                font-weight: 700;
+                cursor: pointer;
+                &::-webkit-details-marker { display: none; }
+                &:hover { background: $blue-bg; }
+            }
+            &:not([open]) summary .ti { transform: rotate(-90deg); }
+            > .wj-editor-review__target { margin-block: 8px; }
+            strong { display: block; color: $ink; font-size: 14px; }
+            a { display: inline-block; }
+        }
         &__target {
             border-radius: 7px;
             border: 1px solid $line;

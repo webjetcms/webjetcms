@@ -876,8 +876,13 @@ export class EditorReview {
         this.showDetail(trigger, item.detail.title, content);
     }
 
-    appendResult(content, { recommendation, advice, status, label, value }) {
+    appendResult(content, { recommendation, steps, advice, status, label, value }) {
         content.append(node('p', '', recommendation));
+        if (steps) {
+            const list = part('steps', 'ol');
+            for (const step of steps) list.append(node('li', '', step));
+            content.append(list);
+        }
         if (advice) content.append(node('p', '', advice));
         const result = part('result');
         result.classList.add('is-' + status);
@@ -891,6 +896,17 @@ export class EditorReview {
 
     appendFinding(content, item) {
         this.appendResult(content, item.detail);
+        if (item.wcag) this.appendWcagTargets(content, item);
+        else this.appendSeoTargets(content, item);
+        if (item.field === 'canonical' && this.stale) return;
+        if (item.field && item.field !== 'template') {
+            const actions = this.actions(item.field);
+            if (!actions.length) content.append(part('hint', 'p', t('unavailable')));
+            for (const action of actions) content.append(this.editButton(item.field, action));
+        }
+    }
+
+    appendSeoTargets(content, item) {
         if (item.field === 'template' && !item.targets.length) content.append(part('hint', 'p', t('template')));
         for (const entry of item.targets) {
             const target = part('target');
@@ -903,21 +919,54 @@ export class EditorReview {
                 target.append(part('hint', 'p', entry.source.line ? t('contentLine', entry.source.line) : t('content')),
                     this.sourceButton(entry.source));
             } else if (!entry.message || !item.field || item.field === 'template') target.append(part('hint', 'p', t('template')));
-            if (entry.failure) target.append(node('p', '', entry.failure));
             content.append(target);
         }
+    }
+
+    appendWcagTargets(content, item) {
+        const elements = part('elements');
+        const details = part('technical', 'details');
+        const summary = node('summary');
+        summary.append(icon('ti-chevron-down'), t('technical'));
+        details.append(summary);
+        const multiple = item.targets.length > 1;
+        for (const [index, entry] of item.targets.entries()) {
+            const fallback = item.menuButtons || item.id === 'button-name' ? 'unnamedButton' : 'element';
+            const label = (multiple ? (index + 1) + '. ' : '') + (entry.label || t(fallback));
+            const element = part('element');
+            element.append(node('strong', '', label));
+            if (entry.source) {
+                const show = this.sourceButton(entry.source);
+                if (multiple) show.append(node('span', 'visually-hidden', ' · ' + label));
+                element.append(show);
+            } else if (!item.field) element.append(part('hint', 'span', t('generated')));
+            if (entry.expected) element.append(part('expected', 'span', entry.expected));
+            elements.append(element);
+
+            const target = part('target');
+            if (multiple) target.append(node('strong', '', label));
+            if (entry.location) {
+                const open = this.locationButton(entry.location);
+                if (multiple) open.append(node('span', 'visually-hidden', ' · ' + label));
+                target.append(open);
+            }
+            if (entry.code) target.append(node('code', '', entry.code));
+            if (entry.aria) target.append(node('code', '', entry.aria));
+            if (entry.source?.line) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
+            if (entry.message) target.append(node('p', '', entry.message));
+            if (entry.failure) target.append(node('p', '', entry.failure));
+            details.append(target);
+        }
+        if (elements.childElementCount) content.append(elements);
+        if (item.detail.followUp) content.append(node('p', '', item.detail.followUp));
+        else if (!item.detail.steps && !item.field) content.append(part('hint', 'p', t('askAdmin')));
         const url = httpUrl(item.helpUrl);
         if (url?.hostname === 'dequeuniversity.com') {
             const help = part('help', 'a', t('help'));
             help.href = url.href; help.target = '_blank'; help.rel = 'noopener noreferrer';
-            content.append(help);
+            details.append(help);
         }
-        if (item.field === 'canonical' && this.stale) return;
-        if (item.field && item.field !== 'template') {
-            const actions = this.actions(item.field);
-            if (!actions.length) content.append(part('hint', 'p', t('unavailable')));
-            for (const action of actions) content.append(this.editButton(item.field, action));
-        }
+        content.append(details);
     }
 
     locationButton(location, short = false) {

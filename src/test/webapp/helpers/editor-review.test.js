@@ -137,7 +137,7 @@ test('Review translations cover every enabled rule and keep the same parameters 
     }
 });
 
-test('Every WCAG detail shows guidance, a separate verdict and the affected elements in that order', t => {
+test('Every WCAG detail keeps guidance, verdict and elements visible outside the closed diagnostics', t => {
     const f = fixture(t);
     useReviewTranslations(f);
     const rules = require(axeRoot).getRules(f.WCAG_TAGS).map(({ ruleId, help }) => ({
@@ -150,14 +150,22 @@ test('Every WCAG detail shows guidance, a separate verdict and the affected elem
             const sheet = openFinding(f, id);
             const detail = sheet.querySelector('.wj-editor-review__detail');
             assert.equal(sheet.querySelector('h3').textContent, f.t('topic.' + id));
-            assert.equal(detail.firstElementChild.textContent, f.t('hint.' + id));
-            const result = detail.children[1];
+            assert.equal(detail.querySelector(':scope > p').textContent, f.t('hint.' + id));
+            const result = detail.querySelector(':scope > .wj-editor-review__result');
             assert.ok(result.matches('.wj-editor-review__result' + (manual ? '.is-review' : '.is-error')));
             assert.equal(result.querySelector('strong').textContent, f.t(manual ? 'status.review' : 'status.unmet'));
             assert.equal(result.querySelector('span').textContent, 'WCAG 2.2 · ' + f.t(manual ? 'count.toReview' : 'count.affected'));
             assert.equal(result.querySelector('b').textContent, '2');
-            assert.equal(detail.querySelectorAll('.wj-editor-review__target').length, 2);
-            assert.ok(result.nextElementSibling.matches('.wj-editor-review__target'));
+            const labels = [...detail.querySelectorAll(':scope > .wj-editor-review__elements strong')].map(el => el.textContent);
+            assert.equal(new Set(labels).size, 2);
+            const technical = detail.querySelector('details');
+            assert.equal(technical.open, false);
+            assert.equal(technical.querySelector('summary').textContent, 'Technické podrobnosti');
+            assert.equal(detail.querySelector('code:not(details code)'), null);
+            technical.querySelector('summary').click();
+            assert.equal(technical.open, true);
+            assert.deepEqual([...technical.querySelectorAll('strong')].map(el => el.textContent), labels);
+            assert.deepEqual([...technical.querySelectorAll('code')].map(el => el.textContent), rules[0].nodes.map(n => n.html));
             f.review.hideDetail();
         }
     }
@@ -211,6 +219,13 @@ test('Review configures the native locale for Slovak and both Czech codes, leavi
     }
 });
 
+function loadAxe(preview) {
+    const loader = require(path.resolve(sourceRoot, '../dev/review-axe-loader.js'));
+    const createAxe = preview.window.eval(loader(fs.readFileSync(path.join(axeRoot, 'axe.min.js'), 'utf8'))
+        .replace('export default ', '') + '\ncreateAxe');
+    return createAxe(preview.window);
+}
+
 test('The actual axe engine renders translated contrast data, alternative fixes and incomplete reasons', async t => {
     const f = fixture(t);
     for (const [language, contrastText, imageText, incompleteText] of [
@@ -220,10 +235,7 @@ test('The actual axe engine renders translated contrast data, alternative fixes 
     ]) {
         const preview = new JSDOM('<!doctype html><html lang="sk"><head><title>Test</title></head><body><p>Footer</p><img src="photo.png"></body></html>', { runScripts: 'outside-only' });
         t.after(() => preview.window.close());
-        const loader = require(path.resolve(sourceRoot, '../dev/review-axe-loader.js'));
-        const createAxe = preview.window.eval(loader(fs.readFileSync(path.join(axeRoot, 'axe.min.js'), 'utf8'))
-            .replace('export default ', '') + '\ncreateAxe');
-        const axe = createAxe(preview.window);
+        const axe = loadAxe(preview);
         const locale = await f.reviewAxeLocale(language);
         if (locale) axe.configure({ locale });
         let incomplete = false;
@@ -242,6 +254,9 @@ test('The actual axe engine renders translated contrast data, alternative fixes 
         for (const value of ['2.87', '#ffffff', '#00a3e0', '14px', '4.5:1']) assert.ok(contrast.includes(value));
         assert.ok(result.violations.find(rule => rule.id === 'image-alt').nodes[0].failureSummary.includes(imageText));
         assert.equal(result.violations.find(rule => rule.id === 'image-alt').nodes[0].element, preview.window.document.querySelector('img'));
+        f.review.render(null, result, new WeakMap());
+        assert.ok(openFinding(f, 'color-contrast').querySelector('details').textContent.includes(contrast));
+        f.review.hideDetail();
         if (language !== 'en') assert.doesNotMatch(contrast, /Fix any|Element has|Expected contrast/);
         incomplete = true;
         const unverified = await axe.run(preview.window.document, options);
@@ -309,14 +324,22 @@ test('SEO and WCAG report the actual link, distinguishing content and applicatio
         openFinding(f, rule);
         const section = f.review.sheet;
         const targets = [...section.querySelectorAll('.wj-editor-review__target')];
+        const elements = rule === 'link-name' ? section.querySelectorAll('.wj-editor-review__element') : targets;
+        if (rule === 'link-name') {
+            assert.equal(section.querySelector('details').open, false);
+            assert.match(elements[0].textContent, /1\. Zaplatiť faktúru/);
+            assert.match(elements[1].textContent, /2\. Zaplatiť faktúru/);
+            assert.match(section.textContent, /askAdmin/);
+            section.querySelector('summary').click();
+        }
         assert.equal(targets.length, 2);
         assert.match(targets[0].textContent, /contentLine\.js 2/);
         assert.match(targets[0].querySelector('button[aria-haspopup="dialog"]').textContent, /previewLine\.js 4/);
-        assert.ok(targets[0].querySelector('.review-focus-source'));
+        assert.ok(elements[0].querySelector('.review-focus-source'));
         assert.match(targets[1].textContent, /previewLine\.js 5/);
-        assert.match(targets[1].textContent, /template\.js/);
+        assert.match(elements[1].textContent, rule === 'link-name' ? /generated\.js/ : /template\.js/);
         assert.ok(targets[1].querySelector('button[aria-haspopup="dialog"]'));
-        assert.equal(targets[1].querySelector('.review-focus-source'), null);
+        assert.equal(elements[1].querySelector('.review-focus-source'), null);
         for (const target of targets) assert.equal(target.querySelector('code').textContent, link);
         assert.equal(section.querySelector('a[href="#"]'), null);
         f.review.hideDetail();
@@ -1332,13 +1355,88 @@ test('Video frames and menu buttons have specific guidance and keep the count fo
         incomplete: [{ id: 'aria-valid-attr-value', nodes: buttons }]
     }, new WeakMap());
     const video = openFinding(f, 'frame-title').querySelector('.wj-editor-review__result.is-error');
-    assert.equal(video.previousElementSibling.textContent, f.t('hint.video'));
+    assert.ok(f.review.sheet.textContent.includes(f.t('hint.video')));
+    assert.ok(f.review.sheet.querySelector('ol').textContent.includes(f.t('video.example')));
     assert.equal(video.querySelector('b').textContent, '1');
     f.review.hideDetail();
     const menu = openRow(f, 'aria-valid-attr-value', 'review', 'review').querySelector('.wj-editor-review__result.is-review');
-    assert.equal(menu.previousElementSibling.textContent, f.t('hint.menuControls'));
+    assert.ok(f.review.sheet.textContent.includes(f.t('hint.menuControls')));
+    assert.equal(f.review.sheet.querySelector('h3').textContent, f.t('menuButtons'));
     assert.equal(menu.querySelector('b').textContent, '2');
     assert.equal(f.review.counts.manual, 1);
+});
+
+test('Ordinary and mixed frames use general guidance, even with a video first', t => {
+    const f = fixture(t, '<iframe src="https://player.vimeo.com/video/1"></iframe><iframe src="/map"></iframe>');
+    useReviewTranslations(f);
+    const nodes = [...f.preview.querySelectorAll('iframe')].map(element => ({ element }));
+    for (const frames of [nodes.slice(1), nodes]) {
+        f.review.render(null, { violations: [{ id: 'frame-title', nodes: frames }], incomplete: [] }, new WeakMap());
+        const sheet = openFinding(f, 'frame-title');
+        assert.equal(sheet.querySelector('h3').textContent, f.t('topic.frame-title'));
+        assert.match(sheet.querySelector('ol').textContent, /Mapa pobočiek/);
+        assert.doesNotMatch(f.review.results.querySelector('.wj-editor-review__feature').textContent, /video/i);
+        assert.equal(sheet.querySelectorAll('.wj-editor-review__element').length, frames.length);
+        f.review.hideDetail();
+    }
+});
+
+test('Menu expectations and literal names survive preview removal, including unnamed and unrelated buttons', t => {
+    const f = fixture(t, '<nav><button class="' + 'x'.repeat(200) + '" aria-controls="nav-search" aria-label="Vyhľadávanie"></button>' +
+        '<button aria-controls="nav-categories" aria-labelledby="label"></button><span id="label">Kategórie</span>' +
+        '<button aria-controls="tools">&lt;img src=x&gt; Tools</button><button aria-controls="other"></button></nav>');
+    useReviewTranslations(f);
+    const nodes = [...f.preview.querySelectorAll('button')].map(element => ({ element,
+        all: [{ message: 'Check ID', data: { messageKey: 'controlsWithinPopup' } }] }));
+    const id = 'aria-valid-attr-value';
+    const render = nodes => f.review.render(null, { violations: [], incomplete: [{ id, nodes }] }, new WeakMap());
+    render(nodes.slice(2, 3));
+    const single = openRow(f, id, 'review', 'review');
+    assert.match(single.textContent, /očakávaná časť menu/);
+    assert.doesNotMatch(single.textContent, /vyhľadávacie pole|ponuka kategórií/);
+    f.review.hideDetail();
+    render(nodes);
+    f.preview.body.replaceChildren();
+    const sheet = openRow(f, id, 'review', 'review');
+    assert.equal(sheet.querySelector('h3').textContent, 'Tlačidlá v menu');
+    assert.match(sheet.querySelector('ol').textContent, /Náhľad.*Tab.*Enter.*medzerník/);
+    const elements = [...sheet.querySelectorAll('.wj-editor-review__element')].map(el => el.textContent);
+    assert.match(elements[0], /Vyhľadávanie.*vyhľadávacie pole/);
+    assert.match(elements[1], /Kategórie.*ponuka kategórií/);
+    assert.match(elements[2], /<img src=x> Tools.*očakávaná časť/);
+    assert.match(elements[3], /4\. Tlačidlo bez názvu/);
+    assert.equal(sheet.querySelector('img'), null);
+    assert.equal(f.review.counts.manual, 1);
+    assert.equal(sheet.querySelector('.wj-editor-review__result b').textContent, '4');
+    assert.match(sheet.querySelector('details').textContent, /aria-controls="nav-search".*Check ID/);
+});
+
+test('A real button keeps its semantics and only naming diagnostics in all three languages', async t => {
+    const f = fixture(t, '<p>Hľadanie v článkoch</p><button type="button"></button>');
+    const preview = new JSDOM(f.preview.documentElement.outerHTML, { runScripts: 'outside-only' });
+    t.after(() => preview.window.close());
+    const doc = preview.window.document;
+    const options = { runOnly: { type: 'rule', values: ['button-name'] }, elementRef: true };
+    for (const [language, example] of [['', 'Vyhľadať'], ['_cz', 'Vyhledat'], ['_en', 'Search']]) {
+        useReviewTranslations(f, language);
+        const axe = loadAxe(preview);
+        const locale = await f.reviewAxeLocale(f.window.userLng);
+        if (locale) axe.configure({ locale });
+        const result = await axe.run(doc, options);
+        const reasons = result.violations[0].nodes[0].any;
+        const role = reasons.find(check => check.id === 'presentational-role');
+        assert.ok(role);
+        f.review.render(null, result, new WeakMap());
+        const sheet = openFinding(f, 'button-name');
+        assert.ok(sheet.querySelector('ol').textContent.includes(example));
+        assert.ok(f.review.results.querySelector('.wj-editor-review__feature').textContent.includes(example));
+        assert.ok(!sheet.textContent.includes(role.message));
+        assert.ok(sheet.querySelector('details').textContent.includes(reasons.find(check => check.id !== role.id).message));
+        f.review.hideDetail();
+        doc.querySelector('button').textContent = example;
+        assert.equal((await axe.run(doc, options)).violations.length, 0);
+        doc.querySelector('button').textContent = '';
+    }
 });
 
 test('Priority counts use WCAG rules and individual SEO links, with no second metadata row or extra requests', async t => {
@@ -1550,9 +1648,20 @@ test('A missing title is one task with both diagnostics, help link and edit acti
     const result = detail.querySelector('.wj-editor-review__result.is-error');
     assert.equal(result.previousElementSibling.textContent, f.t('recommend.title'));
     assert.match(result.textContent, /WCAG 2.2 · SEO/);
-    assert.match(detail.textContent, /Missing title/);
+    assert.match(detail.querySelector('details:not([open])').textContent, /Missing title/);
+    assert.ok(detail.querySelector('[data-field=title]:not(details button)'));
     assert.match(detail.textContent, /seo.titleMissing/);
-    assert.ok(detail.querySelector('a[rel="noopener noreferrer"]'));
+    assert.ok(detail.querySelector('details a[rel="noopener noreferrer"]'));
+    f.review.hideDetail();
+    f.preview.title = '';
+    await check(f);
+    f.review.results.querySelector('.review-site').click();
+    const sheet = f.review.sheet;
+    assert.equal(f.review.counts.error, 1);
+    assert.equal(sheet.querySelectorAll('details').length, 1);
+    assert.match(sheet.querySelector('details').textContent, /Missing title.*seo.titleMissing/);
+    assert.equal(sheet.querySelectorAll('.wj-editor-review__element').length, 2);
+    assert.ok(sheet.querySelector('[data-field=title]:not(details button)'));
 });
 
 function descriptionFixture(t) {

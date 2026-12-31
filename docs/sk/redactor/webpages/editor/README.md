@@ -38,7 +38,7 @@ Pri prístupnosti počítame pravidlá. Ak treba podľa rovnakého pravidla over
 
 Pri SEO počítame jednotlivé nálezy. Napríklad **14 SEO odporúčaní** môže zahŕňať 2 odporúčania v náhľade vyhľadávania (dlhý titulok a chýbajúci meta popis), 1 chýbajúci nadpis H1, 8 odkazov bez adresy v jednom riadku a 3 miesta, kde chýba kľúčová fráza. Pri viacerých hlavných nadpisoch H1 ide o jedno odporúčanie so zoznamom nadpisov v detaile. Ak SEO aj kontrola prístupnosti zistia chýbajúci titulok, započíta sa raz do **Opraviť**.
 
-Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov s ukážkami HTML. Pri kontraste uvidíte aj nameraný a požadovaný pomer, farby a veľkosť písma. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
+Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
 
 V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo overiť. Pod ním nájdete samostatný výsledok.
 
@@ -46,6 +46,14 @@ V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo ove
 - Pri **SEO** vidíte stav **Splnené** alebo **Nesplnené** a nameranú hodnotu alebo vysvetlenie. Pri indexovaní a sledovaní odkazov stav **Na overenie** znamená, že máte posúdiť, či je zákaz zámerný. Ak sa pravidlá v HTTP hlavičkách nepodarilo zistiť, kontrola má stav **Neoverené**.
 
 ### Ako nájsť a opraviť problém
+
+Pri náleze prístupnosti si prečítajte návod a pod výsledkom vyhľadajte konkrétny prvok. Ak je pri ňom tlačidlo **Ukázať v obsahu**, môžete ho nájsť priamo v editore. Po oprave sa vráťte k výsledkom a kliknite na **Skontrolovať znova**.
+
+- **Rámec videa nemá názov** – vo vlastnostiach vloženého videa zistite, či môžete pomenovať rámec. Názov má človeku s čítačkou obrazovky priblížiť obsah ešte pred prehrávaním. Ak takú možnosť nemáte, pošlite správcovi navrhovaný názov aj technické podrobnosti.
+- **Tlačidlo nemá prístupný názov** – doplňte výstižný text akcie, napríklad **Vyhľadať**. Ak tlačidlu s ikonou nemôžete zadať názov, požiadajte o pomoc správcu.
+- **Tlačidlá v menu** – v **Náhľade** vyskúšajte každé uvedené tlačidlo aj klávesnicou. Napríklad po aktivovaní tlačidla **Vyhľadávanie** sa má zobraziť vyhľadávacie pole. Ak sa neotvorí nič alebo sa otvorí iná časť, oznámte správcovi názov tlačidla. Aj pri správnom zobrazení musí správca overiť väzbu pre čítačky obrazovky. Stav zostáva **Na overenie**.
+
+Pre správcu rozbaľte **Technické podrobnosti** kliknutím, klávesom Enter alebo medzerníkom. Názvy a poradie prvkov zodpovedajú zoznamu pod výsledkom. Nájdete tu ukážky HTML, dôvody nálezu a odkaz **Vysvetlenie pravidla**. Pri kontraste sú tu aj nameraný a požadovaný pomer, farby a veľkosť písma, ak ich kontrola dokázala zistiť.
 
 - **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Kliknutím na číslo riadka otvoríte celý zdrojový kód z poslednej kontroly. Okno zvýrazní riadok aj konkrétnu značku, aby ste rozlíšili napríklad viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
 - **HTML obsahu** označuje riadok v neuloženom obsahu editora. Tlačidlo **Ukázať v obsahu** prejde na prvok a krátko ho zvýrazní. V HTML režime najprv prepnite na vizuálny editor. Pri prvkoch zo šablóny alebo aplikácie nemusí byť prechod do obsahu dostupný. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
