@@ -3,10 +3,12 @@ package sk.iway.iwcm.stripes;
 import java.util.Enumeration;
 
 import net.sourceforge.stripes.action.Resolution;
+import net.sourceforge.stripes.validation.SimpleError;
 import net.sourceforge.stripes.validation.ValidationErrorHandler;
 import net.sourceforge.stripes.validation.ValidationErrors;
 import net.sourceforge.stripes.validation.ValidationMethod;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.system.stripes.ActionContextJavaScriptResolution;
 
 /**
@@ -34,6 +36,11 @@ public class RegUserAjaxAction extends RegUserAction implements ValidationErrorH
 		Logger.debug(RegUserAjaxAction.class, "bSubmit");
 
 		super.bSubmit();
+
+		if (getRequest().getAttribute("errorText") instanceof String errorText && Tools.isNotEmpty(errorText))
+		{
+			getContext().getValidationErrors().addGlobalError(new SimpleError(errorText));
+		}
 
 		return new ActionContextJavaScriptResolution(this);
 	}

@@ -49,9 +49,9 @@ out.print(Tools.insertJQuery(request)); %>
 			var selector = '#g-recaptcha-response';
 			if (<%=functionPrefix%>reCaptchaWidgetId > 0) selector = '#g-recaptcha-response-' + <%=functionPrefix%>reCaptchaWidgetId;
 			var captchaId = $(selector).val();
-			var url = '/components/form/re_catpcha_ajax.jsp';
-			if(setId)
-				url = '/components/form/set_re_catpcha_ajax.jsp';
+			// Only the final form submission may verify the single-use response.
+			if (!setId) return !!(captchaId && captchaId.trim());
+			var url = '/components/form/set_re_catpcha_ajax.jsp';
 
 			$.ajax({
 				type: 'POST',

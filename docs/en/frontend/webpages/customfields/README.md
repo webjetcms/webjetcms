@@ -25,7 +25,7 @@ The names Field A - Field X can be changed in the configuration in the text edit
 
 Technical information can be found in the [programmer documentation](../../../developer/datatables-editor/customfields.md).
 
-!>We recommend making settings via the [Custom Fields](../../datatables/custom-fields-settings.md) user interface. If an entry for the same field exists in the table, it takes precedence over the configuration from translation keys.
+!> If a rule in the [Custom Fields] table applies to a field, it takes precedence over translation keys. If no rule meets all the conditions, WebJET uses translation keys.
 
 ## Field types
 

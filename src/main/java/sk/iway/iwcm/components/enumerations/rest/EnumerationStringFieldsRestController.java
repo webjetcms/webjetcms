@@ -120,6 +120,9 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
             builder.equal(bonusClassName, "")
         ));
         predicates.add(builder.equal(root.get("bonusEntityId"), 0L));
+        predicates.add(builder.equal(root.get("templatesGroupId"), 0L));
+        Path<String> installName = root.get("installName");
+        predicates.add(builder.or(builder.isNull(installName), builder.equal(installName, "")));
         predicates.add(builder.equal(root.get("domainId"), getDomainId()));
         predicates.add(root.get("alphabet").in(ALPHABETS));
         super.addSpecSearch(params, predicates, root, builder);
@@ -179,7 +182,7 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
         boolean duplicate = "create".equals(action) && existingId > 0;
         if ("edit".equals(action) && existingId > 0 && existingId.equals(id) == false) duplicate = true;
         if (duplicate) {
-            errors.rejectValue("errorField.alphabet", null, getProp().getText("settings.custom-fields.duplicity-err")); //NOSONAR
+            errors.rejectValue("errorField.alphabet", null, getProp().getText("enum_type.string_field_type.duplicate_error")); //NOSONAR
         }
     }
 
@@ -214,6 +217,7 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
 
         if (ProcessItemAction.GETONE.equals(action)) {
             CustomFieldsService.fromEntity(entity);
+            if (entity.getOptionsSource() == null) entity.setOptionsSource("static");
         }
         return entity;
     }
@@ -281,6 +285,8 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
         entity.setDomainId(getDomainId());
         entity.setBonusClassName("");
         entity.setBonusEntityId(0L);
+        entity.setTemplatesGroupId(0L);
+        entity.setInstallName("");
 
         if (CustomFieldsService.isEnumerationStringAlphabet(entity.getAlphabet())) {
             entity.setLabel(EnumerationService.getStringFieldName(enumerationType, entity.getAlphabet().charAt(0)));
@@ -293,6 +299,8 @@ public class EnumerationStringFieldsRestController extends DatatableRestControll
             && Objects.equals(enumerationType.getId(), entity.getEntityId())
             && Tools.isEmpty(entity.getBonusClassName())
             && (entity.getBonusEntityId() == null || entity.getBonusEntityId() == 0)
+            && (entity.getTemplatesGroupId() == null || entity.getTemplatesGroupId() == 0)
+            && Tools.isEmpty(entity.getInstallName())
             && Objects.equals(getDomainId(), entity.getDomainId())
             && ALPHABETS.contains(entity.getAlphabet());
     }

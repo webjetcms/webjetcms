@@ -4,7 +4,7 @@ Before(({ login }) => {
     login('admin');
 });
 
-Scenario('novinky', ({ I, DT, DTE, Document, i18n }) => {
+Scenario('novinky', ({ I, DT, DTE, Document }) => {
     I.amOnPage("/apps/news/admin/");
     DT.waitForLoader("newsDataTable");
 
@@ -29,14 +29,6 @@ Scenario('novinky', ({ I, DT, DTE, Document, i18n }) => {
         I.click( locate("label.custom-template").withChild(locate("span").withText("novinky")) );
         Document.screenshot("/redactor/apps/news/editor-dialog-templates.png");
 
-        I.clickCss("#pills-dt-component-datatable-filter-tab");
-        addFilter(I, "AUTHOR_ID", "<=", "123");
-        addFilter(I, "DATE_CREATED", "=", "01.10.2025");
-        addFilter(I, "DATA", i18n.get("Starting at"), "This is first ");
-        addFilter(I, "AVAILABLE", "=", "false");
-        I.clickCss("td.valueTd > input");
-        Document.screenshot("/redactor/apps/news/editor-dialog-filter.png");
-
         I.clickCss("#pills-dt-component-datatable-news-tab");
         Document.screenshot("/redactor/apps/news/editor-dialog-newslist.png");
 
@@ -45,6 +37,18 @@ Scenario('novinky', ({ I, DT, DTE, Document, i18n }) => {
 
     I.amOnPage("/zo-sveta-financii/?NO_WJTOOLBAR");
     Document.screenshot("/redactor/apps/news/news.png");
+});
+
+Scenario('News filter', ({ I, Apps, Document }) => {
+    Apps.openAppEditor(10);
+    I.clickCss("#pills-dt-component-datatable-filter-tab");
+    addFilter(I, "DOC_ID", "IN", "12, 34, 56");
+    addFilter(I, "AUTHOR_ID", "<=", "123");
+    addFilter(I, "DATE_CREATED", ">=", "01.10.2025");
+    addFilter(I, "AVAILABLE", "=", "true");
+    I.clickCss("#filtersTable .integer-list");
+    Document.screenshot("/redactor/apps/news/editor-dialog-filter.png", 1280, 800);
+    Apps.cancel();
 });
 
 function addFilter(I, docField, operator, value) {

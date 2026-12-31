@@ -95,9 +95,36 @@ Ak sa sťahovanie preruší, môžete ho zopakovať cez ten istý odkaz. Naplán
 
 Konfiguračná premenná `syncExportStorageDir` určuje spoločný fyzický adresár pre všetky domény. WebJET uloží každý export do vlastného adresára `<UUID>/` a históriu obnovy do `rollback/`. Pri importe rozbalí ZIP do adresára `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. Pri porovnaní a potvrdení importu server nájde tento adresár podľa parametra `importId` v požiadavke.
 
-Ako hodnotu `syncExportStorageDir` zadajte absolútnu cestu alebo použite makro `{ROOT_PATH}`, ako v predvolenej hodnote `{ROOT_PATH}WEB-INF/tmp/sync-export/`. Ak majú zálohy prežiť opätovné nasadenie aplikácie, nastavte trvalý adresár mimo nasadenej aplikácie, napríklad `/var/lib/webjet/sync-export`. WebJET doň potrebuje zapisovať. Umiestnite ho mimo adresárov sprístupnených cez HTTP. V klastri použite rovnaké zdieľané úložisko na všetkých uzloch.
+Rovnaké úložisko používa aj [synchronizácia súborov v Prieskumníkovi](../files/fbrowser/README.md#karta-export-import). Zálohy súborov pre jednotlivé domény sú v priečinkoch `rollback/files-d<ID domény>/`. Naplánovaná úloha ich nikdy neodstraňuje.
 
-Pri aktualizácii presuňte existujúce exporty webových stránok z `/files/protected/backup/` aj z adresárov jednotlivých domén. Presun vykonáva správca pri nasadení. Pred presunom identifikujte doménu a priečinok, ku ktorým export patrí.
+Predvolená hodnota **`syncExportStorageDir=auto`** používa globálne nastavenie `cloudStaticFilesDir`. Ak už máte nastavené externé úložisko, ďalšiu cestu zadávať nemusíte. WebJET vynechá názov domény aj jej prípadný alias, aby plánovaná úloha čistila rovnaký adresár, do ktorého zapisuje administrácia.
+
+| `syncExportStorageDir` | Globálne `cloudStaticFilesDir` | Výsledný adresár |
+| --- | --- | --- |
+| `auto` | prázdne | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
+| `auto` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
+| `auto` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
+| `/var/lib/webjet/sync-export/` | ľubovoľné | `/var/lib/webjet/sync-export/` |
+
+**Vlastná cesta má prednosť.** V `syncExportStorageDir` môžete zadať absolútnu cestu alebo použiť makro `{ROOT_PATH}` pre koreňový adresár aplikácie. Ak ste pôvodnú cestu `{ROOT_PATH}WEB-INF/tmp/sync-export/` uložili do konfigurácie a chcete prejsť na automatický výber, zmeňte ju na `auto`.
+
+Pri použití externého úložiska musí základný adresár `cloudStaticFilesDir` existovať. WebJET v ňom pri prvom zápise vytvorí podadresáre. Ak úložisko nie je dostupné alebo doň nemožno zapisovať, zápis skončí chybou bez presmerovania do webovej aplikácie. V klastri použite rovnaké úložisko na všetkých uzloch.
+
+#### Bezpečné nastavenie úložiska
+
+Ak nastavujete vlastnú hodnotu `syncExportStorageDir`, zadajte **fyzickú cestu k neverejnému adresáru**, nie URL ani cestu k verejným súborom CMS. Najbezpečnejšia je absolútna cesta mimo webového koreňa, napríklad `/var/lib/webjet/sync-export/`. Nepoužívajte verejne sprístupnené priečinky ako `/components/`, `/apps/`, `/files/` alebo `/templates/`: úložisko obsahuje aj rozbalené súbory z nahraných archívov vrátane súborov JSP. WebJET kontroluje, či je vlastná cesta absolútna, ale nekontroluje, či ju webový server alebo proxy sprístupňuje cez HTTP.
+
+Pri `auto` musí byť výsledný adresár `WEB-INF/tmp/sync-export/` neverejný aj v prípade, že je `cloudStaticFilesDir` mapovaný na statické súbory cez proxy. Pri `cloudStaticFilesDir={FILE_ROOT}static-files/` zostanú súbory v adresári aplikácie; overte, že pravidlá webového servera nesprístupňujú jeho `WEB-INF/`. Ak to neviete zaručiť, nastavte vlastnú absolútnu cestu mimo webového koreňa. Pre [webovú aplikáciu iba na čítanie](../../sysadmin/pentests/README.md#webová-aplikácia-iba-na-čítanie) zvoľte cestu mimo nej.
+
+Účet, pod ktorým beží WebJET, musí mať v úložisku právo vytvárať, čítať a mazať súbory aj podadresáre. Prístup na úrovni operačného systému obmedzte na tento účet a účty potrebné na správu úložiska. V klastri pripojte ten istý zdieľaný adresár na všetky uzly a overte tieto práva na každom z nich.
+
+Po nastavení skontrolujte výslednú fyzickú cestu a pravidlá Tomcatu, webového servera aj reverznej proxy. Priama HTTP požiadavka na súbor v úložisku nesmie vrátiť jeho obsah; predvolená cesta pod `WEB-INF/` má byť pri priamom prístupe nedostupná. Následne skúste import a autorizované stiahnutie exportu v administrácii.
+
+#### Presun pri aktualizácii
+
+Ak sa pri prechode na `auto` zmení výsledná cesta, dokončite rozpracované importy a exporty. Počas odstávky preneste obsah pôvodného adresára `sync-export/` vrátane **`rollback/`** do nového úložiska. Zachovajte názvy a štruktúru podadresárov. WebJET súbory automaticky nepresúva. Po nasadení overte dostupnosť histórie obnovy a stiahnutie nového exportu.
+
+Pri aktualizácii zo starších verzií presuňte existujúce exporty webových stránok z `/files/protected/backup/` aj z adresárov jednotlivých domén. Presun vykonáva správca pri nasadení. Pred presunom identifikujte doménu a priečinok, ku ktorým export patrí.
 
 - ZIP súbory určené na dlhodobé uchovanie presuňte do samostatného neverejného archívu. Ak má byť starší ZIP dočasne dostupný cez aplikáciu, vytvorte preň v úložisku adresár s vlastným UUID (malými písmenami). Pred pôvodný názov ZIP súboru pridajte predponu s ID domény a priečinka, napríklad `<UUID>/d1-g42-web.zip`. Použite názov ZIP súboru zložený z písmen bez diakritiky, číslic, bodiek, pomlčiek a podčiarkovníkov. Odkaz má tvar `/export.sync?exportId=<UUID>`. Administrátor dostane súbor pod pôvodným názvom `web.zip`. Čistenie zohľadňuje čas posledného zápisu aj pri presunutých súboroch.
 - Súbory obnovy presuňte do `rollback/`. Napríklad snímku `42_01-01-2024_12-00-00.json` pre doménu 1 premenujte na `d1-g42_01-01-2024_12-00-00.json`. Použite ID prislúchajúce doméne priečinka. Na jednodoménovej inštalácii bez delenia dát použite `1`. V dialógu vrátenia synchronizácie overte, že WebJET ponúka pôvodné verzie.

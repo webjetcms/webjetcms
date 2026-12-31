@@ -1,5 +1,9 @@
 Feature('admin.elFinder');
 
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
 Before(({ I, login }) => {
     login('admin');
 });
@@ -240,6 +244,34 @@ Scenario('maximized file preview keeps its title bar and close button', ({ I }) 
     I.waitForInvisible(preview, 5);
 });
 
+for (const file of ['/files/test-stavov/site-browser/download.png', '/files/test-stavov/autotest-download.zip']) {
+    const name = path.posix.basename(file);
+    Scenario(`Explorer download - ${name}`, async ({ I }) => {
+        const folder = Buffer.from(path.posix.dirname(file)).toString('base64').replaceAll('=', '_E');
+        I.amOnPage('/admin/v9/files/index/#elf_iwcm_2_' + folder);
+        I.waitForVisible(getFileSelector(name), 15);
+        I.click('Nástroje');
+        I.click(getFileSelector(name));
+
+        await I.usePlaywrightTo('compare the download with the original file', async ({ page }) => {
+            const [download] = await Promise.all([
+                page.waitForEvent('download', { timeout: 15000 }),
+                page.locator('#finder .elfinder-toolbar .elfinder-button-icon-download').click()
+            ]);
+            assert.equal(await download.failure(), null);
+            assert.equal(download.suggestedFilename(), name);
+            const url = new URL(download.url());
+            assert.ok(url.pathname.endsWith('/admin/elfinder-connector/'));
+            assert.equal(url.searchParams.get('cmd'), 'file');
+            assert.equal(url.searchParams.get('download'), '1');
+
+            const expected = await fs.readFile(path.join(__dirname, '../../../../main/webapp', file));
+            const actual = await fs.readFile(await download.path());
+            assert.ok(actual.equals(expected), 'Downloaded content differs for ' + name);
+        });
+    });
+}
+
 function getFileUsage(I, DT, loader) {
 
     I.clickCss("#pills-dt-datatableInit-usage-tab");
@@ -298,6 +330,7 @@ Scenario('folder info counts nested files and file info keeps its size', async (
     I.amOnPage('/admin/v9/files/index/#elf_' + target);
     await I.waitForText('monitory', 10, '.elfinder-cwd-wrapper');
     I.assertEqual(requests.length, 0);
+    I.stopMockingRoute('**/admin/elfinder-connector/**');
     I.executeScript(hash => elFinderInstance.exec('info', [hash]), target);
     // The fixture contains only monitory/apple-5k/monitor.jpg.
     I.waitForElement('.elfinder-folder-size [role=status]:is([title="19822 B"], [data-bs-original-title="19822 B"])', 15);
@@ -308,7 +341,6 @@ Scenario('folder info counts nested files and file info keeps its size', async (
     I.executeScript(hash => $('#finder').elfinder('instance').exec('info', [hash]), image);
     I.waitForText('Veľkosť', 10, '.elfinder-dialog-info .elfinder-info-tb');
     I.dontSeeElement('.elfinder-folder-size');
-    I.stopMockingRoute('**/admin/elfinder-connector/**');
 });
 
 Scenario('folder info reports progress, cancels on close and retries a failed scan', async ({ I }) => {

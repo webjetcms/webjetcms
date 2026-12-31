@@ -37,6 +37,7 @@ import org.apache.http.impl.client.SystemDefaultCredentialsProvider;
 import org.apache.http.message.BasicHeaderValueParser;
 import org.apache.http.message.BasicNameValuePair;
 
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
@@ -388,14 +389,11 @@ public class ProxyByHttpClient4
 					}
 
 					String wjforward = req.getParameter("wjforward");
-					if (Tools.isNotEmpty(wjforward) && wjforward.startsWith("/components") && wjforward.indexOf("search")!=-1 && wjforward.indexOf("ajax")!=-1 && wjforward.endsWith(".jsp"))
+					String customForward = isAllowedWjForwardPath(wjforward) ? WriteTag.getCustomPage(wjforward, req) : null;
+					if (isComponentJsp(customForward))
 					{
-						testURL = wjforward;
-
-						testURL = WriteTag.getCustomPage(testURL, req);
-
-						Logger.debug(ProxyByHttpClient4.class, "Forwarding to: " + testURL );
-						req.getRequestDispatcher(testURL).forward(req, response);
+						Logger.debug(ProxyByHttpClient4.class, "Forwarding to: " + customForward);
+						req.getRequestDispatcher(customForward).forward(req, response);
 					}
 					else
 					{
@@ -498,6 +496,20 @@ public class ProxyByHttpClient4
 				method.setURI(URI.create(path));
 			}
 		}
+	}
+
+	static boolean isAllowedWjForwardPath(String path)
+	{
+		return isComponentJsp(path) && Tools.containsOneItem(Constants.getArray("proxyAllowedForwardPaths"), path);
+	}
+
+	private static boolean isComponentJsp(String path)
+	{
+		if (path == null || !path.startsWith("/components/") || !path.endsWith(".jsp")
+				|| path.contains("..") || path.contains("//") || path.contains("/./")) return false;
+
+		return path.chars().allMatch(c -> Character.isLetterOrDigit(c)
+				|| c == '/' || c == '.' || c == '-' || c == '_');
 	}
 
 	private static void copyStream(InputStream in, OutputStream out) throws IOException

@@ -99,8 +99,9 @@ class AiChatArchiveSecurityTest {
             if (exporter == Exporter.ARCHIVE) {
                 ReflectionTestUtils.invokeMethod(Archive.class, "getFilesFromDir", directory, context, zip, null, "export.zip");
             } else {
+                Path source = root.resolve(directory.substring(1));
                 ReflectionTestUtils.invokeMethod(new OfflineService(), "getFilesFromDir",
-                    root.resolve(directory.substring(1)).toString(), "/", context, zip, null);
+                    source.toFile(), source.getFileName().toString(), "/", zip, null);
             }
         }
 

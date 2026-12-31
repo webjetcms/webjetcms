@@ -224,9 +224,11 @@ Scenario('Test email sending after adding to userGroup @singlethread', async ({ 
     await TempMail.login("WebJetCMS");
     await TempMail.openLatestEmail();
     I.see("Redaktori");
-    I.see("Dobrý deň,");
-    I.see("práve ste boli pridaný adminom do");
-    I.see("skupiny Redaktori.");
+    await TempMail.withinContent(() => {
+        I.see("Dobrý deň,");
+        I.see("práve ste boli pridaný adminom do");
+        I.see("skupiny Redaktori.");
+    });
 });
 
 Scenario('Remove left over emails @singlethread', async ({ TempMail }) => {
@@ -351,7 +353,7 @@ async function checkVerifyEmail(I, TempMail, registrationType, phase=null) {
     await TempMail.openLatestEmail();
 
     if(registrationType == RegistrationType.One) {
-        checkVerifyEmail_One(I, TempMail);
+        return checkVerifyEmail_One(I, TempMail);
     } else if(registrationType == RegistrationType.Two) {
         if(phase == null) return;
         else if(phase == 1) return checkVerifyEmail_Two_Phase_1(I, TempMail);
@@ -365,10 +367,12 @@ async function checkVerifyEmail(I, TempMail, registrationType, phase=null) {
 async function checkVerifyEmail_One(I, TempMail) {
     //Vefiry mail body context
     I.see("Prihlasovacie údaje na");
-    I.see("Ďakujeme za registráciu na našom web sídle.");
-    I.see("Pre prihlásenie použite nasledovné údaje:");
-    I.see("Prihlasovacie meno: " + userName);
-    I.see("Heslo: " + password);
+    await TempMail.withinContent(() => {
+        I.see("Ďakujeme za registráciu na našom web sídle.");
+        I.see("Pre prihlásenie použite nasledovné údaje:");
+        I.see("Prihlasovacie meno: " + userName);
+        I.see("Heslo: " + password);
+    });
 
     //Remove email
     TempMail.closeEmail();
@@ -382,10 +386,11 @@ async function checkVerifyEmail_Two_Phase_1(I, TempMail) {
 
     //Vefiry mail body context
     I.see("Potvrdenie registrácie na serveri");
-    I.see("Ďakujeme za registráciu na stránke");
-    I.see("Váš účet je vytvorený a musí byť aktivovaný pred prvým použitím.");
-
-    let text = await I.grabTextFrom( TempMail.getContentSelector() );
+    const text = await TempMail.withinContent(async content => {
+        I.see("Ďakujeme za registráciu na stránke");
+        I.see("Váš účet je vytvorený a musí byť aktivovaný pred prvým použitím.");
+        return (await I.grabTextFromAll(content))[0];
+    });
     if(text.includes("Pre aktiváciu účtu kliknite na nasledovný odkaz:")) {
         authLink = ( text.split("Pre aktiváciu účtu kliknite na nasledovný odkaz:")[1] ).split(" ").join("").trim();
 
@@ -410,9 +415,11 @@ async function checkVerifyEmail_Two_Phase_1(I, TempMail) {
 async function checkVerifyEmail_Two_Phase_2(I, TempMail) {
     //Vefiry mail body context
     I.see("Prihlasovacie údaje na");
-    I.see("Ďakujeme za registráciu na našom web sídle.");
-    I.see("Pre prihlásenie použite nasledovné údaje:");
-    I.see("Prihlasovacie meno: " + userName);
+    await TempMail.withinContent(() => {
+        I.see("Ďakujeme za registráciu na našom web sídle.");
+        I.see("Pre prihlásenie použite nasledovné údaje:");
+        I.see("Prihlasovacie meno: " + userName);
+    });
 
     //Remove email
     TempMail.closeEmail();
@@ -424,11 +431,12 @@ async function checkVerifyEmail_Three(I, TempMail) {
 
     //Vefiry mail body context
     I.see("Prihlasovacie údaje na");
-    I.see("Ďakujeme za registráciu na našom web sídle.");
-    I.see("Pre prihlásenie použite nasledovné údaje:");
-    I.see("Prihlasovacie meno: " + userName);
-
-    let text = await I.grabTextFrom( TempMail.getContentSelector() );
+    const text = await TempMail.withinContent(async content => {
+        I.see("Ďakujeme za registráciu na našom web sídle.");
+        I.see("Pre prihlásenie použite nasledovné údaje:");
+        I.see("Prihlasovacie meno: " + userName);
+        return (await I.grabTextFromAll(content))[0];
+    });
     if(text.includes("Heslo:")) {
         generatedPasswd = ( text.split("Heslo:")[1] ).split("http")[0];
         //remove whitespaces
@@ -436,7 +444,6 @@ async function checkVerifyEmail_Three(I, TempMail) {
 
         if(generatedPasswd === undefined || generatedPasswd === null || generatedPasswd.length != 8) {
             //Problem .... there must be 8 length passwd
-            I.say("ERROR, generatedPasswd=" + generatedPasswd);
             I.assertEqual("", "Password parse failed");
         }
     } else {

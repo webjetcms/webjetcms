@@ -15,7 +15,9 @@ Mazanie dát z vybraných databázových tabuliek, mazanie je možné z nasledov
 
 - **Štatistika**: Odstraňuje štatistické dáta. Zmazanie starších dát môže významne zlepšiť výkon servera, stratíte ale informácie o návštevnosti webu za zvolené obdobie.
 - **E-maily**: Umožňuje odstrániť odoslané e-maily z aplikácie Hromadný e-mail a emaily odoslané s časovým oneskorením (prípadne emaily odoslané vrámci viac uzlového clustra).
-- **História stránok**: Maže zaznamenané historické verzie webových stránok, tie sa ukladajú pri každom publikovaní web stránky. Sú zobrazené v karte História pri editácii web stránky. Zmazanie neovplyvní aktuálne zobrazené stránky, zmažú sa historické verzie.
+- **História stránok** – obdobie sa vzťahuje na dátum vytvorenia verzie. Čistenie natrvalo odstráni staršie publikované verzie, **pracovné verzie** aj verzie so zrušeným plánom publikovania.
+  - Pri výpočte počtu aj pri mazaní sa vynechajú aktuálne publikované verzie, naplánované verzie a verzie čakajúce na schválenie.
+  - Naplánovaná verzia zostáva chránená aj po termíne, kým čaká na publikovanie. Ak chcete plán zrušiť, zmažte konkrétnu verziu na karte [História](../../redactor/webpages/history.md) v editore stránky.
 - **Monitorovanie servera**: Odstraňuje zaznamenané údaje z monitorovania servera, ako sú výkonnostné metriky a logy.
 - **Audit**: Maže záznamy auditu, ktoré monitorujú aktivity používateľov a systémové udalosti, zmazať je možné len vybrané typy záznamov.
 - **Kôš webových stránok**: Umožňuje trvalo odstrániť Webové stránky v koši a Priečinky webových stránok v koši nachádzajúce sa v Koši. Mazanie je trvalé a odstránené položky už nebude možné z Koša obnoviť. Automatické mazanie je možné nastaviť aj v aplikácii [GDPR / Mazanie dát](../../redactor/apps/gdpr/data-deleting.md).

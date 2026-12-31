@@ -104,6 +104,26 @@ public class ZipInputStream extends sk.iway.iwcm.system.zip.InflaterInputStream 
 	}
 
 	/**
+	 * Returns the next entry to extract, or {@code null} at the end of the archive.
+	 * <p>
+	 * When archiving the current directory, tools such as {@code bsdtar} can add
+	 * {@code ./} as a separate directory entry. It represents the extraction root
+	 * itself, which path validation rejects because targets must be below the root.
+	 * Skip only this marker so entries such as {@code ./docs/report.pdf} still
+	 * undergo normal path validation.
+	 */
+	public ZipEntry getNextEntryForExtraction() throws IOException
+	{
+		ZipEntry next;
+		do
+		{
+			next = getNextEntry();
+		}
+		while (next != null && "./".equals(next.name));
+		return next;
+	}
+
+	/**
 	 * Closes the current ZIP entry and positions the stream for reading the next
 	 * entry.
 	 *
@@ -476,7 +496,8 @@ public class ZipInputStream extends sk.iway.iwcm.system.zip.InflaterInputStream 
 				e.crc = sig;
 				e.csize = get32(tmpbuf, EXTSIZ - EXTCRC);
 				e.size = get32(tmpbuf, EXTLEN - EXTCRC);
-				((PushbackInputStream) in).unread(tmpbuf, EXTHDR - EXTCRC - 1, EXTCRC);
+				// Without the signature, the last four bytes belong to the next ZIP record.
+				((PushbackInputStream) in).unread(tmpbuf, EXTHDR - EXTCRC, EXTCRC);
 			}
 			else
 			{
@@ -485,13 +506,15 @@ public class ZipInputStream extends sk.iway.iwcm.system.zip.InflaterInputStream 
 				e.size = get32(tmpbuf, EXTLEN);
 			}
 		}
-		if (e.size != inf.getTotalOut())
+		long uncompressedSize = inf.getBytesWritten();
+		if (e.size != uncompressedSize)
 		{
-			throw new ZipException("invalid entry size (expected " + e.size + " but got " + inf.getTotalOut() + " bytes)");
+			throw new ZipException("invalid entry size (expected " + e.size + " but got " + uncompressedSize + " bytes)");
 		}
-		if (e.csize != inf.getTotalIn())
+		long compressedSize = inf.getBytesRead();
+		if (e.csize != compressedSize)
 		{
-			throw new ZipException("invalid entry compressed size (expected " + e.csize + " but got " + inf.getTotalIn() + " bytes)");
+			throw new ZipException("invalid entry compressed size (expected " + e.csize + " but got " + compressedSize + " bytes)");
 		}
 		if (e.crc != crc.getValue())
 		{

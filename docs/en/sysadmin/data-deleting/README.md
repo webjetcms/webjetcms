@@ -15,7 +15,9 @@ Deleting data from selected database tables, deletion is possible from the follo
 
 - **Statistics**: Removes statistical data. Deleting older data can significantly improve server performance, but you will lose information about website traffic for the selected period.
 - **Emails**: Allows you to delete emails sent from the Bulk Email application and emails sent with a time delay (or emails sent within a multi-node cluster).
-- **Page History**: Deletes recorded historical versions of web pages, which are saved each time a web page is published. They are displayed in the History tab when editing a web page. Deleting does not affect the currently displayed pages, historical versions are deleted.
+- **Page History** – the period refers to the date the version was created. Cleaning will permanently remove older published versions, **draft versions**, and versions with a canceled publishing schedule.
+  - Both when calculating the number and when deleting, currently published versions, planned versions, and versions awaiting approval are omitted.
+  - A scheduled version remains protected after the deadline while it is waiting to be published. To cancel the schedule, delete the specific version in the [History](../../redactor/webpages/history.md) tab in the page editor.
 - **Server Monitoring**: Deletes recorded server monitoring data, such as performance metrics and logs.
 - **Audit**: Deletes audit logs that monitor user activities and system events, only selected log types can be deleted.
 - **Website Recycle Bin**: Allows you to permanently delete Websites in the Recycle Bin and Website Folders in the Recycle Bin. The deletion is permanent and the deleted items can no longer be restored from the Recycle Bin. Automatic deletion can also be set in the [GDPR / Data Deletion] application (../../redactor/apps/gdpr/data-deleting.md).

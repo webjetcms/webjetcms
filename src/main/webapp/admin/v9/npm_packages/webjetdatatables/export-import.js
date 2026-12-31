@@ -720,6 +720,9 @@ export function bindImportButton(TABLE, DATA) {
                             }
                         } catch (e) {}
 
+                        // An empty select label can map to an explicit ID such as 0.
+                        if (value === "" && col.attr?.["data-dt-import-skip-empty"] === "true") continue;
+
                         if ("NULL"===value || ((isNumber || isDate) &&
                             (value === "" || value === WJ.translate('datatables.export.empty.js')))) value = null;
 

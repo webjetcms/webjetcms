@@ -36,6 +36,20 @@ The remote execution request is transmitted through the cluster and is executed 
 
 Changes to task timing are applied immediately, but tasks that have already started will continue to run until they finish.
 
+### Merging historical clicks
+
+In **Settings → Automated Tasks**, add a task with the class `sk.iway.iwcm.stat.heat_map.HeatMapAggregationCronJob`. To process only October 2025, enter `year=2025|month=10` (or `2025_10` or `2025|10`) in the **Task Parameters** field. Save the task, mark it in the list, and run it with the play button.
+
+Without parameters, the task selects all completed months. The scheduler will also process a field containing only spaces or only separators `|` in this way. The task will process a month no earlier than 24 hours after its end, so that browsers have time to send the last clicks. For regular processing, set the day of the month to `3`, the hour to `2`, the minute and second to `0`, and the other time fields to `*`.
+
+The task counts clicks from the same day, domain, and page in a single map cell. The cell size is determined by the configuration variable `statHeatMapCellSize`: the default value `5` means 5 × 5 CSS pixels, `4` means 4 × 4, and `10` means 10 × 10. Valid values are 1 to 1024; if invalid, 4 is used. The same size is also used for map rendering. The change will be applied the next time the task is run and the map is loaded without restarting the server. An already running task will finish processing with the original size.
+
+The task will preserve the breakdown by coordinate mode, layout width, and actual window width. This will reduce the number of rows in the database and the map will still show all counted clicks. A larger cell will allow more rows to be merged, but will reduce location accuracy. Reducing the cell size will not restore the coordinates of clicks that have already been merged. You can find the result for each processed table in the server log.
+
+When upgrading WebJET, existing monthly click tables in MySQL/MariaDB with MyISAM storage are converted to InnoDB. This allows the merge to use transactions even on older tables. The task does not check transaction support in advance; any database error is logged in the server log.
+
+If you are using `statTableCreateProcedureName`, modify your custom procedure to create a column `count` with a default value of one in the new monthly tables. To quickly find rows when merging, add an index on `stat_click_id`. If `stat_click_id` is the primary key or the first column of an index without a filter, no additional index is needed. See [Oracle procedure example](../../../install/config/ro-user.md#oracle).
+
 ## Standard tasks
 
 [sk.iway.iwcm.system.cron.Echo](../../../../../src/main/java/sk/iway/iwcm/system/cron/Echo.java) - Diagnostic task - prints its first parameter to the console.

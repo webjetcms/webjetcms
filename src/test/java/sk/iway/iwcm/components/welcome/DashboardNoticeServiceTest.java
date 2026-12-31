@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -171,6 +173,43 @@ class DashboardNoticeServiceTest {
             assertFalse(notices.get(0).containsKey("action"));
             assertFalse(notices.get(0).containsKey("bodyHtml"));
             verify(devices).getActiveEvents(user);
+        }
+    }
+
+    /** Device emails need a trusted admin URL even when password recovery uses a custom method. */
+    @ParameterizedTest
+    @CsvSource({
+        "true,  true,  portal.example.test, example.Custom.reset, true",
+        "true,  true,  portal.example.test, '',                   true",
+        "true,  true,  cms.example.test,    example.Custom.reset, false",
+        "true,  false, portal.example.test, example.Custom.reset, false",
+        "false, true,  portal.example.test, example.Custom.reset, false"
+    })
+    void warnsAboutUnavailableDeviceEmail(boolean canConfigure, boolean detectionEnabled, String host, String resetMethod, boolean expected) {
+        var user = mock(Identity.class);
+        when(user.isAdmin()).thenReturn(true);
+        when(user.isEnabledItem("menuConfig")).thenReturn(canConfigure);
+        var request = new MockHttpServletRequest();
+        request.setServerName(host);
+        var prop = mock(Prop.class);
+        when(prop.getText(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+        try (var constants = mockStatic(Constants.class);
+             var properties = mockStatic(Prop.class);
+             var files = mockConstruction(IwcmFile.class)) {
+            properties.when(() -> Prop.getInstance(request)).thenReturn(prop);
+            constants.when(Constants::getServletContext).thenReturn(request.getServletContext());
+            constants.when(() -> Constants.getBoolean("statWebJET7Converted")).thenReturn(true);
+            constants.when(() -> Constants.getBoolean("adminNewDeviceDetectionEnabled")).thenReturn(detectionEnabled);
+            constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example.test");
+            constants.when(() -> Constants.getString("sendPasswordMethod")).thenReturn(resetMethod);
+
+            var notices = new DashboardNoticeService(mock(UserDetailsRepository.class), mock(AdminDeviceService.class)).load(user, request);
+            assertEquals(expected ? 1 : 0, notices.size());
+            if (expected) {
+                assertEquals("deviceEmail", notices.get(0).get("id"));
+                assertEquals("warning", notices.get(0).get("severity"));
+                assertEquals("overview.deviceEmail.warning", notices.get(0).get("description"));
+            }
         }
     }
 

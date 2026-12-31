@@ -140,7 +140,12 @@ Scenario('testovanie aplikácie - Posobiva prezentacii', async ({ I, DT, DTE, Ap
         I.click( locate(".DTE_Field_Type_elfinder").find("button") );
         I.waitForVisible("#modalIframeIframeElement", 5);
         I.switchTo("#modalIframeIframeElement", 5);
-        I.fillField("#file" , "/images/gallery/test-vela-foto/dsc04082.jpeg");
+        // elFinder releases its letter and digit shortcuts on a click outside the file list.
+        I.waitForVisible('#finder .elfinder-cwd', 10);
+        I.clickCss('#file');
+        const imagePath = '/images/gallery/test-vela-foto/dsc04082.jpeg';
+        I.fillField('#file', imagePath);
+        I.seeInField('#file', imagePath);
 
         // Back to iframe
         I.switchTo();

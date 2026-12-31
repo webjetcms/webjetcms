@@ -13,11 +13,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.test.BaseWebjetTest;
 
 /**
  * Verifies validation performed by the administrative upload conflict endpoints.
  */
-class AdminUploadControllerTest {
+class AdminUploadControllerTest extends BaseWebjetTest {
 
     /**
      * Verifies that overwrite and keep-both operations reject destinations outside approved upload roots.

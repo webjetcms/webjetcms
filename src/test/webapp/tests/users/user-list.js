@@ -476,10 +476,10 @@ Scenario('Test import incorrect data', ({ I, DT}) => {
      I.say("CHECK returned error");
      I.waitForElement("#toast-container-webjet");
      I.seeElement( locate("div.toast-title").withText("Chyba") );
-     I.seeElement( locate("div.toast-message").withText("Riadok 1: firstName - EMPTY - Povinné pole. Zadajte aspoň jeden znak.") );
-     I.seeElement( locate("div.toast-message").withText("Riadok 2: email - testIsnai123@interway - Nesprávna emailová adresa. Zadajte email vo formáte meno@domena.") );
-     I.seeElement( locate("div.toast-message").withText("Riadok 3: email - tes125*$as. - Nesprávna emailová adresa. Zadajte email vo formáte meno@domena.") );
-     I.seeElement( locate("div.toast-message").withText("Riadok 4: email -  - Povinné pole. Zadajte aspoň jeden znak.") );
+     I.seeElement( locate("div.toast-message").withText("Riadok 2: firstName - EMPTY - Povinné pole. Zadajte aspoň jeden znak.") );
+     I.seeElement( locate("div.toast-message").withText("Riadok 3: email - testIsnai123@interway - Nesprávna emailová adresa. Zadajte email vo formáte meno@domena.") );
+     I.seeElement( locate("div.toast-message").withText("Riadok 4: email - tes125*$as. - Nesprávna emailová adresa. Zadajte email vo formáte meno@domena.") );
+     I.seeElement( locate("div.toast-message").withText("Riadok 5: email -  - Povinné pole. Zadajte aspoň jeden znak.") );
 
      checkWrongEmails(I, DT);
 });

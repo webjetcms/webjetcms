@@ -457,6 +457,8 @@ public class PathFilter implements Filter
 				}
 			}
 
+            sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.receiveCookies(req, res);
+
             ///// SPRING INTEGRACIA
             // ak sa nezacina na /spring (aby sa to necyklilo) a ak je to url ktoru pozna spring, forwardne to na spring servlet
             if (!aliasedProtectedFile && dynamicForwards!=null && !dynamicForwards.isEmpty())
@@ -852,9 +854,7 @@ public class PathFilter implements Filter
 					res.setDateHeader("Expires",0);
 					res.setHeader("Cache-Control","no-Cache");
 
-					Logger.debug(PathFilter.class, "Forwarding: "+path+".jsp");
-
-					forwardSafely(path+".jsp", req, res);
+					forwardJspAlias(path+".jsp", req, res);
 					return;
 				}
 			}
@@ -1201,22 +1201,6 @@ public class PathFilter implements Filter
 					return;
 				}
 			}*/
-			if (!servletServesFile && (path.endsWith(".php") || path.endsWith(".asp")))
-			{
-				//skus najst JSP verziu stranky
-				String jspPath = path.substring(0, path.length() - 4) + ".jsp";
-				File jspFile = new File(Tools.getRealPath(jspPath));
-				if (jspFile.exists())
-				{
-					forwardSafely(jspPath, req, res);
-					if (timer != null)
-					{
-						timer.diff("   Path filter - chain, path: " + path);
-						DBPool.getInstance().logConnections();
-					}
-					return;
-				}
-			}
 			if (!servletServesFile && customPath != null && !S3Path.usesS3(filePath))
 			{
 				//skontroluj, ci pozadovany subor nie je custom
@@ -1473,7 +1457,6 @@ public class PathFilter implements Filter
 					}
 				}
 				//duplicitna kontrola, v ziadnom pripade nema zmysel pristupovat na komponenty s URL obsahujucim admin a tiez do statistiky
-				if (canAccess && path.contains("admin_answer.jsp")) return canAccess;
 				if (path.contains("admin"))
 				{
 					if (user != null && (path.contains("FCKeditor") || path.contains("/components/gallery/admin_gallery_popup.jsp") ||
@@ -1682,13 +1665,7 @@ public class PathFilter implements Filter
         {
             if (requireReferer) return false;
 
-            //vynimka pre elfinder download - /admin/elfinder-connector/?cmd=file&target=iwcm_2_L2ZpbGVzL3pfb19wcmlzcF9uYV9wb2hyZWJfcGRmLnBkZg_E_E&download=1&volumes=files
-            //nechcel som dat vynimku pre cely elfinder-connector, preto sa testuje parameter download
-            String path = PathFilter.getOrigPath(request);
-            if ("/admin/elfinder-connector/".equals(path) && "1".equals(request.getParameter("download")))
-            {
-                return true;
-            }
+            boolean isElfinder = "/admin/elfinder-connector/".equals(PathFilter.getOrigPath(request));
 
             //do slaka, MSIE posiela empty referer ked otvara popup okno, takze zial MSIE nebude pre GET poziadavky chranene
             String userAgent = request.getHeader("User-Agent");
@@ -1699,7 +1676,7 @@ public class PathFilter implements Filter
                 if (userAgent.contains("Trident/7.0")) isMsie = true;
             }
 
-            if  (isMsie==false && isXsrfCheckRequired(request))
+            if (isElfinder || (!isMsie && isXsrfCheckRequired(request)))
             {
                 Adminlog.add(Adminlog.TYPE_XSRF, "Possible XSRF attack, referer is empty", -1, -1);
                 return false;
@@ -1719,9 +1696,8 @@ public class PathFilter implements Filter
 		}
 		if (requireReferer && Tools.isEmpty(remoteReferrerServer)) return false;
 
-		for(String trustedReferrer : trustedXsrfReferers.split(","))
+		for(String trustedReferrer : getXsrfReferers(trustedXsrfReferers))
 		{
-			trustedReferrer = trustedReferrer.trim();
 			if(trustedReferrer.equalsIgnoreCase(Constants.SERVER_NAME_MACRO))
 			{
 				trustedReferrer = Tools.getServerName(request, false);
@@ -1742,6 +1718,19 @@ public class PathFilter implements Filter
 		Adminlog.add(Adminlog.TYPE_XSRF, "Possible XSRF attack from: " + remoteReferrer, -1, -1);
 
 		return false;
+	}
+
+	// Expand only the two legacy defaults without changing the stored configuration.
+	private static List<String> getXsrfReferers(String configured)
+	{
+		List<String> referers = new ArrayList<>();
+		for (String referer : Tools.getTokens(configured, ",", true))
+		{
+			if ("%pixlr.com".equalsIgnoreCase(referer)) referers.addAll(Constants.XSRF_PIXLR_REFERERS);
+			else if ("%.google.%".equalsIgnoreCase(referer)) referers.addAll(Constants.XSRF_GOOGLE_REFERERS);
+			else referers.add(referer);
+		}
+		return referers;
 	}
 
 	/**
@@ -2007,6 +1996,9 @@ public class PathFilter implements Filter
 		}
 
 		if (isAccesible) return false;
+
+		// A protected file can already have an attachment header when the login page is rendered.
+		if (res.containsHeader("Content-Disposition")) res.setHeader("Content-Disposition", "inline");
 
 		String pathQS = originalPath;
 		if (Tools.isNotEmpty(req.getQueryString())) pathQS = originalPath + "?" + req.getQueryString();
@@ -2911,6 +2903,18 @@ public class PathFilter implements Filter
 
 	private static void setCustomPath(String path) {
 		PathFilter.customPath = path;
+	}
+
+	// Apply the upload-root restriction to JSP aliases using both raw and decoded paths.
+	private static void forwardJspAlias(String jspPath, HttpServletRequest request, HttpServletResponse response) {
+		if (isJspFromStaticFiles(jspPath, request.getServletPath() + ".jsp")) {
+			Logger.debug(PathFilter.class, "Blocked JSP alias in static files directory, path=" + jspPath);
+			response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+			jspPath = "/404.jsp";
+		} else {
+			Logger.debug(PathFilter.class, "Forwarding: " + jspPath);
+		}
+		forwardSafely(jspPath, request, response);
 	}
 
 	/**

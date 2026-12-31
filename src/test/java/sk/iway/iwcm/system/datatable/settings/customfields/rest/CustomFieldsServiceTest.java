@@ -3,6 +3,7 @@ package sk.iway.iwcm.system.datatable.settings.customfields.rest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -13,11 +14,13 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +50,7 @@ import sk.iway.iwcm.system.datatable.settings.customfields.jpa.CustomFieldsSearc
 import sk.iway.iwcm.components.enumerations.model.EnumerationDataBean;
 import sk.iway.iwcm.components.enumerations.model.EnumerationTypeRepository;
 import sk.iway.iwcm.system.datatable.settings.fields.rest.FieldsSettingsService;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Tests custom-field lookup, optional translation fallback and shared class suggestions.
@@ -66,10 +70,9 @@ class CustomFieldsServiceTest {
         CustomFieldsEntity globalField = folderField("text", "Global folder field");
         CustomFieldsEntity specificField = folderField(type, "Specific folder field");
         CustomFieldsRepository repository = mock(CustomFieldsRepository.class);
-        when(repository.findAllGlobalCustomFields(GroupDetails.class.getName(), CURRENT_DOMAIN_ID))
-            .thenReturn(List.of(globalField));
-        when(repository.findAllByClassNameAndEntityId(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID))
-            .thenAnswer(invocation -> groupId > 0 ? new ArrayList<>(List.of(specificField)) : new ArrayList<>());
+        specificField.setEntityId((long) groupId);
+        when(repository.findAllCandidates(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID))
+            .thenReturn(groupId > 0 ? List.of(globalField, specificField) : List.of(globalField));
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
         when(prop.getText(anyString(), anyBoolean(), anyBoolean()))
@@ -120,8 +123,7 @@ class CustomFieldsServiceTest {
             controller.validateEditorForCustomFields(null, request, null, errors, (long) groupId, group);
             assertFalse(errors.hasErrors(), "Missing required custom fields must not block deletion");
 
-            verify(repository, atLeastOnce()).findAllGlobalCustomFields(GroupDetails.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository, atLeastOnce()).findAllByClassNameAndEntityId(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID);
+            verify(repository, atLeastOnce()).findAllCandidates(GroupDetails.class.getName(), (long) groupId, CURRENT_DOMAIN_ID);
             logger.verifyNoInteractions();
         }
     }
@@ -135,6 +137,72 @@ class CustomFieldsServiceTest {
         field.setLabel(label);
         field.setRequired(true);
         return field;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void clearsSubmittedSettingsAndKeepsOmittedLengths(boolean importing) {
+        var controller = new CustomFieldsRestController(mock(CustomFieldsRepository.class), null, null);
+        var stored = folderField("text", "Original label");
+        stored.setTooltip("Old tooltip");
+        stored.setValue("text-100, warningLength-80");
+        CustomFieldsService.fromEntity(stored);
+
+        var mapper = JsonMapper.builder().build();
+        var submitted = mapper.readValue(importing
+            ? "{\"tooltip\":\"\",\"textWarningLength\":null}"
+            : "{\"tooltip\":\"\",\"textMaxLength\":\"\"}", CustomFieldsEntity.class);
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS)) {
+            tools.when(() -> Tools.getSpringBean("fieldsSettingsService", FieldsSettingsService.class)).thenReturn(null);
+            if (importing) {
+                ReflectionTestUtils.invokeMethod(controller, "setImporting", true);
+                ReflectionTestUtils.invokeMethod(controller, "setImportedColumns", Set.of("tooltip", "textWarningLength"));
+            }
+            controller.copyEntityIntoOriginal(submitted, stored);
+            assertEquals("", stored.getTooltip());
+            assertEquals(importing ? "text-100" : "text, warningLength-80", CustomFieldsService.toEntity(stored).getValue());
+            assertEquals("Original label", stored.getLabel());
+        } finally {
+            ReflectionTestUtils.invokeMethod(controller, "clearThreadData");
+        }
+    }
+
+    @Test
+    void installationRulesIgnoreCaseForNewAndExistingNames() {
+        var field = folderField("text", "Shop field");
+        field.setInstallName(" Shop ");
+        assertEquals("shop", field.getInstallName());
+        // JPA loads the persisted field directly, including names saved before normalization.
+        ReflectionTestUtils.setField(field, "installName", "Shop");
+        var repository = mock(CustomFieldsRepository.class);
+        var context = new CustomFieldsSearchDto(GroupDetails.class.getName(), ENTITY_ID);
+        when(repository.findAllCandidates(context.getClassName(), ENTITY_ID, CURRENT_DOMAIN_ID)).thenReturn(List.of(field));
+        try (var tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
+                var constants = mockStatic(Constants.class);
+                var cloud = mockStatic(CloudToolsForCore.class)) {
+            tools.when(() -> Tools.getSpringBean("customFieldsRepository", CustomFieldsRepository.class)).thenReturn(repository);
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(CURRENT_DOMAIN_ID);
+            constants.when(Constants::getInstallName).thenReturn("SHOP", "another");
+            assertEquals(List.of(field), CustomFieldsService.getCustomFields(context, null));
+            assertTrue(CustomFieldsService.getCustomFields(context, null).isEmpty());
+        }
+    }
+
+    @Test
+    void directSaveRejectsAnExistingRuleWithDifferentCapitalization() {
+        var repository = mock(CustomFieldsRepository.class);
+        var controller = spy(new CustomFieldsRestController(repository, null, null));
+        var prop = mock(Prop.class);
+        doReturn(prop).when(controller).getProp();
+        when(prop.getText("settings.custom-fields.duplicity-err")).thenReturn("Duplicate rule");
+        var field = folderField("text", "Shop field");
+        field.setInstallName("SHOP");
+        try (var cloud = mockStatic(CloudToolsForCore.class)) {
+            cloud.when(CloudToolsForCore::getDomainId).thenReturn(CURRENT_DOMAIN_ID);
+            when(repository.findOtherInstallNames(field.getClassName(), "A", 0L, null, 0L, 0L, CURRENT_DOMAIN_ID, -1L))
+                .thenReturn(List.of("Shop"));
+            assertEquals("Duplicate rule", assertThrows(RuntimeException.class, () -> controller.insertItem(field)).getMessage());
+        }
     }
 
     /** Verifies that an unexpected object produces one warning and debug lookup diagnostics. */
@@ -216,8 +284,7 @@ class CustomFieldsServiceTest {
     @Test
     void usesResolvedDomainForRuntimeLookup() {
         CustomFieldsRepository repository = mock(CustomFieldsRepository.class);
-        when(repository.findAllGlobalCustomFields(anyString(), anyInt())).thenReturn(List.of());
-        when(repository.findAllByClassNameAndEntityId(anyString(), anyLong(), anyInt()))
+        when(repository.findAllCandidates(anyString(), anyLong(), anyInt()))
             .thenAnswer(invocation -> new ArrayList<CustomFieldsEntity>());
 
         try (MockedStatic<Tools> tools = mockStatic(Tools.class, CALLS_REAL_METHODS);
@@ -241,12 +308,9 @@ class CustomFieldsServiceTest {
             assertTrue(enumerationFields.isEmpty(), "The mocked enumeration lookup must return an empty result");
             assertTrue(regularFields.isEmpty(), "The mocked regular lookup must return an empty result");
             assertTrue(templateFields.isEmpty(), "The mocked template lookup must return an empty result");
-            verify(repository).findAllGlobalCustomFields(EnumerationDataBean.class.getName(), COMMON_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(EnumerationDataBean.class.getName(), ENTITY_ID, COMMON_DOMAIN_ID);
-            verify(repository).findAllGlobalCustomFields(CustomFieldsEntity.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(CustomFieldsEntity.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
-            verify(repository).findAllGlobalCustomFields(TemplateDetails.class.getName(), CURRENT_DOMAIN_ID);
-            verify(repository).findAllByClassNameAndEntityId(TemplateDetails.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
+            verify(repository).findAllCandidates(EnumerationDataBean.class.getName(), ENTITY_ID, COMMON_DOMAIN_ID);
+            verify(repository).findAllCandidates(CustomFieldsEntity.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
+            verify(repository).findAllCandidates(TemplateDetails.class.getName(), ENTITY_ID, CURRENT_DOMAIN_ID);
             logger.verifyNoInteractions();
         }
     }

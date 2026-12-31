@@ -85,16 +85,25 @@ Uzly clusteru mohou sdílet nahrané obrázky a soubory přes síťový souborov
 
 #### NFS – síťový souborový systém
 
-WebJET CMS standardně ukládá nahrané soubory na disk. V clusteru připojte ke všem uzlům, které soubory používají, stejný síťový souborový systém. V konfigurační proměnné `cloudStaticFilesDir` nastavte cestu k připojenému úložišti s lomítkem na konci, například `/mnt/cluster/static-files/`. Když redaktor nahraje obrázek přes administrační uzel, každý veřejný uzel jej může načíst ze stejného místa.
+WebJET CMS standardně ukládá nahrané soubory na disk. V clusteru připojte ke všem uzlům, které soubory používají, stejný síťový souborový systém. Když redaktor nahraje obrázek přes administrační uzel, každý veřejný uzel jej může načíst ze stejného místa.
+
+Na všech uzlech nastavte `enableStaticFilesExternalDir=true` a v proměnné `cloudStaticFilesDir` zadejte cestu k připojenému úložišti s lomítkem na konci, například `/mnt/cluster/static-files/`. Toto nastavení oddělí podle domény i [údaje aplikací](#oddělení-údajů-domén) včetně záznamů historie souborů.
 
 Při správě více domén (`multiDomainEnabled=true`) má každá doména vlastní složky `/files` a `/images`. Složka `/shared` používají domény společně. Pro domény `www.example.org` a `www.example.net` vypadá standardní uspořádání na disku takto.
 
 ```text
 /mnt/cluster/static-files/
+├── WEB-INF/
+│   └── tmp/
+│       └── sync-export/
 ├── example.org/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 ├── example.net/
+│   ├── WEB-INF/
+│   │   └── libfilehistory/
 │   ├── files/
 │   └── images/
 └── shared/
@@ -103,6 +112,14 @@ Při správě více domén (`multiDomainEnabled=true`) má každá doména vlast
 ```
 
 Na obou doménách tedy může být pod URL `/images/logo.png` jiné logo. URL `/shared/cennik.pdf` na obou doménách zpřístupňuje stejný soubor. První `shared` v cestě na disku označuje společný prostor domén, druhé odpovídá složce `/shared` v URL.
+
+Při zapnutém verzování (`iwfs_useVersioning=true`) a výchozím `fileHistoryPath` má každá doména vlastní [historii souborů](../redactor/files/fbrowser/README.md#historie-souborů) v `WEB-INF/libfilehistory/`. Při zálohování domény zahrňte i tuto složku.
+
+Při správě více domén musí také úloha na pozadí před zápisem souboru určit doménu. Pokud doména chybí, WebJET CMS neuloží historickou verzi do externího úložiště a zapíše chybu do logu.
+
+Ve výchozím `syncExportStorageDir=auto` používají všechny uzly i domény společný adresář `WEB-INF/tmp/sync-export/` přímo pod globálním `cloudStaticFilesDir`. Toto [úložiště importů, exportů a historie obnovy](../redactor/webpages/import-export.md#Úložiště-exportů-a-obnovy) nezpřístupňujte přes HTTP.
+
+Ve výchozím `luceneIndexDir=auto` má každý uzel pod globálním `cloudStaticFilesDir` vlastní [index Lucene](../redactor/apps/search/README.md#Úložiště-indexu-lucene). Například uzel `node1` používá `WEB-INF/lucene_index/node1/` a uzel `node2` používá `WEB-INF/lucene_index/node2/`. Všechny domény jednoho uzlu používají tentýž index.
 
 Instalace s názvem `cloud` člení cestu i podle prvních tří znaků domény (například `e/x/a/example.org/`). Při vypnuté správě více domén se používá složka `defaulthost`. Související nastavení včetně `enableStaticFilesExternalDir` popisuje [Správa více domén](../frontend/setup/README.md#zpráva-více-domén).
 

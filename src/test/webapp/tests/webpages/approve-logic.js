@@ -89,7 +89,7 @@ Scenario('creating/editing pages that need to be approved - logic', async ({I, D
     await TempMail.login(tester2Email);
     await TempMail.openLatestEmail();
     I.see("Stránka schválená: "+pageNameA);
-    I.see("Suhlasim");
+    await TempMail.withinContent(() => I.see("Suhlasim"));
     await TempMail.deleteCurrentEmail();
 
     I.amOnPage(awaitingApproveFolderLink);
@@ -162,7 +162,7 @@ Scenario('creating/editing pages that need to be approved - logic', async ({I, D
     await TempMail.login(tester2Email);
     await TempMail.openLatestEmail();
     I.see("Pripomienkovanie web stránky: "+pageNameA);
-    I.see("Zamietam");
+    await TempMail.withinContent(() => I.see("Zamietam"));
     await TempMail.deleteCurrentEmail();
 
     I.amOnPage(awaitingApproveFolderLink);

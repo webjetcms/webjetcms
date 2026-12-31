@@ -1,147 +1,55 @@
 <%@ taglib prefix="iwcm" uri="/WEB-INF/iwcm.tld"%><iwcm:checkLogon admin="true" perms="cmp_sync"/>
-<%@page import="sk.iway.iwcm.FileTools"%>
-<%@page import="org.json.JSONArray"%>
-<%@page import="sk.iway.iwcm.io.IwcmInputStream"%>
-<%@page import="java.nio.charset.Charset"%>
-<%@page import="org.apache.commons.io.IOUtils"%>
-<%@page import="java.io.StringWriter"%>
-<%@page import="java.util.ArrayList"%>
-<%@page import="java.util.List"%>
-<%@page import="sk.iway.iwcm.components.ImportExport"%>
-<%@page import="sk.iway.iwcm.io.IwcmFile"%>
+<%@page pageEncoding="utf-8"%>
+<%@page import="sk.iway.iwcm.Encoding"%>
+<%@page import="sk.iway.iwcm.Identity"%>
 <%@page import="sk.iway.iwcm.Tools"%>
-<% sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/html"); %>
-<%@ page pageEncoding="utf-8"%>
-
-<%!
-void deleteBackup(IwcmFile json,IwcmFile dir, JspWriter out)
-{
-	try
-	{
-		json.delete();
-		FileTools.deleteDirTree(dir);
-		out.print("<br>Rollback skončil, vymazanie zálohy prebehlo úspešne.");
-	}
-	catch(Exception e)
-	{
-		sk.iway.iwcm.Logger.error(e);
-		try{out.print("<br>Rollback skončil, vymazanie zálohy sa nepodarilo.");}
-		catch(Exception ex){}
-	}
-}
-%>
-
+<%@page import="sk.iway.iwcm.i18n.Prop"%>
+<%@page import="sk.iway.iwcm.sync.export.SyncFileRollback"%>
+<%@page import="sk.iway.iwcm.system.stripes.CSRF"%>
+<%@page import="sk.iway.iwcm.users.UsersDB"%>
 <%
-String path = Tools.getParameter(request, "rollback");
-if(Tools.isEmpty(path))
+Encoding.setResponseEnc(request, response, "text/html");
+Identity user = UsersDB.getCurrentUser(session);
+if (!SyncFileRollback.canRestore(user) || !"POST".equals(request.getMethod()) || !CSRF.verifyTokenAndDeleteIt(request))
 {
-	out.print("Rollback verzia nebola zvolená.");
+	response.sendError(403);
+	return;
+}
+CSRF.writeCsrfTokenInputFiled(session, out);
+%>
+<script>
+	if (window.frameElement?.name === "log_iframe") {
+		parent.document.forms.rollbackFilesForm.elements.__token.value = document.querySelector("input[name=__token]").value;
+	}
+</script>
+<%
+
+String version = Tools.getParameter(request, "rollback");
+Prop prop = Prop.getInstance(request);
+if (Tools.isEmpty(version))
+{
+	out.print(prop.getText("components.rollback_web_pages.noSelected"));
 	return;
 }
 
-IwcmFile dir = IwcmFile.fromVirtualPath(path);
-IwcmFile json = IwcmFile.fromVirtualPath(path + ".json");
-
-List<IwcmFile> filesToRollback = new ArrayList<IwcmFile>();
-List<IwcmFile> filesToDelete = new ArrayList<IwcmFile>();
-
-if(dir.exists())
+try
 {
-	filesToRollback = ImportExport.getFiles(dir, null, null, null);
+	SyncFileRollback.Result result = SyncFileRollback.restore(user, version);
+	if (result == null)
+	{
+		out.print(prop.getText("components.rollback_web_pages.noExist"));
+		return;
+	}
+	if (result.restored() > 0)
+		out.print("<br>Nahradenie súborov prebehlo bez problémov. Počet súborov: " + result.restored() + "<br>");
+	if (result.deleted() > 0)
+		out.print("<br>Vymazanie súborov prebehlo bez problémov. Počet súborov: " + result.deleted() + "<br>");
+	out.print("<br>Rollback skončil, vymazanie zálohy prebehlo úspešne.");
 }
-if(json.exists())
+catch (Exception e)
 {
-	StringWriter writer = new StringWriter();
-	IwcmInputStream in = new IwcmInputStream(json);
-	IOUtils.copy(in, writer, Charset.forName("UTF-8"));
-	if(in!=null)
-		in.close();
-	JSONArray snapshot = new JSONArray(writer.toString());
-
-	for(int i=0; i<snapshot.length(); i++)
-	{
-		filesToDelete.add(IwcmFile.fromVirtualPath(snapshot.getJSONObject(i).get("path").toString()));
-	}
+	sk.iway.iwcm.Logger.error(e);
+	out.print(prop.getText("components.sync.export-import.rollbackFailed"));
 }
-
-if(filesToRollback.size()<1 && filesToDelete.size()<1)
-{
-	out.print("Žiadne súbory pre rollback.");
-	deleteBackup(json, dir, out);
-	return;
-}
-
-int failedToRollback = 0;
-int failedToDelete = 0;
-
-int scrollIndex = 0;
-for(IwcmFile f : filesToRollback)
-{
-	IwcmFile dest = IwcmFile.fromVirtualPath(f.getVirtualPath().substring(path.length()));
-	try
-	{
-		FileTools.copyFile(f, dest);
-		out.print("Successfully rolled back: " + dest.getVirtualPath() + "<br>");
-	}
-	catch(Exception e)
-	{
-		sk.iway.iwcm.Logger.error(e);
-		out.print("<font color=\"red\">Failed to roll back: </font>" + dest.getVirtualPath() + "<br>");
-		failedToRollback++;
-	}
-
-	if (scrollIndex >= 15)
-	{
-		out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
-		scrollIndex = 0;
-	}
-	out.flush();
-	scrollIndex++;
-}
-
-for(IwcmFile f : filesToDelete)
-{
-	try
-	{
-		IwcmFile fParent = IwcmFile.fromVirtualPath(f.getVirtualParent());
-		f.delete();
-		if(fParent.listFiles().length==0)
-			fParent.delete();
-		out.print("Successfully deleted: " + f.getVirtualPath() + "<br>");
-	}
-	catch(Exception e)
-	{
-		sk.iway.iwcm.Logger.error(e);
-		out.print("<font color=\"red\">Failed to delete file or parent dir: </font>" + f.getVirtualPath() + "<br>");
-		failedToDelete++;
-	}
-
-	if (scrollIndex >= 15)
-	{
-		out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
-		scrollIndex = 0;
-	}
-	out.flush();
-	scrollIndex++;
-}
-
-if(filesToRollback.size()>0)
-{
-	if(failedToRollback==0)
-		out.print("<br>Nahradenie súborov prebehlo bez problémov. Počet súborov: " + filesToRollback.size() + "<br>");
-	else
-		out.print("<br>Niektoré súbory sa nepodarilo nahradiť. Počet nenahradených súborov: "+ failedToRollback +"<br>");
-}
-
-if(filesToDelete.size()>0)
-{
-	if(failedToDelete==0)
-		out.print("<br>Vymazanie súborov prebehlo bez problémov. Počet súborov: " + filesToDelete.size() + "<br>");
-	else
-		out.print("<br>Niektoré súbory sa nepodarilo vymazať. Počet nevymazanných súborov: "+ failedToDelete +"<br>");
-}
-
-deleteBackup(json, dir, out);
-
 out.print("<script language='javascript'>window.scrollBy(0,1000);</script>");
 %>

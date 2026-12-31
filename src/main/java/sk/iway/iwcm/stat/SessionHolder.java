@@ -140,10 +140,6 @@ public class SessionHolder
 				&& (lastURL.startsWith("/admin/statchartnew.do") || lastURL.startsWith("/admin/statchart.do")))
 			return true;
 
-		// multiupload robi cachre machre so session, radsej vynechavam
-		if (lastURL != null && lastURL.startsWith("/admin/multiplefileupload.do"))
-			return true;
-
 		boolean newSession = false;
 		SessionDetails det = get(sessionId);
 

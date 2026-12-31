@@ -15,18 +15,20 @@ import java.util.regex.Pattern;
 import org.apache.commons.io.FilenameUtils;
 import org.springframework.util.FileSystemUtils;
 
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.components.file_archiv.FileArchivatorBean;
 import sk.iway.iwcm.sync.ExportXmlReader;
 import sk.iway.iwcm.system.zip.ZipEntry;
 import sk.iway.iwcm.system.zip.ZipInputStream;
 
-/** Page, configuration and File Archive import workspaces in the private storage shared by the cluster. */
+/** Import workspaces in the private storage shared by the cluster. */
 public final class SyncImportStorage {
     private static final String CONFIG_PREFIX = "import-config-";
     private static final String ARCHIVE_PREFIX = "import-archive-d";
+    private static final String FILES_PREFIX = "import-files-";
     public static final String FILE_ARCHIVE_XML = "file_archiv_export_objects.xml";
-    static final Pattern DIRECTORY_NAME = Pattern.compile("(?:import-d[0-9]+-g[0-9]+-|" + CONFIG_PREFIX + "|"
+    static final Pattern DIRECTORY_NAME = Pattern.compile("(?:import-d[0-9]+-g[0-9]+-|" + CONFIG_PREFIX + "|" + FILES_PREFIX + "|"
             + ARCHIVE_PREFIX + "[0-9]+-u[0-9]+-)" + SyncExportStorage.UUID_PATTERN.pattern());
 
     private SyncImportStorage() {}
@@ -38,6 +40,15 @@ public final class SyncImportStorage {
     private static Path createWorkspace(Path directory) throws IOException {
         Files.createDirectories(directory.getParent());
         return Files.createDirectory(directory);
+    }
+
+    /** Resolves a file synchronization workspace using the UUID held in the administrator's session. */
+    public static Path fileImportDirectory(UUID importId) throws IOException {
+        return SyncExportStorage.storageRoot().resolve(FILES_PREFIX + importId.toString());
+    }
+
+    public static Path createFileImport(UUID importId) throws IOException {
+        return createWorkspace(fileImportDirectory(importId));
     }
 
     private static boolean canImportConfiguration(Identity user) {
@@ -87,7 +98,7 @@ public final class SyncImportStorage {
         if (user == null || user.getUserId() < 1 || !user.isAdmin() || !user.isEnabledItem("menuFileArchivImportFiles")) {
             throw new AccessDeniedException("File Archive import");
         }
-        return SyncExportStorage.storageRoot().resolve(ARCHIVE_PREFIX + SyncExportStorage.fileArchiveDomainId()
+        return SyncExportStorage.storageRoot().resolve(ARCHIVE_PREFIX + SyncExportStorage.fileDomainId()
                 + "-u" + user.getUserId() + "-" + importId);
     }
 
@@ -128,12 +139,8 @@ public final class SyncImportStorage {
         Path workspace = createWorkspace(directory);
         try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                Path relative = Path.of(entry.getName()).normalize();
-                if (relative.getRoot() != null || relative.startsWith("..")) {
-                    throw new IOException("Invalid path in ZIP import");
-                }
-                Path target = workspace.resolve(relative);
+            while ((entry = zip.getNextEntryForExtraction()) != null) {
+                Path target = FileTools.resolveArchiveEntry(workspace.toFile(), entry.getNameForExtraction()).toPath();
                 if (entry.isDirectory()) {
                     Files.createDirectories(target);
                 } else {

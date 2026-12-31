@@ -1618,13 +1618,15 @@ public class Tools
 	}
 
 	/**
-	 * Vrati URL vratane pripadnych parametrov (okrem docid)
-	 * @param request
-	 * @return
+	 * Builds a link to the current page, retaining its document ID for docid-based URLs
+	 * and preserving the order of repeated parameter values.
+	 * @param request current request
+	 * @param skipNames additional request parameters to omit when appending the query, or {@code null}
+	 * @return the path with URL-encoded parameters separated by {@code &amp;}
 	 */
 	public static String getBaseLink(HttpServletRequest request, String[] skipNames)
 	{
-		String baseLink = PathFilter.getOrigPath(request);
+		String baseLink = PathFilter.getOrigPathDocId(request);
 		Enumeration<String> parameters = request.getParameterNames();
 		while (parameters.hasMoreElements())
 		{
@@ -1645,11 +1647,11 @@ public class Tools
 		   }
 		   if (skipParam) continue;
 
-		   String[] values = request.getParameterValues(name);
-		   for (int i=0; i<values.length; i++)
+		   String encodedName = URLEncode(name);
+		   for (String value : request.getParameterValues(name))
 		   {
-			   String value = ResponseUtils.filter(values[i]);
-			   baseLink = addParameterToUrl(baseLink, name, value);
+			   String encodedValue = URLEncode(value);
+			   baseLink = addParametersToUrl(baseLink, encodedName + "=" + encodedValue);
 		   }
 		}
 		return baseLink;
@@ -3116,31 +3118,31 @@ public class Tools
 	}
 
 	/**
-	 * Prints JSON to JspWriter, if callback is not null, it will print JSONP with callback as a function name
-	 * @param out JspWriter
-	 * @param json JSONArray with news
-	 * @param callback name of callback you want to call with json as a parameter
-	 * @throws JSONException
-	 * @throws IOException
+	 * Delegates legacy JSONP output to {@link JsonTools#printJSON(JspWriter, JSONArray, String)}.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @param callback trusted function name for a legacy client
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 * @deprecated Use {@link JsonTools#printJSON(JspWriter, JSONArray)} to return plain JSON.
 	 */
+	@Deprecated
 	public static void printJSON(JspWriter out, JSONArray json, String callback) throws JSONException, IOException {
-		if (callback == null) {
-			out.println(Tools.getJsonUnsafe(json.toString(4)));
-		} else {
-			out.println(callback + "(" + Tools.getJsonUnsafe(json.toString(4)) + ");");
-		}
+		JsonTools.printJSON(out, json, callback);
 	}
 
-    /**
-     *
-     * @param out JspWriter
-     * @param json JSONArray with news
-     * @throws JSONException
-     * @throws IOException
-     */
-    public static void printJSON(JspWriter out, JSONArray json) throws JSONException, IOException {
-        printJSON(out, json, null);
-    }
+	/**
+	 * Delegates JSON output to {@link JsonTools#printJSON(JspWriter, JSONArray)}.
+	 *
+	 * @param out JSP response writer
+	 * @param json array to serialize
+	 * @throws JSONException if the array cannot be serialized
+	 * @throws IOException if writing the response fails
+	 */
+	public static void printJSON(JspWriter out, JSONArray json) throws JSONException, IOException {
+		JsonTools.printJSON(out, json);
+	}
 
     public static String getRequestURI(HttpServletRequest request) {
         return Tools.escapeHtml(request.getRequestURI());

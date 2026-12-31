@@ -91,7 +91,7 @@ Scenario('Email - unsubscribe without confirmation', async ({ I, Document, TempM
     await TempMail.login(randomName_3);
     TempMail.openLatestEmail();
 
-    I.click(locate(TempMail.getContentSelector() + ' a').withText('odhlásenie'));
+    await TempMail.withinContent(content => I.click(locate(content + ' a').withText('odhlásenie')));
     await Document.waitForTab();
     I.switchToNextTab();
 
@@ -112,7 +112,7 @@ Scenario('Email - unsubscribe with confirmation', async ({ I, Document, TempMail
     I.logout();
     await TempMail.login(randomName_4);
     TempMail.openLatestEmail();
-    I.click(locate( TempMail.getContentSelector() + ' a').withText('odhlásenie'));
+    await TempMail.withinContent(content => I.click(locate(content + ' a').withText('odhlásenie')));
     await Document.waitForTab();
     I.switchToNextTab();
     await Document.fixLocalhostUrl(baseUrl);
@@ -178,8 +178,11 @@ Scenario('Revert - remove autotest subscribers and set default unsubscribe text'
 async function handleTempMailSubmission(I, TempMail, login) {
     await TempMail.login(login);
     TempMail.openLatestEmail();
-    I.waitForElement( TempMail.getContentSelector() + ' a[href*="newsletter/odhlasenie"]', 10);
-    const url = await I.grabAttributeFrom(TempMail.getContentSelector() + ' a[href*="newsletter/odhlasenie"]', 'href');
+    const url = await TempMail.withinContent(async content => {
+        const link = content + ' a[href*="newsletter/odhlasenie"]';
+        await I.waitForElement(link, 10);
+        return I.grabAttributeFrom(link, 'href');
+    });
     I.amOnPage(url.replace("https", "http"));
 }
 

@@ -4188,6 +4188,18 @@
         <void method="add">
             <object class="sk.iway.iwcm.system.UpdateDBBean">
                 <void property="author"><string>codex</string></void>
+                <void property="date"><string>14.09.2026</string></void>
+                <void property="desc"><string>Statistics - inherited page measurement mode for templates and template groups</string></void>
+                <void property="mysql"><string>ALTER TABLE templates ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0; ALTER TABLE templates_group ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0, ADD COLUMN heatmap_container_selector VARCHAR(255); ALTER TABLE templates ADD heatmap_container_selector VARCHAR(255)</string></void>
+                <void property="mssql"><string>ALTER TABLE templates ADD statistics_mode INT NOT NULL DEFAULT 0; ALTER TABLE templates_group ADD statistics_mode INT NOT NULL DEFAULT 0, heatmap_container_selector NVARCHAR(255) NULL; ALTER TABLE templates ADD heatmap_container_selector NVARCHAR(255)</string></void>
+                <void property="oracle"><string>ALTER TABLE templates ADD (statistics_mode INTEGER DEFAULT 0 NOT NULL); ALTER TABLE templates_group ADD (statistics_mode INTEGER DEFAULT 0 NOT NULL, heatmap_container_selector VARCHAR2(255 CHAR)); ALTER TABLE templates ADD heatmap_container_selector VARCHAR2(255 CHAR)</string></void>
+                <void property="pgsql"><string>ALTER TABLE templates ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0; ALTER TABLE templates_group ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0, ADD COLUMN heatmap_container_selector VARCHAR(255); ALTER TABLE templates ADD heatmap_container_selector VARCHAR(255)</string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>codex</string></void>
                 <void property="date"><string>16.10.2026</string></void>
                 <void property="desc"><string>documents - server managed planned media state</string></void>
                 <void property="mysql"><string>ALTER TABLE documents ADD COLUMN planned_media_initialized TINYINT(1) NOT NULL DEFAULT 0;
@@ -4471,6 +4483,18 @@
 
         <void method="add">
             <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>sivan</string></void>
+                <void property="date"><string>09.11.2026</string></void>
+                <void property="desc"><string>Statistics - register heatmap tracking cookies</string></void>
+                <void property="mysql"><string>INSERT INTO cookies (cookie_id, domain_id, user_id, cookie_name, type, classification) SELECT 16, 1, -1, 'wj_hm_*', 'http', 'statisticke' WHERE NOT EXISTS (SELECT 1 FROM cookies WHERE cookie_id = 16);</string></void>
+                <void property="mssql"><string>INSERT INTO cookies (cookie_id, domain_id, user_id, cookie_name, type, classification) SELECT 16, 1, -1, 'wj_hm_*', 'http', 'statisticke' WHERE NOT EXISTS (SELECT 1 FROM cookies WHERE cookie_id = 16);</string></void>
+                <void property="oracle"><string>INSERT INTO cookies (cookie_id, domain_id, user_id, cookie_name, type, classification) SELECT 16, 1, -1, 'wj_hm_*', 'http', 'statisticke' FROM dual WHERE NOT EXISTS (SELECT 1 FROM cookies WHERE cookie_id = 16);</string></void>
+                <void property="pgsql"><string>INSERT INTO cookies (cookie_id, domain_id, user_id, cookie_name, type, classification) SELECT 16, 1, -1, 'wj_hm_*', 'http', 'statisticke' WHERE NOT EXISTS (SELECT 1 FROM cookies WHERE cookie_id = 16);</string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
                 <void property="author"><string>codex</string></void>
                 <void property="date"><string>09.11.2026</string></void>
                 <void property="desc"><string>ai_assistants - default CHAT_SEARCH assistants</string></void>
@@ -4642,6 +4666,38 @@
                 <void property="mssql"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
                 <void property="oracle"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
                 <void property="pgsql"><string>UPDATE crontab SET year='*' WHERE task='sk.iway.iwcm.system.ConfPreparedPublisher' AND year='2013'</string></void>
+            </object>
+        </void>
+
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>sivan</string></void>
+                <void property="date"><string>08.12.2026</string></void>
+                <void property="desc"><string>dt_customfields - template group and installation restrictions</string></void>
+                <void property="mysql"><string>
+                    ALTER TABLE dt_customfields ADD COLUMN templates_group_id INT NOT NULL DEFAULT 0, ADD COLUMN install_name VARCHAR(128) NOT NULL DEFAULT '';
+                    ALTER TABLE dt_customfields DROP INDEX uk_custom_fields_class_alpha_entity;
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    ALTER TABLE dt_customfields ADD CONSTRAINT uk_custom_fields_class_alpha_entity UNIQUE (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
+                <void property="mssql"><string>
+                    ALTER TABLE dt_customfields ADD templates_group_id INT NOT NULL DEFAULT 0, install_name NVARCHAR(128) NOT NULL DEFAULT '';
+                    ALTER TABLE dt_customfields DROP CONSTRAINT {CONSTRAIN:uk_custom_fields_class_alpha_entity};
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    ALTER TABLE dt_customfields ADD CONSTRAINT uk_custom_fields_class_alpha_entity UNIQUE (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
+                <void property="oracle"><string>
+                    ALTER TABLE dt_customfields ADD (templates_group_id INTEGER DEFAULT 0 NOT NULL, install_name NVARCHAR2(128));
+                    ALTER TABLE dt_customfields DROP CONSTRAINT {CONSTRAIN:class_name};
+                    UPDATE dt_customfields SET entity_id = NVL(entity_id, 0), bonus_entity_id = NVL(bonus_entity_id, 0);
+                    CREATE UNIQUE INDEX uk_cf_class_alpha_entity ON dt_customfields (class_name, alphabet, NVL(entity_id, 0), NVL(bonus_class_name, ' '), NVL(bonus_entity_id, 0), domain_id, templates_group_id, NVL(install_name, ' '));
+                </string></void>
+                <void property="pgsql"><string>
+                    ALTER TABLE dt_customfields ADD COLUMN templates_group_id INT NOT NULL DEFAULT 0, ADD COLUMN install_name VARCHAR(128) NOT NULL DEFAULT '';
+                    DROP INDEX uk_custom_fields_class_alpha_entity;
+                    UPDATE dt_customfields SET entity_id = COALESCE(entity_id, 0), bonus_entity_id = COALESCE(bonus_entity_id, 0), bonus_class_name = COALESCE(bonus_class_name, '');
+                    CREATE UNIQUE INDEX uk_custom_fields_class_alpha_entity ON dt_customfields (class_name, alphabet, entity_id, bonus_class_name, bonus_entity_id, domain_id, templates_group_id, install_name);
+                </string></void>
             </object>
         </void>
 

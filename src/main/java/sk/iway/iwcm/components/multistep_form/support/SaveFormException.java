@@ -31,6 +31,10 @@ public class SaveFormException extends Exception {
         return new SaveFormException(prop, "form_email_verification_processor.verify_code_max_attempts", null, true, null);
     }
 
+    public static SaveFormException emailDeliveryFailed(Prop prop) {
+        return new SaveFormException(prop, "checkform.emailNotSend", "emailNotSend", true, null);
+    }
+
     public final String getPublicMessageKey() {
         return publicMessageKey;
     }

@@ -22,6 +22,8 @@ import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.UserTools;
+import sk.iway.iwcm.components.gdpr.model.QuestionsAnswersBean;
 import sk.iway.iwcm.components.qa.jpa.QuestionsAnswersEntity;
 import sk.iway.iwcm.components.qa.rest.QuestionsAnswersService;
 import sk.iway.iwcm.doc.ShowDoc;
@@ -181,7 +183,8 @@ class QADBTest {
              var domain = mockStatic(CloudToolsForCore.class); var spam = mockStatic(SpamProtection.class);
              var captcha = mockStatic(Captcha.class); var audit = mockStatic(Adminlog.class);
              var mail = mockStatic(SendMail.class); var language = mockStatic(PageLng.class);
-             var props = mockStatic(Prop.class)) {
+             var props = mockStatic(Prop.class); var links = mockStatic(UserTools.class)) {
+            links.when(() -> UserTools.getTrustedBaseHref(request, true)).thenReturn("https://cms.example.invalid");
             db.when(() -> DBPool.getConnection(request)).thenReturn(connection);
             spam.when(() -> SpamProtection.canPost("qa", qa.getQuestion(), request)).thenReturn(true);
             captcha.when(() -> Captcha.validateResponse(request, null, "qa")).thenReturn(true);
@@ -204,7 +207,56 @@ class QADBTest {
             assertEquals(15, qa.getQaId());
             if (expectedRecipients.isEmpty()) mail.verifyNoInteractions();
             else mail.verify(() -> SendMail.send(eq("Visitor"), eq("visitor@example.invalid"), eq(expectedRecipients),
-                    anyString(), contains("id=15&hash=")));
+                    anyString(), contains("href='https://cms.example.invalid/apps/qa/admin/?id=15'")));
+        }
+    }
+
+    /** GDPR search opens the question in the standard editor. */
+    @Test
+    void gdprLinkUsesOnlyTheQuestionId() {
+        var question = new QuestionsAnswersBean();
+        question.setId(15);
+        question.setHash("moderation-code");
+        assertEquals("/apps/qa/admin/?id=15", question.getLink());
+    }
+
+    /** Only custom answer pages need the moderation code in the notification link. */
+    @ParameterizedTest
+    @CsvSource({
+        "'', https://cms.example.invalid/site, https://cms.example.invalid/site/apps/qa/admin/?id=15&amp;lng=sk",
+        "/apps/qa/admin/, https://cms.example.invalid/, https://cms.example.invalid/site/apps/qa/admin/?id=15&amp;lng=sk",
+        "/site/apps/qa/admin, https://cms.example.invalid/site/, https://cms.example.invalid/site/apps/qa/admin?id=15&amp;lng=sk",
+        "/apps/qa/admin/?group=5#answer, https://cms.example.invalid/site, https://cms.example.invalid/site/apps/qa/admin/?group=5&amp;id=15&amp;lng=sk#answer",
+        "/apps/qa/admin/, ,",
+        "https://cms.example.invalid/apps/qa/admin/, , https://cms.example.invalid/apps/qa/admin/?id=15&amp;lng=sk",
+        "/custom/answer.jsp?group=5#answer, , /custom/answer.jsp?group=5&amp;id=15&amp;hash=moderation-code&amp;lng=sk#answer"
+    })
+    void notificationLinkRespectsConfiguredAnswerPage(String configured, String baseHref, String expected) {
+        var request = new MockHttpServletRequest();
+        request.setContextPath("/site");
+        request.setParameter("lng", "sk");
+        var question = new QABean();
+        question.setQaId(15);
+        question.setHash("moderation-code");
+        String key = "sk.iway.iwcm.qa.AddAction.sendAdminMail.url";
+        try (var config = mockStatic(Constants.class); var mail = mockStatic(SendMail.class);
+             var language = mockStatic(PageLng.class); var props = mockStatic(Prop.class)) {
+            config.when(() -> Constants.getString("httpServerName")).thenReturn(baseHref);
+            config.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example.invalid");
+            config.when(() -> Constants.getString(key)).thenReturn(configured);
+            config.when(() -> Constants.getString(key, "/apps/qa/admin/")).thenCallRealMethod();
+            language.when(() -> PageLng.getUserLng(request)).thenReturn("sk");
+            var prop = mock(Prop.class);
+            props.when(() -> Prop.getInstance(any(), eq("sk"), eq(false))).thenReturn(prop);
+            when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
+
+            assertTrue(QADB.sendAdminMail(question, request));
+            if (expected == null) {
+                mail.verify(() -> SendMail.send(any(), any(), any(), anyString(), argThat(body ->
+                        body.contains("/site/apps/qa/admin/?id=15") && !body.contains("href=") && !body.contains("hash="))));
+            } else {
+                mail.verify(() -> SendMail.send(any(), any(), any(), anyString(), contains("href='" + expected + "'")));
+            }
         }
     }
 

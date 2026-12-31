@@ -58,6 +58,17 @@ CODECEPT_URL="http://demotest.webjetcms.sk" CODECEPT_SHOW=false npm run all
 
 **Poznámka:** v prohlížeči Firefox jsme měli problémy s rychlostí testů. Proto se pro tento prohlížeč v souboru ```codecept.conf.js``` nastaví proměnná ```autodeayEnabled``` na hodnotu ```true``` a aktivuje se doplněk ```autodelay```. Ten zpožďuje provedení funkcí ```amOnPage,click,forceClick``` o 200ms před a 300ms po zavolání příkazu. Také jsme identifikovali zvláštní chování prohlížeče, který pokud není na popředí tak testy z ničeho nic přestanou fungovat a zobrazuje nesmyslné chyby. Při jednorázovém spuštění testu se vždy test provedl korektně. Přisuzujeme to nějaké optimalizaci provádění JavaScript kódu v prohlížeči, když není aktivní. Při spuštění s nezobrazením prohlížeče je vše v pořádku, proto pro spuštění všech testů vždy používejte nastavení ```CODECEPT_SHOW=false```.
 
+### Jak najít zaseknutý scénář
+
+Při spuštění v CI nebo bez zobrazení prohlížeče (`CODECEPT_SHOW=false` nebo `HEADLESS=true`) vyhledejte v logu řádky s označením `[E2E]`. Monitor uvádí lokální čas počítače, na kterém běží testy, is posunem vůči UTC (např. `2026-12-29 22:54:13.125 +01:00`). Řádek `START` vznikne ještě před přihlášením v `Before`. Obsahuje název testu, cestu a pořadové číslo scénáře v souboru. Při testech `Data(...)` rozlišíte jednotlivé případy podle pořadového čísla.
+
+- **Po 15 sekundách** vypíše monitor `SLOW` s fází testu, názvem právě vykonávaného kroku a místem volání v kódu. Pokud test čeká mimo krok, údaj `last step` označuje poslední krok. Argumenty kroků ani vstupní data se do těchto hlášení nezapisují. Po skončení pomalé operace vypíše `FINISHED` nebo `FAILED` s trváním v milisekundách.
+- **Po 30 sekundách** čekání na odstranění mocků po scénáři vypíše CodeceptJS `TIMEOUT` s názvem `context.unrouteAll()` nebo `page.unrouteAll()`. Limit je společný pro všechny kontexty a stránky. Výsledek dokončeného scénáře se nemění. Další scénář obdrží nový prohlížeč.
+- **Po 360 sekundách** ve výchozím nastavení ukončí CodeceptJS čekající krok s chybou. Pokud prohlížeč odpovídá, testování může pokračovat dalším scénářem. Kratší čekání nastavená v testu platí i nadále.
+- **Po 15 minutách** od začátku scénáře včetně přípravy a čištění vypíše nezávislé vlákno `TIMEOUT`. Při běžném spuštění ukončí CodeceptJS s kódem `124`. Pokud hlavní vlákno nereaguje ani po dalších 5 sekundách, monitor vynutí ukončení procesu. Při takovém ukončení mohou chybět výsledky rozjetého scénáře v Alluru a nemusí se provést následující čistící scénáře.
+
+Limity kroků a scénářů nastavíte v `src/test/webapp/codecept.conf.js` v doplňcích `stepTimeout` a `e2eWatchdog`. Při ladění přes `pauseOnFail`, s parametrem `--no-timeouts`, při generování snímků obrazovky a při nahrávání videa je monitor vypnutý. Limit na odstranění mocků platí i tehdy. Změnit jej můžete ve stejném souboru nastavením `helpers.CustomWebjetHelper.routeCleanupTimeout` v milisekundách.
+
 ### Testy JavaScript funkcí a komponentů
 
 Soubory `src/test/webapp/helpers/*.test.js` používá vestavěný testovací nástroj Node.js (`node:test`). Ověřují jednotlivé funkce a komponenty, například chování JSON editoru. Doplňují E2E testy v `tests/**/*.js`, které ověřují celé uživatelské postupy ve spuštěném WebJET CMS. Příkaz `npm run all` zahrnuje také helper testy prostřednictvím CodeceptJS scénářů v `tests/helpers/node-tests.js`.

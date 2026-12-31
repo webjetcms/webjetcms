@@ -82,12 +82,14 @@ class LegacyConfigurationReadSecurityTest {
         keep(Mockito.mockConstruction(AuditEntityListener.class, (mock, context) -> { throw forbidden("audit construction"); }));
         keep(Mockito.mockStatic(Constants.class, call -> switch (call.getMethod().getName()) {
             case "getStringExecuteMacro" -> {
-                if ("syncExportStorageDir".equals(call.getArgument(0))) yield fs.toString();
                 assertEquals("configEnabledKeys", call.getArgument(0));
                 yield prefix;
             }
-            case "getString" -> "XMLDecoderAllowedClasses".equals(call.getArgument(0))
-                ? "java.beans.XMLDecoder,java.util.ArrayList,sk.iway.iwcm.system.ConfDetails,java.util.Date" : "";
+            case "getString" -> switch (call.getArgument(0, String.class)) {
+                case "syncExportStorageDir" -> fs.toString();
+                case "XMLDecoderAllowedClasses" -> "java.beans.XMLDecoder,java.util.ArrayList,sk.iway.iwcm.system.ConfDetails,java.util.Date";
+                default -> "";
+            };
             case "getBoolean" -> false;
             case "getInt" -> 0;
             case "getInstallName" -> "f104-dummy";

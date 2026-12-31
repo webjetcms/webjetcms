@@ -15,6 +15,7 @@ import sk.iway.iwcm.doc.PlannedAssetPaths;
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.stat.StatNewDB;
+import sk.iway.iwcm.stripes.RegUserAction;
 import sk.iway.iwcm.system.Modules;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,43 +43,40 @@ public class UsersDB
 	public static final int APPROVE_NONE = 2;
 	public static final int APPROVE_LEVEL2 = 3;
 
+	public static final String ADMIN_APPROVAL_HASH_PREFIX = "V";
+
 	public static final String IS_ADMIN_SECTION_KEY = "isAdminSection";
 
 	private static final String CACHE_KEY = "UsersDB.users";
+	private static final String EMAIL_USER_CACHE_KEY = "UsersDB.email.";
 
-	private static Random rand = new Random();
+	// User IDs are globally unique. A cache hit must still respect the scope of the original lookup.
+	private record CachedUser(Integer domainId, UserDetails user) {}
 
 	protected UsersDB() {
 		//utility class
 	}
 
 	/**
-	 * Vrati ID domeny, v ktorej sa nachadzame, v multiwebu je to ID aktualnej domeny, v standardnom WJ je to vzdy 1
-	 * @return
+	 * Returns the current account domain, or 1 for shared accounts.
 	 */
 	public static int getDomainId() {
-		if (InitServlet.isTypeCloud()) return CloudToolsForCore.getDomainId();
-
-		return 1;
+		Integer domainId = getUserDomainFilter();
+		return domainId == null ? 1 : domainId;
 	}
 
 	/**
-	 * Specialna verzia UsersDB.getDomainIdSqlWhere pre USERS tabulku, kde pre NIE CLOUD WJ nerozlisujeme userov podla domen
-	 * @param addAnd
-	 * @return
+	 * Split accounts are restricted to one domain. Unlike shared content, they
+	 * never include records from domainIdCommon.
 	 */
 	public static String getDomainIdSqlWhere(boolean addAnd) {
-		if (InitServlet.isTypeCloud()) return CloudToolsForCore.getDomainIdSqlWhere(addAnd);
+		Integer domainId = getUserDomainFilter();
+		if (domainId == null) return addAnd ? " " : " 1=1 ";
+		return (addAnd ? " AND " : " ") + "domain_id=" + domainId + " ";
+	}
 
-		//ak sa jedna o standardny (NIE CLOUD) WJ tak vratime prazdnu podmienku, pouzivatelia su medzi domenami zhodny
-		if (addAnd)
-		{
-				return " "; //toto je zbytocne, netreba dat ziadnu podmienku: AND 1=1
-		}
-		else
-		{
-				return " 1=1 ";
-		}
+	private static Integer getUserDomainFilter() {
+		return UserDetailsService.isUsersSplitByDomain() ? CloudToolsForCore.getUserDomainId() : null;
 	}
 
 	public static void fillUserDetails(UserDetails usr, ResultSet rs) throws Exception
@@ -193,7 +191,7 @@ public class UsersDB
 
 			db_conn = DBPool.getConnection();
 
-			String statement = "SELECT * FROM users WHERE "+DB.fixAiCiCol("CONCAT(CONCAT(first_name, ' '), last_name)")+" LIKE ?";
+			String statement = "SELECT * FROM users WHERE "+DB.fixAiCiCol("CONCAT(CONCAT(first_name, ' '), last_name)")+" LIKE ?"+getDomainIdSqlWhere(true);
 			//if (Constants.DB_TYPE == Constants.DB_MSSQL) statement = "SELECT * FROM  users WHERE (first_name + ' ' + last_name) Like ?";
 
 			ps = db_conn.prepareStatement(statement);
@@ -445,12 +443,16 @@ public class UsersDB
 	 */
 	public static UserDetails getUserByEmail(String email, boolean newest, int cacheInSeconds)
 	{
-		Cache cache = Cache.getInstance();
+		Integer domainId = null;
+		String cacheKey = null;
 		if (cacheInSeconds > 0) {
-			UserDetails user = (UserDetails) cache.getObject("user-email-" + email);
-
-			if (user != null) {
-				return user;
+			domainId = getUserDomainFilter();
+			cacheKey = "user-email-" + (domainId == null ? "shared" : domainId) + "-" + newest + "-" + email;
+			Cache cache = Cache.getInstance();
+			Integer userId = (Integer) cache.getObject(cacheKey);
+			if (userId != null) {
+				UserDetails user = getUserInDomain((CachedUser) cache.getObject(EMAIL_USER_CACHE_KEY + userId), domainId);
+				if (user != null && email != null && email.equalsIgnoreCase(user.getEmail())) return user;
 			}
 		}
 
@@ -495,8 +497,11 @@ public class UsersDB
 			}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
 		}
 
-		if (cacheInSeconds > 0) {
-			cache.setObjectSeconds("user-email-" + email, usr, cacheInSeconds);
+		if (cacheInSeconds > 0 && usr != null) {
+			// Keep the caller's TTL and allow eviction by ID without populating the long-lived ID cache.
+			Cache cache = Cache.getInstance();
+			cache.setObjectSeconds(EMAIL_USER_CACHE_KEY + usr.getUserId(), new CachedUser(domainId, usr), cacheInSeconds);
+			cache.setObjectSeconds(cacheKey, usr.getUserId(), cacheInSeconds);
 		}
 
 		return (usr);
@@ -524,14 +529,52 @@ public class UsersDB
 		return (user!=null ? user.getUserId() : null);
 	}
 
+	public static List<UserGroupDetails> getNewsletterGroups(boolean simple)
+	{
+		return UserGroupsDB.getInstance().getUserGroups().stream()
+				.filter(group -> group.getUserGroupType() == UserGroupDetails.TYPE_EMAIL && group.isAllowUserEdit()
+						&& !group.isRequireApprove() && (!simple || group.isRequireEmailVerification()))
+				.toList();
+	}
+
+	// Only replace groups managed by this form. Never restore access rights from a confirmation link.
+	private static String newsletterGroups(UserDetails user, Collection<String> selected, boolean unsubscribe, boolean simple, boolean emailConfirmation)
+	{
+		Set<String> editable = new HashSet<>();
+		for (UserGroupDetails group : getNewsletterGroups(simple))
+		{
+			String id = Integer.toString(group.getUserGroupId());
+			if (!unsubscribe && !emailConfirmation && group.isRequireEmailVerification() && selected.contains(id)) return null;
+			editable.add(id);
+		}
+		if ((!unsubscribe && selected.isEmpty()) || !editable.containsAll(selected)) return null;
+
+		Set<String> result = new LinkedHashSet<>(Arrays.asList(Tools.getTokens(user.getUserGroupsIds(), ",")));
+		result.removeAll(unsubscribe && !selected.isEmpty() ? selected : editable);
+		if (!unsubscribe) result.addAll(selected);
+		// Truncating a group ID in the database could assign a different group.
+		String groups = String.join(",", result);
+		return groups.length() <= 255 ? groups : null;
+	}
+
+	private static boolean isPendingSubscriber(UserDetails user)
+	{
+		return !user.isAuthorized() && !user.isAdmin() && Tools.isEmpty(user.getUserGroupsIds());
+	}
+
 	public static int subscribeEmail(UserDetails user, HttpServletRequest request, String emailBody, String emailSenderEmail, String emailSenderName, String emailSubject)
 	{
-		return(subscribeUnsubscribeEmail(user, request, emailBody, emailSenderEmail, emailSenderName, emailSubject, false));
+		return subscribeEmail(user, request, emailBody, emailSenderEmail, emailSenderName, emailSubject, false);
+	}
+
+	public static int subscribeEmail(UserDetails user, HttpServletRequest request, String emailBody, String emailSenderEmail, String emailSenderName, String emailSubject, boolean simple)
+	{
+		return subscribeUnsubscribeEmail(user, request, emailBody, emailSenderEmail, emailSenderName, emailSubject, false, simple);
 	}
 
 	public static int unsubscribeEmail(UserDetails user, HttpServletRequest request, String emailBody, String emailSenderEmail, String emailSenderName, String emailSubject)
 	{
-		return(subscribeUnsubscribeEmail(user, request, emailBody, emailSenderEmail, emailSenderName, emailSubject, true));
+		return subscribeUnsubscribeEmail(user, request, emailBody, emailSenderEmail, emailSenderName, emailSubject, true, false);
 	}
 
 	/**
@@ -548,12 +591,11 @@ public class UsersDB
 	 *           -2 = chyba pri odosielani emailu
 	 *           ine = neznama chyba
 	 */
-	@SuppressWarnings("java:S1643")
-	private static int subscribeUnsubscribeEmail(UserDetails user, HttpServletRequest request, String emailBody, String emailSenderEmail, String emailSenderName, String emailSubject, boolean unsubscribe)
+	private static int subscribeUnsubscribeEmail(UserDetails user, HttpServletRequest request, String emailBody, String emailSenderEmail, String emailSenderName, String emailSubject, boolean unsubscribe, boolean simple)
 	{
 		if (SpamProtection.canPost("dmail", emailBody, request)==false) return -1;
 
-		int createdUserId = user.getUserId();
+		int createdUserId;
 
 		Identity loggedUser = UsersDB.getCurrentUser(request);
 		//ak nesedi email, neberme prihlaseneho cloveka
@@ -576,19 +618,12 @@ public class UsersDB
 		{
 			user.setLastName(user.getEmail().substring(user.getEmail().indexOf('@')));
 		}
-		if (Tools.isEmpty(user.getLogin()))
-		{
-			//user.setLogin(user.getEmail());
-			user.setLogin(UsersDB.getRandomLogin());
-		}
 
 		Connection db_conn = null;
 		PreparedStatement ps = null;
 		ResultSet rs = null;
 		try
 		{
-			String userGroups = null;
-
 			sql = "SELECT * FROM  users WHERE "+DB.fixAiCiCol("email")+"=?"+UsersDB.getDomainIdSqlWhere(true);
 			if (loggedUser != null) sql = "SELECT * FROM  users WHERE user_id="+loggedUser.getUserId()+UsersDB.getDomainIdSqlWhere(true);
 
@@ -613,250 +648,81 @@ public class UsersDB
 			}
 			fullName = fullName.trim();
 
-			if (rs.next())
-			{
-				if (user == null || user.getUserId() < 1)
-				{
-					createdUserId = rs.getInt("user_id");
-				}
-				userGroups = DB.getDbString(rs, "user_groups");
-				if (unsubscribe)
-				{
-					fullName = DB.getFullName(rs, "title");
-				}
-			}
+			boolean newUser = !rs.next();
+			UserDetails subscriber = newUser ? new UserDetails() : new UserDetails(rs);
+			if (!newUser && unsubscribe) fullName = DB.getFullName(rs, "title");
 			rs.close();
 			ps.close();
 
 			emailBody = Tools.replace(emailBody, "!name!", fullName);
 
-			if (userGroups!=null && userGroups.length()>0)
+			String[] ids = request.getParameterValues(unsubscribe ? "unsubscribe_group_id" : "user_group_id");
+			Set<String> selected = ids == null ? Set.of() : new LinkedHashSet<>(Arrays.asList(ids));
+			String userGroups = newsletterGroups(subscriber, selected, unsubscribe, simple, emailBody != null);
+			if (userGroups == null) return -1;
+
+			if (newUser)
 			{
-				//ponechame len grupy, ktore nie su emailove
-				try
-				{
-					StringTokenizer st = new StringTokenizer(userGroups, ",");
-					UserGroupsDB userGroupsDB = UserGroupsDB.getInstance(Constants.getServletContext(), false, DBPool.getDBName("request"));
-					List<UserGroupDetails> permsGroups = userGroupsDB.getUserGroupsByTypeId(UserGroupDetails.TYPE_PERMS);
-					//konvertni to na Map
-					Map<String, UserGroupDetails> htPermsGroups = new Hashtable<>(permsGroups.size());
-					int len = permsGroups.size();
-					int i = 0;
-					UserGroupDetails ugd;
-					for (i=0; i<len;i++)
-					{
-						ugd = permsGroups.get(i);
-						htPermsGroups.put(Integer.toString(ugd.getUserGroupId()), ugd);
-					}
+				if (unsubscribe) return -3;
+				if (loggedUser != null) return -1;
 
-					String unsubscribeGroups = null;
-					if (unsubscribe)
-					{
-						String[] unsubscribeGroupsParams = null;
-						unsubscribeGroupsParams = request.getParameterValues("unsubscribe_group_id");
-						if (unsubscribeGroupsParams != null)
-						{
-							for (i = 0; i < unsubscribeGroupsParams.length; i++)
-							{
-								if (Tools.isEmpty(unsubscribeGroupsParams[i])) continue;
-								if (unsubscribeGroups == null) unsubscribeGroups = ","+unsubscribeGroupsParams[i]+",";
-								else unsubscribeGroups += unsubscribeGroupsParams[i]+",";
-							}
-						}
-					}
-
-					len = st.countTokens();
-					i = 0;
-					int groupId;
-					userGroups = null;
-					while (st.hasMoreTokens())
-					{
-						groupId = Integer.parseInt(st.nextToken());
-						//testni ci je to perms grupa
-						if (htPermsGroups.get(Integer.toString(groupId))!=null)
-						{
-							if (userGroups == null) userGroups = Integer.toString(groupId);
-							else userGroups = userGroups + "," + groupId;
-						}
-						else if (unsubscribeGroups!=null)
-						{
-							//ak mame nejake unsubscribe groups, tak vyhodime iba tie
-							if (unsubscribeGroups.indexOf(","+groupId+",")==-1)
-							{
-								if (userGroups == null) userGroups = Integer.toString(groupId);
-								else userGroups = userGroups + "," + groupId;
-							}
-						}
-					}
-				}
-				catch (Exception ex)
-				{
-					sk.iway.iwcm.Logger.error(ex);
-				}
+				// Only copy the public form fields. In particular, never pass a request userId to saveUser.
+				subscriber.setEmail(user.getEmail());
+				subscriber.setTitle(user.getTitle());
+				subscriber.setFirstName(user.getFirstName());
+				subscriber.setLastName(user.getLastName());
+				subscriber.setLogin(getRandomLogin());
+				subscriber.setPassword(Password.generateStringHash(10));
+				subscriber.setAuthorized(emailBody == null);
+				if (subscriber.isAuthorized()) subscriber.setUserGroupsIds(userGroups);
+				if (!saveUser(subscriber)) return -1;
+				Adminlog.add(Adminlog.TYPE_USER_INSERT, "subscribeUnsubscribe create new user, email="+user.getEmail(), -1, -1);
+				if (emailBody == null) return subscriber.getUserId();
 			}
-
-			//	vytvor zoznam skupin ktore ma registrovane
-
-			String[] groups = request.getParameterValues("user_group_id");
-			int i;
-			if (groups != null)
-			{
-				for (i = 0; i < groups.length; i++)
-				{
-					if (Tools.isEmpty(groups[i])) continue;
-
-					if (userGroups == null)
-					{
-						userGroups = groups[i];
-					}
-					else
-					{
-						if ((","+userGroups+",").indexOf(","+groups[i]+",")==-1)
-						{
-							userGroups = userGroups + "," + groups[i];
-						}
-					}
-				}
-			}
-
-			if (userGroups == null) userGroups = "";
-
-			//ak user so zadanym emailom este neexistuje, vytvorime ho
-			if (createdUserId == -1)
-			{
-				if (unsubscribe)
-				{
-					return(-3);
-				}
-				else
-				{
-					user.setPassword(Password.generateStringHash(10));
-					saveUser(user);
-					createdUserId = user.getUserId();
-
-					Adminlog.add(Adminlog.TYPE_USER_INSERT, "subscribeUnsubscribe create new user, email="+user.getEmail(), -1, -1);
-				}
-			}
+			createdUserId = subscriber.getUserId();
 
 			//netreba posielat konfirmacky email, rovno to userovi updatneme
 			if (emailBody == null)
 			{
-				UserDetails logUser = UsersDB.getUser(createdUserId);
-
-				if (Tools.isEmpty(userGroups) && unsubscribe)
-				{
-					String mode = Constants.getString("dmailUnsubscribeMode");
-
-					if ("delete".equals(mode))
-					{
-						//nema ziadne skupiny - mazem z DB
-						ps = db_conn.prepareStatement("DELETE FROM  users WHERE user_id=? AND is_admin=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setInt(1, createdUserId);
-						ps.setBoolean(2, false);
-						ps.execute();
-						ps.close();
-						//#23471 - Password security
-                        PasswordsHistoryDB.getInstance().deleteAllByUserId(createdUserId);
-
-						//toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=? AND is_admin=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setString(1, "");
-						ps.setBoolean(2, true);
-						ps.setInt(3, createdUserId);
-						ps.setBoolean(4, true);
-						ps.execute();
-						ps.close();
-
-						if (logUser != null)
-						{
-							Adminlog.add(Adminlog.TYPE_USER_DELETE, "subscribeUnsubscribe delete user, login="+logUser.getLogin()+" email="+logUser.getEmail(), logUser.getUserId(), -1);
-						}
-					}
-					else if ("removeGroups".equals(mode))
-					{
-						//toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setString(1, "");
-						ps.setBoolean(2, false);
-						ps.setInt(3, createdUserId);
-						ps.execute();
-						ps.close();
-
-						if (logUser != null)
-						{
-							Adminlog.add(Adminlog.TYPE_USER_SAVE, "subscribeUnsubscribe removeGroups, login="+logUser.getLogin()+" email="+logUser.getEmail(), -1, -1);
-						}
-					}
-					else //disable
-					{
-						//	toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setBoolean(1, false);
-						ps.setInt(2, createdUserId);
-						ps.execute();
-						ps.close();
-
-						if (logUser != null)
-						{
-							Adminlog.add(Adminlog.TYPE_USER_SAVE, "subscribeUnsubscribe disable user, login="+logUser.getLogin()+" email="+logUser.getEmail(), -1, -1);
-						}
-					}
-				}
-				else
-				{
-					//toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-					ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-					ps.setString(1, userGroups);
-					//toto je potencionalne bezpecnostne riziko, ale ked reaktivujem skupiny, musim ho povolit
-					ps.setBoolean(2, true);
-					ps.setInt(3, createdUserId);
-					ps.execute();
-					ps.close();
-
-					if (logUser != null)
-					{
-						Adminlog.add(Adminlog.TYPE_USER_SAVE, "subscribeUnsubscribe removeGroups2 user, login="+logUser.getLogin()+" email="+logUser.getEmail(), -1, -1);
-					}
-				}
-
-				if (loggedUser != null)
-				{
-					loggedUser.setUserGroupsIds(userGroups);
-				}
+				if (loggedUser == null || !loggedUser.getEmail().equals(subscriber.getEmail()) || !subscriber.isAuthorized()) return -1;
+				if (!saveNewsletterGroups(db_conn, subscriber, userGroups, false, unsubscribe)) return -1;
+				loggedUser.setUserGroupsIds(userGroups);
 			}
 			else
 			{
-				//zapiseme to do temp databazy s nejakym hashom a posleme authorize linku
-				StringBuilder hash = new StringBuilder();
-				for (i = 0; i < 4; i++)
-				{
-					hash.append(rand.nextInt(9));
-				}
+				boolean resend = !newUser && !subscriber.isAuthorized();
+				if (resend && (unsubscribe || !isPendingSubscriber(subscriber))) return -1;
 
-				long now = (new java.util.Date()).getTime();
-				hash.insert(0, '-').insert(0, now);
+				// N = first activation, E = existing account. S/F = simple/full form, U = unsubscribe.
+				String action = unsubscribe ? "U" : simple ? "S" : "F";
+				String hash = (subscriber.isAuthorized() ? "E" : "N") + action + Password.generateStringHash(30);
+				// Unsubscribe all must also fit a NOT NULL column on Oracle.
+				String requested = selected.isEmpty() ? "*" : String.join(",", selected);
+				if (requested.length() > 255) return -1;
 
-				sql = "INSERT INTO user_group_verify (user_id, user_groups, hash, create_date, email, hostname) VALUES (?, ?, ?, ?, ?, ?)";
+				// A retry can only replace an outstanding first confirmation, never create one for a disabled account.
+				sql = resend
+						? "UPDATE user_group_verify SET user_groups=?, hash=?, create_date=?, hostname=? WHERE user_id=? AND email=? AND verify_date IS NULL AND hash LIKE 'N%'"
+						: "INSERT INTO user_group_verify (user_groups, hash, create_date, hostname, user_id, email) VALUES (?, ?, ?, ?, ?, ?)";
 				ps = db_conn.prepareStatement(sql);
-				ps.setInt(1, createdUserId);
-				ps.setString(2, userGroups);
-				ps.setString(3, hash.toString());
-				ps.setTimestamp(4, new Timestamp(now));
-				ps.setString(5, user.getEmail());
-				ps.setString(6, Tools.getRemoteHost(request));
-				ps.execute();
+				ps.setString(1, requested);
+				ps.setString(2, hash);
+				ps.setTimestamp(3, new Timestamp(Tools.getNow()));
+				ps.setString(4, Tools.getRemoteHost(request));
+				ps.setInt(5, createdUserId);
+				ps.setString(6, subscriber.getEmail());
+				if (ps.executeUpdate() != 1) return -1;
 				ps.close();
 
 				//posli autorizacny email
-				emailBody = Tools.replace(emailBody, "!HASH!", hash.toString());
-				boolean success = SendMail.send(emailSenderName, emailSenderEmail, user.getEmail(), emailSubject, emailBody);
+				emailBody = Tools.replace(emailBody, "!HASH!", hash);
+				boolean success = SendMail.send(emailSenderName, emailSenderEmail, subscriber.getEmail(), emailSubject, emailBody);
 				if (success==false)
 				{
 					createdUserId = -2;
 				}
 
-				Adminlog.add(Adminlog.TYPE_USER_SAVE, "subscribeUnsubscribe insert user_group_verify user, login="+user.getLogin()+" email="+user.getEmail(), -1, -1);
-
+				Adminlog.add(Adminlog.TYPE_USER_SAVE, "Newsletter confirmation requested, email="+subscriber.getEmail(), -1, -1);
 			}
 
 			rs = null;
@@ -865,6 +731,7 @@ public class UsersDB
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
+			return -1;
 		}
 		finally
 		{
@@ -883,8 +750,49 @@ public class UsersDB
 		return(createdUserId);
 	}
 
+	private static boolean saveNewsletterGroups(Connection db, UserDetails user, String groups, boolean activate, boolean unsubscribe) throws SQLException
+	{
+		if (!activate && groups.equals(user.getUserGroupsIds())) return true;
+		boolean lastGroup = unsubscribe && groups.isEmpty() && !user.isAdmin();
+		String mode = Constants.getString("dmailUnsubscribeMode");
+		boolean delete = lastGroup && "delete".equals(mode);
+		String sql;
+		if (delete) sql = "DELETE FROM users";
+		else if (lastGroup) sql = "UPDATE users SET authorized=" + DB.getBooleanSql(false) + ("removeGroups".equals(mode) ? ", user_groups=''" : "");
+		else sql = "UPDATE users SET user_groups=?" + (activate ? ", authorized=" + DB.getBooleanSql(true) : "");
+
+		// Do not overwrite a concurrent change to the account or its access groups.
+		sql += " WHERE user_id=? AND email=?" + getDomainIdSqlWhere(true);
+		boolean emptyGroups = Tools.isEmpty(user.getUserGroupsIds());
+		sql += emptyGroups ? " AND (user_groups IS NULL OR user_groups='')" : " AND user_groups=?";
+		if (activate || lastGroup) sql += " AND is_admin=" + DB.getBooleanSql(false);
+		sql += " AND authorized=" + DB.getBooleanSql(!activate);
+		if (activate) sql += " AND authorize_hash IS NULL AND (field_e IS NULL OR field_e NOT LIKE ?)";
+
+		try (PreparedStatement ps = db.prepareStatement(sql))
+		{
+			int i = 1;
+			if (!lastGroup) ps.setString(i++, groups);
+			ps.setInt(i++, user.getUserId());
+			ps.setString(i++, user.getEmail());
+			if (!emptyGroups) ps.setString(i++, user.getUserGroupsIds());
+			if (activate) ps.setString(i, RegUserAction.REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-%");
+			if (ps.executeUpdate() != 1) return false;
+		}
+		if (delete) PasswordsHistoryDB.getInstance().deleteAllByUserId(user.getUserId());
+		removeUserFromCache(user.getUserId());
+		Adminlog.add(delete ? Adminlog.TYPE_USER_DELETE : Adminlog.TYPE_USER_SAVE, "Newsletter update, login="+user.getLogin()+" email="+user.getEmail(), user.getUserId(), -1);
+		return true;
+	}
+
 	public static UserDetails authorizeEmail(HttpServletRequest request, String hash)
 	{
+		// Legacy links contain an untrusted account ID and a snapshot of all groups.
+		if (hash == null || !hash.matches("([NE][SF]|EU)[A-Z]{30}")) return null;
+		boolean activate = hash.startsWith("N");
+		boolean simple = hash.charAt(1) == 'S';
+		boolean unsubscribe = hash.startsWith("EU");
+
 		UserDetails user = null;
 		Connection db_conn = null;
 		PreparedStatement ps = null;
@@ -892,118 +800,37 @@ public class UsersDB
 		try
 		{
 			db_conn = DBPool.getConnection(request);
-			ps = db_conn.prepareStatement("SELECT * FROM user_group_verify WHERE hash=?"); //NOSONAR
+			ps = db_conn.prepareStatement("SELECT * FROM user_group_verify WHERE hash=? AND verify_date IS NULL");
 			ps.setString(1, hash);
 			rs = ps.executeQuery();
-			int verifyId = -1;
-			int userId = -1;
-			String userGroups = null;
-			if (rs.next())
-			{
-				verifyId = rs.getInt("verify_id");
-				userId = rs.getInt("user_id");
-				userGroups = DB.getDbString(rs, "user_groups");
-			}
+			if (!rs.next() || !hash.equals(rs.getString("hash"))) return null;
+			int verifyId = rs.getInt("verify_id");
+			int userId = rs.getInt("user_id");
+			String email = DB.getDbString(rs, "email");
+			String requested = rs.getString("user_groups");
 			rs.close();
 			ps.close();
 
+			user = getUser(userId);
+			if (user == null || !user.getEmail().equals(email) || Tools.isEmpty(requested)) return null;
+			if (activate && !isPendingSubscriber(user)) return null;
+			if (!activate && !user.isAuthorized()) return null;
 
+			List<String> selected = unsubscribe && "*".equals(requested) ? List.of() : Arrays.asList(requested.split(",", -1));
+			String groups = newsletterGroups(user, selected, unsubscribe, simple, true);
+			if (groups == null) return null;
 
-			if (verifyId > 0)
-			{
-				if (Tools.isEmpty(userGroups))
-				{
-					user = getUser(userId);
+			// Only the first request to claim the link may change the account.
+			ps = db_conn.prepareStatement("UPDATE user_group_verify SET verify_date=?, hostname=? WHERE verify_id=? AND hash=? AND verify_date IS NULL");
+			SimpleQuery.bindParameters(ps, new Timestamp(Tools.getNow()), Tools.getRemoteHost(request), verifyId, hash);
+			if (ps.executeUpdate() != 1) return null;
+			ps.close();
 
-					//pridaj ho do databazy zakazanych emailov
-					if (user != null) EmailDB.addUnsubscribedEmail(user.getEmail());
-
-					String mode = Constants.getString("dmailUnsubscribeMode");
-					if ("delete".equals(mode))
-					{
-						//nema ziadne skupiny - mazem z DB
-						ps = db_conn.prepareStatement("DELETE FROM  users WHERE user_id=? AND is_admin=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setInt(1, userId);
-						ps.setBoolean(2, false);
-						ps.execute();
-						ps.close();
-
-						//toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=? AND is_admin=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setString(1, "");
-						ps.setBoolean(2, true);
-						ps.setInt(3, userId);
-						ps.setBoolean(4, true);
-						ps.execute();
-						ps.close();
-					}
-					else if ("removeGroups".equals(mode))
-					{
-						//toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setString(1, "");
-						ps.setBoolean(2, false);
-						ps.setInt(3, userId);
-						ps.execute();
-						ps.close();
-					}
-					else //disable
-					{
-						//	toto tu je keby sa nepodarilo vymazanie (je to napr. admin)
-						ps = db_conn.prepareStatement("UPDATE  users SET authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-						ps.setBoolean(1, false);
-						ps.setInt(2, userId);
-						ps.execute();
-						ps.close();
-					}
-
-					//updatni datum verifikacie
-					ps = db_conn.prepareStatement("UPDATE user_group_verify SET verify_date=? WHERE verify_id=?");
-					ps.setTimestamp(1, new Timestamp((new java.util.Date()).getTime()));
-					ps.setInt(2, verifyId);
-					ps.execute();
-					ps.close();
-
-					//updatni hostname verifikacie
-					ps = db_conn.prepareStatement("UPDATE user_group_verify SET hostname=? WHERE verify_id=?");
-					ps.setString(1, Tools.getRemoteHost(request));
-					ps.setInt(2, verifyId);
-					ps.execute();
-					ps.close();
-				}
-				else
-				{
-					//updatni tabulku users
-					ps = db_conn.prepareStatement("UPDATE  users SET user_groups=?, authorized=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-					ps.setString(1, userGroups);
-					ps.setBoolean(2, true);
-					ps.setInt(3, userId);
-					ps.execute();
-					ps.close();
-
-					//updatni datum verifikacie
-					ps = db_conn.prepareStatement("UPDATE user_group_verify SET verify_date=? WHERE verify_id=?");
-					ps.setTimestamp(1, new Timestamp((new java.util.Date()).getTime()));
-					ps.setInt(2, verifyId);
-					ps.execute();
-					ps.close();
-
-					//updatni hostname verifikacie
-					ps = db_conn.prepareStatement("UPDATE user_group_verify SET hostname=? WHERE verify_id=?");
-					ps.setString(1, Tools.getRemoteHost(request));
-					ps.setInt(2, verifyId);
-					ps.execute();
-					ps.close();
-
-					//	nacitaj usera
-					user = getUser(userId);
-
-					//vymaz ho zo zakazanych emailov
-					EmailDB.deleteUnsubscribedEmail(user.getEmail());
-				}
-
-
-			}
+			if (!saveNewsletterGroups(db_conn, user, groups, activate, unsubscribe)) return null;
+			if (unsubscribe && groups.isEmpty() && !EmailDB.addUnsubscribedEmail(user.getEmail())) return null;
+			if (!unsubscribe && !EmailDB.deleteUnsubscribedEmail(user.getEmail())) return null;
+			user.setUserGroupsIds(groups);
+			if (activate) user.setAuthorized(true);
 
 			rs = null;
 			ps = null;
@@ -1075,6 +902,8 @@ public class UsersDB
 		    if(descriptionPrefix == null)
                 descriptionPrefix = "";
 			user = UsersDB.getUser(userId);
+			boolean splitUsers = UserDetailsService.isUsersSplitByDomain();
+			if (splitUsers && user == null) return "error";
 			if (user != null)	Adminlog.add(Adminlog.TYPE_USER_DELETE, descriptionPrefix+"Delete user login="+user.getLogin()+" name="+user.getFullName()+" email="+user.getEmail()+" groups="+user.getUserGroupsIds(), userId, -1);
 			else Adminlog.add(Adminlog.TYPE_USER_DELETE, descriptionPrefix+"Delete user "+userId, userId, -1);
 
@@ -1082,8 +911,14 @@ public class UsersDB
 			String sql = "DELETE FROM  users WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true);
 			PreparedStatement ps = con.prepareStatement(sql);
 			ps.setInt(1, userId);
-			ps.execute();
+			int deleted = ps.executeUpdate();
 			ps.close();
+
+			// The related tables below have no domain filter of their own.
+			if (splitUsers && deleted == 0) {
+				con.close();
+				return "error";
+			}
 
 			ps = con.prepareStatement("DELETE FROM groups_approve WHERE user_id=?");
 			ps.setInt(1, userId);
@@ -1151,11 +986,12 @@ public class UsersDB
 	public static boolean saveUser(UserDetails user)
 	{
 		UserDetails oldUser = UsersDB.getUser(user.getLogin());
+		boolean splitUsers = UserDetailsService.isUsersSplitByDomain();
+		boolean newUser = user.getUserId() < 1;
 		boolean saveOK = false;
 
 		Connection db_conn = null;
 		PreparedStatement ps = null;
-		ResultSet rs = null;
 
 		if (oldUser != null)
 		{
@@ -1175,7 +1011,7 @@ public class UsersDB
 							" delivery_phone, delivery_psc, delivery_adress, position, parent_id, allow_login_start, allow_login_end, domain_id) " +
 							" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-			if (user.getUserId() > 0)
+			if (!newUser)
 			{
 				sql = "UPDATE  users SET title=?, first_name=?, last_name=?, login=?, is_admin=?, user_groups=?, authorized=?," +
 				" company=?, adress=?, PSC=?, country=?, email=?, phone=?, editable_groups=?, " +
@@ -1188,7 +1024,7 @@ public class UsersDB
 			}
 
 			int i=1;
-			ps = db_conn.prepareStatement(sql);
+			ps = newUser ? db_conn.prepareStatement(sql, new String[] {"user_id"}) : db_conn.prepareStatement(sql);
 			ps.setString(i++, DB.prepareString(user.getTitle(), 16));
 			ps.setString(i++, user.getFirstName());
 			ps.setString(i++, user.getLastName());
@@ -1286,42 +1122,50 @@ public class UsersDB
 			if (Tools.isNotEmpty(user.getAllowLoginEnd())) ps.setTimestamp(i++, new Timestamp(DB.getTimestamp(user.getAllowLoginEnd())));
 			else ps.setNull(i++, Types.TIMESTAMP);
 
-			if (user.getUserId()<1) ps.setInt(i++, CloudToolsForCore.getDomainId());
+			if (newUser) ps.setInt(i++, CloudToolsForCore.getUserDomainId());
+			else ps.setInt(i++, user.getUserId());
 
-			if (user.getUserId() > 0)
-			{
-				ps.setInt(i++, user.getUserId());
-			}
-
+			if (newUser) db_conn.setAutoCommit(false);
 			try
 			{
-				ps.execute();
+				int affected = ps.executeUpdate();
+				if (newUser)
+				{
+					if (affected != 1) throw new SQLException("Expected to insert one user");
+					int userId;
+					try (ResultSet keys = ps.getGeneratedKeys())
+					{
+						userId = keys.next() ? keys.getInt(1) : 0;
+					}
+					if (userId < 1) throw new SQLException("No user_id returned for the inserted user");
+					db_conn.commit();
+					user.setUserId(userId);
+				}
+				else if (splitUsers && affected == 0)
+				{
+					// With useAffectedRows=true, MariaDB also returns zero for an unchanged profile.
+					// Verify the account's domain before saving the password and settings separately.
+					try (PreparedStatement check = db_conn.prepareStatement("SELECT 1 FROM users WHERE user_id=?" + getDomainIdSqlWhere(true)))
+					{
+						check.setInt(1, user.getUserId());
+						try (ResultSet result = check.executeQuery())
+						{
+							if (!result.next()) return false;
+						}
+					}
+				}
 			}
 			catch (Exception ex2)
 			{
-				//zamedzime tym chybe Cannot insert duplicate key row in object 'dbo.users' with unique index 'IX_login_name'.
-				//a podari sa nam vratit user_id spravne
+				if (newUser)
+				{
+					db_conn.rollback();
+					throw ex2;
+				}
 				sk.iway.iwcm.Logger.error(ex2);
+				return false;
 			}
 			ps.close();
-
-			if (user.getUserId() < 1)
-			{
-				Logger.debug(UsersDB.class, "Getting new userId form login " + user.getLogin());
-
-				ps = db_conn.prepareStatement("SELECT max(user_id) AS user_id FROM  users WHERE "+DB.fixAiCiCol("login")+"=?"+UsersDB.getDomainIdSqlWhere(true));
-				ps.setString(1, DB.fixAiCiValue(user.getLogin()));
-				rs = ps.executeQuery();
-				if (rs.next())
-				{
-					user.setUserId(rs.getInt("user_id"));
-				}
-				rs.close();
-				ps.close();
-
-				Logger.debug(UsersDB.class, "userId="+user.getUserId());
-			}
-			rs = null;
 			ps = null;
 
 			db_conn.close();
@@ -1334,23 +1178,21 @@ public class UsersDB
 			//reset hodnoty
 			user.setSettingsDontSave(false);
 
-			saveOK = true;
-
 			//save password if it's changed
 			if (Tools.isNotEmpty(user.getPassword()) && UserTools.PASS_UNCHANGED.equals(user.getPassword())==false) {
-				UserDetailsService.savePassword(user.getPassword(), user.getUserId());
+				saveOK = UserDetailsService.savePassword(user.getPassword(), user.getUserId());
 			}
+			else saveOK = true;
 		}
 		catch (Exception ex)
 		{
 			sk.iway.iwcm.Logger.error(ex);
+			if (newUser && user.getUserId() < 1) return false;
 		}
 		finally
 		{
 			try
 			{
-				if (rs != null)
-					rs.close();
 				if (ps != null)
 					ps.close();
 				if (db_conn != null)
@@ -1362,7 +1204,7 @@ public class UsersDB
 		}
 
 		//trigger po zmene udajov pouzivatela - podobne ako u usrLogon
-		if ( Tools.isNotEmpty(Constants.getString("userAfterSaveMethod") ))
+		if (saveOK && Tools.isNotEmpty(Constants.getString("userAfterSaveMethod")))
 		{
 			try
 			{
@@ -1412,108 +1254,71 @@ public class UsersDB
 	 */
 	public static String getGenerateAuthorizeHash(int userId)
 	{
-		String hash = null;
-
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		try
-		{
-			hash = Password.generatePassword(32);
-
-			Logger.debug(UsersDB.class, "getGenerateAuthorizeHash - userId="+userId+" hash="+hash);
-
-
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("UPDATE  users SET authorize_hash=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-			ps.setString(1, hash);
-			ps.setInt(2, userId);
-			ps.execute();
-			ps.close();
-			db_conn.close();
-			ps = null;
-			db_conn = null;
-		}
-		catch (Exception ex)
-		{
-			hash = null;
-			sk.iway.iwcm.Logger.error(ex);
-		}
-		finally
-		{
-			try
-			{
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
-
-		return hash;
+		return getGenerateAuthorizeHash(userId, false);
 	}
 
-	public static boolean checkHast(int userId, String hash)
+	public static String getGenerateAuthorizeHash(int userId, boolean requireAdminApproval)
 	{
-		boolean ok = false;
-
-		Connection db_conn = null;
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try
+		String hash = requireAdminApproval ? ADMIN_APPROVAL_HASH_PREFIX + Password.generatePassword(31) : Password.generatePassword(32);
+		String sql = "UPDATE users SET authorize_hash=? WHERE user_id=?" + getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
 		{
-
-			db_conn = DBPool.getConnection();
-			ps = db_conn.prepareStatement("SELECT * FROM  users WHERE authorize_hash=? AND user_id=?"+UsersDB.getDomainIdSqlWhere(true));
 			ps.setString(1, hash);
 			ps.setInt(2, userId);
-			rs = ps.executeQuery();
-			if (rs.next())
-			{
-				ok = true;
-			}
-			rs.close();
-			ps.close();
-
-			if (ok)
-			{
-				//vymaz hash (aby sa nemohol znovaautorizovat, ked ho admin zadisabluje)
-				ps = db_conn.prepareStatement("UPDATE  users SET authorized=?, authorize_hash=? WHERE user_id=?"+UsersDB.getDomainIdSqlWhere(true));
-				ps.setBoolean(1, true);
-				ps.setNull(2, Types.VARCHAR);
-				ps.setInt(3, userId);
-				ps.execute();
-				ps.close();
-			}
-
-			db_conn.close();
-			rs = null;
-			ps = null;
-			db_conn = null;
+			return ps.executeUpdate() == 1 ? hash : null;
 		}
 		catch (Exception ex)
 		{
-			sk.iway.iwcm.Logger.error(ex);
+			Logger.error(ex);
+			return null;
 		}
-		finally
-		{
-			try
-			{
-				if (rs != null)
-					rs.close();
-				if (ps != null)
-					ps.close();
-				if (db_conn != null)
-					db_conn.close();
-			}
-			catch (Exception ex2)
-			{
-			}
-		}
+	}
 
-		return(ok);
+	/** Activate only accounts for which confirmation of the email is sufficient. */
+	public static boolean checkHast(int userId, String hash)
+	{
+		// Older registrations could receive an ordinary activation link even when a group required
+		// admin approval. Check the stored group IDs in the same update so those links cannot bypass approval.
+		String sql = "UPDATE users SET authorized=?, authorize_hash=NULL WHERE user_id=? AND authorize_hash=?"
+				+ " AND authorize_hash NOT LIKE ? AND (field_e IS NULL OR field_e NOT LIKE ?)"
+				+ " AND NOT EXISTS (SELECT 1 FROM user_groups ug WHERE ug.require_approve=" + DB.getBooleanSql(true)
+				+ " AND ug.allow_user_edit=" + DB.getBooleanSql(true)
+				+ " AND CONCAT(CONCAT(',', users.user_groups), ',') LIKE CONCAT(CONCAT('%,', ug.user_group_id), ',%'))"
+				+ getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
+			ps.setBoolean(1, true);
+			ps.setInt(2, userId);
+			ps.setString(3, hash);
+			ps.setString(4, ADMIN_APPROVAL_HASH_PREFIX + "%");
+			ps.setString(5, RegUserAction.REQUIRE_AUTHORIZATION_AFTER_VERIFICATION + "-%");
+			return ps.executeUpdate() == 1;
+		}
+		catch (Exception ex)
+		{
+			Logger.error(ex);
+			return false;
+		}
+	}
+
+	/** Consume a verification link without activating the account. Only the winning update may notify the approver. */
+	public static boolean consumeAdminApprovalHash(int userId, String hash, String approvalField)
+	{
+		String sql = "UPDATE users SET authorize_hash=NULL WHERE user_id=? AND authorize_hash=? AND field_e=? AND authorized=?"
+				+ getDomainIdSqlWhere(true);
+		try (Connection connection = DBPool.getConnection(); PreparedStatement ps = connection.prepareStatement(sql))
+		{
+			ps.setInt(1, userId);
+			ps.setString(2, hash);
+			ps.setString(3, approvalField);
+			ps.setBoolean(4, false);
+			return ps.executeUpdate() == 1;
+		}
+		catch (Exception ex)
+		{
+			Logger.error(ex);
+			return false;
+		}
 	}
 
 	public static boolean checkHash(int userId, String hash) {
@@ -2680,11 +2485,11 @@ public class UsersDB
 		return true;
 	}
 
-	private static Map<Integer, UserDetails> getUserCache()
+	private static Map<Integer, CachedUser> getUserCache()
 	{
 		Cache cache = Cache.getInstance();
 		@SuppressWarnings("unchecked")
-		Map<Integer, UserDetails> cachedUsers = (Map<Integer, UserDetails>)cache.getObject(CACHE_KEY);
+		Map<Integer, CachedUser> cachedUsers = (Map<Integer, CachedUser>)cache.getObject(CACHE_KEY);
 		if (cachedUsers == null)
 		{
 			cachedUsers = new Hashtable<>();
@@ -2694,15 +2499,19 @@ public class UsersDB
 		return cachedUsers;
 	}
 
+	private static UserDetails getUserInDomain(CachedUser cached, Integer domainId)
+	{
+		return cached != null && Objects.equals(cached.domainId(), domainId) ? cached.user() : null;
+	}
+
 	public static UserDetails getUserCached(int userId)
 	{
-		Map<Integer, UserDetails> cachedUsers = UsersDB.getUserCache();
-
-		UserDetails user = cachedUsers.get(userId);
+		Integer domainId = getUserDomainFilter();
+		UserDetails user = getUserInDomain(getUserCache().get(userId), domainId);
 		if (user == null)
 		{
 			user = UsersDB.getUser(userId);
-			if (user != null) cachedUsers.put(userId, user);
+			if (user != null) getUserCache().put(userId, new CachedUser(domainId, user));
 		}
 
 		return user;
@@ -2710,8 +2519,8 @@ public class UsersDB
 
 	public static void removeUserFromCache(int userId)
 	{
-		Map<Integer, UserDetails> cachedUsers = UsersDB.getUserCache();
-		cachedUsers.remove(userId);
+		getUserCache().remove(userId);
+		Cache.getInstance().removeObject(EMAIL_USER_CACHE_KEY + userId);
 
 		UserDetailsService.removeUserFromCache((long)userId);
 	}

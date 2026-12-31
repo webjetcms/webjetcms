@@ -1,8 +1,8 @@
 # Optional fields
 
-The Optional Fields table allows you to centrally set the properties of optional fields for various entities in the system. The settings are located in the **Settings → Data Tables** menu, on the **Optional Fields** tab. Using this table, you can change the field type, description, obligation, tooltip, and type-specific parameters without having to edit translation keys.
+On the **Settings → Data tables → Optional fields** tab, you can set the field type, description, hint, options, and mandatory fields. The settings are saved for the currently selected domain. You need the **Data tables** permission (`dataTablesConfig`) to access it.
 
-You set the type, requirement, and options of an optional field on this tab. To move a field to another tab or change its display, use [Field Settings](fields-settings.md). You create a custom tab via [Tab Settings](tabs-settings.md). The settings are saved for the currently selected domain; you need the **Data Tables** (`dataTablesConfig`) right to access them.
+To move a field to another tab or change its display, use [Fields Settings](fields-settings.md). To create a custom tab, use [Tabs Settings](tabs-settings.md).
 
 In the video, you will see how to set up a required **Service Type** field for a specific website with a helper and how the editor selects one of the options from the code list.
 
@@ -10,7 +10,9 @@ In the video, you will see how to set up a required **Service Type** field for a
     <iframe width="790" height="444" src="https://www.youtube.com/embed/kYG86QHoTho" title="Ako nastaviť vlastné polia priamo v administrácii WebJET CMS" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-![](custom-fields-settings-datatable.png)
+In the image, the **Apply to entity** column is hidden to make all constraints visible.
+
+![Optional fields in data table settings](custom-fields-settings-datatable.png)
 
 ## Table columns
 
@@ -20,13 +22,13 @@ The table contains the following columns:
 | --- | --- |
 | **Use for entity** | The name of the entity class (e.g. `sk.iway.iwcm.doc.DocDetails`) for which the setting is applied. The field supports autocomplete - after entering at least 1 character, suggestions of available entities that use optional fields will be displayed. |
 | **Optional field** | A letter of the alphabet (AZ) that identifies an optional field. In field settings, it corresponds to `fieldA`, `fieldB`, etc.; in translation keys, it is written as `field_A`, `field_B`. |
-| **Entity ID** | Optional ID of a specific entity (e.g. page ID). If not specified, the setting is applied globally to all entities of the given class. |
+| **Entity ID** | The ID of a specific record, such as a page. If you leave it blank, the setting applies to all records of the given class that meet the conditions on the [Dependent on](#dependent-on-tab). |
 | **Field type** | The type of optional field (e.g. `text`, `textarea`, `boolean`, `number`, etc.). |
 | **Field description** | The label that will appear next to the optional field in the editor (you can enter a translation key). |
 | **Field tooltip** | The tooltip text that appears when you hover over an icon<i class="ti ti-info-circle"></i> . |
 | **Required field** | If set to `true`, the field will be required and will be checked for completion when the entity is saved. |
 
-![](custom-fields-settings-editor.png)
+![Mandatory C selection field named Operating System](custom-fields-settings-editor.png)
 
 ## Supported field types
 
@@ -53,7 +55,7 @@ In the **Field type** field, the available types are:
 | `docsIn` | Selecting an existing page from the directory | Single-valued |
 | `uuid` | Automatically generated unique identifier | Single-valued |
 | `color` | Color selection including translucency | Single-valued |
-| `none` | The field is not displayed. | — |
+| `none` | The editor hides the field and preserves its value when editing the record | — |
 
 !>**Warning:** The type `enumeration` is no longer a separately available field type in the table. The link to the code list is set as the **option source** for the types `select`, `multiselect`, `radio` and `checkbox` (see [Option source](#option-source)).
 
@@ -95,9 +97,9 @@ In the **Options** field, enter the text displayed to the user in the **Name** c
 
 When selecting the **Dialbook** source, the **Link to Dialbook** field appears, where you can set:
 
-- **Codebook ID** - identifier of the codebook type from which the options are loaded
-- **Label column** - property from the code list used as the displayed text (by default `string1`)
-- **Value column** - property from the code list used as the stored value (by default `string1`)
+- **ID** determines the type of codebook from which the options are loaded.
+- **Name** specifies the column with the displayed text (by default `string1`).
+- **Value** specifies the column with the value to be saved (by default `string1`).
 
 You can use any property from the code list: `string1` to `string12`, `decimal1` to `decimal4`, `boolean1` to `boolean4`, `date1` to `date4`, `id`.
 
@@ -121,28 +123,67 @@ Older records with type `enumeration` will automatically be displayed as type `s
 
 ## Dependent on tab
 
-In the **Dependent on** tab, the following fields can be set:
+On the **Dependent on** tab, you specify which templates or installations the setting applies to. **All filled conditions** must be met, including the **Entity ID** on the **Basic** tab. An empty field or the numeric ID `0` do not limit the selection.
 
-| Column | Description |
+| Field | How to fill it out |
 | --- | --- |
-| **Entity dependent** | The name of the class this setting depends on, used only for `DocDetails` web pages where it is possible to have a template dependency, set `sk.iway.iwcm.doc.TemplateDetails` |
-| **Dependent Entity ID** | The ID of the entity on which the setting depends, if the optional field should be set this way only for the template with ID 6, set the value to 6 |
+| **Entity dependent** | For web pages (`DocDetails`), enter `sk.iway.iwcm.doc.TemplateDetails`. If you do not select a group or specify a template ID, the rule applies to every page with an available template. |
+| **Dependent Entity ID** | Enter the ID of one template, for example `6`. |
+| **Template Group** | When depending on `TemplateDetails`, select a group if you want the same settings for all its templates. |
+| **Installation name** | You can specify an installation name for any entity (up to 128 characters). WebJET stores it in lowercase with no leading or trailing spaces. It compares it to the `Constants.getInstallName()` value in a case-insensitive manner. This value can also be based on a domain alias. |
 
-![](custom-fields-settings-editor-bonus.png)
+In this example, the **Operating System** field will only be required for pages with a template from group `default` in installation `demo`.
+
+1. On the **Basic** tab, select the entity `sk.iway.iwcm.doc.DocDetails`, leave **Entity ID** blank, and turn on **Required Field**.
+2. On the **Dependent on** tab, enter the class `sk.iway.iwcm.doc.TemplateDetails` in the **Dependent on entity** field.
+3. Select the `default` group and enter `demo` in the **Installation Name** field.
+
+![Default template group and demo installation with dependent entity ID field disabled](custom-fields-settings-editor-bonus.png)
+
+When a group is selected, **Dependent Entity ID** is blocked and vice versa. To switch from a group to a single template, first deselect the group. When changing the dependent entity to a different class, the group is hidden and deleted. If WebJET does not find the required template or its group, the rule will not be applied.
+
+For shared entities, such as [enumeration items](../../redactor/apps/enumeration/README.md#string-field-types-tab), save the rule with the installation name in the shared domain.
+
+After changing the [page template](../../redactor/webpages/editor/README.md#template-tab) (`tempId`) **save and reopen the page**. The editor will load optional fields according to the new template only when reopened.
+
+WebJET checks the required fields of the new template when saving. If the original template hides such a field and the field is empty, the editor cannot save the page. Therefore, allow editors to fill in these fields in the original template as well. For new pages, set an appropriate default template in the folder.
+
+If the template selection in [Field Settings](fields-settings.md) is hidden or has editing disabled, WebJET will use the template of the edited version of the page when checking the fields.
 
 ## Setting priority
 
-The settings are applied in order of priority:
+For each letter of the field, one of the matching rules is applied. The following list shows common cases from lowest to highest priority.
 
-1. **Global settings** - records without a filled in `ID entity` apply to all entities of the given class.
-2. **Specific settings** - records with `ID entity` filled in have higher priority and will override the global settings for the given identifier.
-3. **Dependent on** - for some entities (e.g. `DocDetails`), the template context (`TemplateDetails`) is also automatically applied according to the template ID used, which has the highest priority.
+1. **Global setting** without restrictions.
+2. **Installation name**.
+3. **Entity ID**.
+4. **Template dependency** without specifying a group or ID.
+5. **Template group**.
+6. **Specific template** by dependent entity ID.
 
-For example, for a web page (`DocDetails`), field A can be set as mandatory globally (without an entity ID), but for pages with a template with a specific ID, this requirement can be overridden.
+For combined rules, the filled constraints are compared in the order **Dependent Entity ID → Dependent on Entity → Template Group → Entity ID → Installation Name**. The first different constraint decides in favor of the record that has it filled. The setting for a specific template thus continues to override the setting for a specific page. For the same template, the rule with the next matching constraint wins.
+
+### Check before updating
+
+Check older website policies, especially if they specify required fields.
+
+- If the rule contains both a template and **entity ID**, after updating it will only apply to the specified page with that template. If it should apply to all pages with that template, delete **entity ID**.
+- The rule with class `TemplateDetails` without **Dependent Entity ID** was previously not applied. It now applies to all pages with an available template that meet the other conditions.
+- The separate **Dependent Entity ID** was previously ignored. It must now match the page template ID. If you want the rule to be template-independent, delete it.
+
+## Editing and importing
+
+Select one or more rows and click **Edit**. Direct cell editing is not available. When you edit in bulk, each record retains the values that you do not change. If the selected records have different dependent entity classes, choosing **Revert Changes** will restore the original class and template group for each record.
+
+In the dialog, you can clear the field to remove the restriction. You can also delete the description, tooltip, warning text, or text length limits.
+
+**Updating by import** will preserve values in omitted columns and constraints with an empty cell. To remove a numeric constraint, use the value `0`. For example, if you are changing a group to a single template, enter `0` in the **Template Group** column and enter `6` in the **Dependent Entity ID** column. An empty cell would preserve the group and the row would contain both constraints. Delete the installation name and dependent entity class in the **Edit** dialog.
 
 ## Validation
 
-The combination of fields `Použiť pre entitu`, `Voliteľné pole`, `ID entity`, `Závislé od entity` and `ID závislej entity` must be unique. The system will not allow you to create a duplicate record with the same combination of these values.
+The combination of the **Use for entity**, **Optional field**, **Entity ID** fields and all constraints on the **Dependent on** tab must be unique in each domain. WebJET also checks for duplicates between selected rows before saving the bulk edit.
+
+Also during import, WebJET will reject a template group without a dependency on `TemplateDetails` or a group specified together with **Dependent Entity ID**. It will assign an error to the corresponding line of the file.
 
 ## Required fields
 

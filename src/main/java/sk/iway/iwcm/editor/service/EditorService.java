@@ -1658,9 +1658,7 @@ public class EditorService {
 	 * @param dt
 	 */
 	private void refreshTemplates(DocDetails editedDoc, DebugTimer dt) {
-		boolean isInSystemFolder = false;
-		if (editedDoc.getVirtualPath()!=null && editedDoc.getVirtualPath().startsWith("/system/")) isInSystemFolder = true;
-		if (isInSystemFolder || editedDoc.getGroupId() == Constants.getInt("tempGroupId") || editedDoc.getGroupId() == Constants.getInt("menuGroupId") || editedDoc.getGroupId() == Constants.getInt("headerFooterGroupId")) {
+		if (TemplatesDB.isTemplatePage(editedDoc.getGroupId(), editedDoc.getVirtualPath())) {
 			TemplatesDB.getInstance(true);
 			dt.diff("after templates DB getInstance");
 		}

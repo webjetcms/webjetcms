@@ -1,5 +1,6 @@
 Feature('webpages.webpage-content');
 
+const { fileSelector } = require('../../helpers/elfinder');
 const { event, container } = require('codeceptjs');
 const tracedScenario = 'Nastavenie editorAutoFillPublishStart @singlethread';
 const failedCreateRoute = /\/admin\/rest\/web-pages\/-1(?:\?|$)/;
@@ -205,12 +206,12 @@ Scenario('Obsah web stranky - zakladne ikony', ({ I, DT, DTE, Browser, Document 
      I.waitForLoader(".WJLoaderDiv");
 
      I.forceClick(locate('.ui-corner-all.elfinder-navbar-dir.elfinder-navbar-root.elfinder-tree-dir.elfinder-navbar-collapsed.native-droppable.ui-droppable.elfinder-subtree-loaded').withText('Webové stránky'), null, { position: { x: 70, y: 15 } });
-     I.waitForElement(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('name-autotest-'+randomNumber), 20);
-     I.doubleClick(locate('.elfinder-cwd-file.directory.ui-corner-all.ui-droppable.native-droppable.ui-selectee').withText('name-autotest-'+randomNumber));
-     I.waitForElement('.elfinder-cwd-file.ui-corner-all.ui-selectee', 10);
-     I.waitForElement(locate('.elfinder-cwd-file.ui-corner-all.ui-selectee').withText('name-autotest-'+randomNumber), 20);
-     I.wait(0.3);
-     I.doubleClick(locate('.elfinder-cwd-file.ui-corner-all.ui-selectee').withText('name-autotest-'+randomNumber));
+     const folder = '.elfinder-cwd-file.directory ' + fileSelector(folder_name);
+     I.waitForVisible(folder, 20);
+     I.doubleClick(folder);
+     const page = '.elfinder-cwd-file:not(.directory) ' + fileSelector(folder_name);
+     I.waitForVisible(page, 20);
+     I.doubleClick(page);
      I.wait(0.3);
      I.switchTo();
      //I.clickCss("div.cke_editor_data_dialog td.cke_dialog_footer a.cke_dialog_ui_button_ok");

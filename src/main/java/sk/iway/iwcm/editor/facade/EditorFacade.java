@@ -23,7 +23,6 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
-import sk.iway.iwcm.doc.TemplatesDB;
 import sk.iway.iwcm.editor.rest.WebpagesRestController;
 import sk.iway.iwcm.editor.service.EditorService;
 import sk.iway.iwcm.editor.service.GroupsService;
@@ -70,7 +69,6 @@ public class EditorFacade {
 	 *
 	 * - multigroup mapping - web stranka moze byt vo viacerych adresaroch, ak sa edituje child, tak sa prepne na editaciu master verzie a nasledne sa rozkopiruje do dalsich priecinkov
 	 * - vykona samotne ulozenie stranky, vid metoda saveEditedDoc
-	 * - po ulozeni aktualizuje TemplatesDB ak sa jedna o stranku zo System adresara
 	 * - ak nastala zmena vyzadujuca reload nastavi atribut forceReload=true
 	 * - ulozi Media novej web stranky (tie sa ukladaju do DB pre novu stranku s -user_id namiesto web stranky)
 	 *
@@ -144,11 +142,6 @@ public class EditorFacade {
 			// A newly created folder already covers approval of its default page.
 			multigroupService.setDefaultDocId(entity.getGroupId(), entity.getDocId(), !EditorFacade.isSkipApproving(entity.getGroupId()));
 		}
-
-		//ak je to stranka zo /System adresara tak refreshni TemplatesDB, v novom totiz mame lokalne System adresare
-		GroupDetails group = entity.getGroup();
-		if (group != null && group.getFullPath().startsWith("/System/"))
-			TemplatesDB.getInstance(true);
 
 		//ak sa jedna o novu stranku je potrebne zmenit mediam hodnotu -user_id na novo ulozene docId
 		if (docIdOriginal < 1 && assignTempMedia) {

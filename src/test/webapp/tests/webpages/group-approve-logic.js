@@ -57,10 +57,7 @@ async function openApprovalLinkFromEmail(I, Document, TempMail, emailAccount) {
     await TempMail.login(emailAccount);
     await TempMail.openLatestEmail();
 
-    I.waitForElement("#info a", 5);
-    I.clickCss("#info a");
-    await Document.waitForTab();
-    I.switchToNextTab();
+    await goOnEmailUrl(I, Document, TempMail);
     I.waitForVisible("#modalIframe", 10);
     I.wait(1);
     I.switchTo("#modalIframeIframeElement");
@@ -100,11 +97,12 @@ function checkPermissions(I, checked) {
     }
 }
 
-async function goOnEmailUrl(I, Document) {
+async function goOnEmailUrl(I, Document, TempMail) {
     I.say("Open approval link from email");
-    I.switchTo();
-    I.waitForElement("#info a", 5);
-    I.clickCss("#info a");
+    await TempMail.withinContent(content => {
+        I.waitForElement(content + " a", 5);
+        I.clickCss(content + " a");
+    });
     await Document.waitForTab();
     I.switchToNextTab();
 }
@@ -178,10 +176,10 @@ function requestFolderDeletion(I, DT, DTE, Document, folderName) {
 /**
  * Closes current tab, reopens the approval link from email, and verifies the already-processed message.
  */
-async function reopenEmailLinkAndCheckMessage(I, Document, expectedMessage) {
+async function reopenEmailLinkAndCheckMessage(I, Document, TempMail, expectedMessage) {
     I.say("reopenEmailLinkAndCheckMessage()");
     I.closeCurrentTab();
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
     I.waitForVisible("#modalIframe", 10);
     I.wait(1);
     I.switchTo("#modalIframeIframeElement");
@@ -272,10 +270,12 @@ Scenario('Check approve email and approve logic @screenshot', async ({I, Documen
     Document.screenshotElement("div.letter", "/redactor/webpages/approve/approve-group-email.png");
 
     I.see("Žiadosť o schválenie priečinka: " + newFolderName);
-    I.see("Žiadam Vás o schválenie priečinka:");
-    I.see("Polia priečinka:");
+    await TempMail.withinContent(() => {
+        I.see("Žiadam Vás o schválenie priečinka:");
+        I.see("Polia priečinka:");
+    });
 
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
 
     I.say("Try to approve as non-approver - should be denied");
     I.waitForElement( locate("h5").withText("Schvaľovanie priečinka"), 10 );
@@ -289,7 +289,7 @@ Scenario('Check approve email and approve logic @screenshot', async ({I, Documen
     I.relogin("admin");
     await TempMail.login(testerEmail);
     await TempMail.openLatestEmail();
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
 
     I.waitForElement( locate("h5").withText("Schvaľovanie priečinka") );
 
@@ -314,7 +314,7 @@ Scenario('Check approve email and approve logic @screenshot', async ({I, Documen
     I.switchTo();
 
     I.say("Re-open the same approval link - should show already approved");
-    await reopenEmailLinkAndCheckMessage(I, Document, "Priečinok už bol schválený používateľom: Tester Playwright");
+    await reopenEmailLinkAndCheckMessage(I, Document, TempMail, "Priečinok už bol schválený používateľom: Tester Playwright");
 });
 
 Scenario('Check approved structure ', async ({I, DT, DTE}) => {
@@ -357,8 +357,10 @@ Scenario('Check email that confirms approval @screenshot', async ({I, TempMail, 
     Document.screenshotElement("div.letter", "/redactor/webpages/approve/approve-group-notify-mail.png");
 
     I.see("Priečinok schválený: " + newFolderName);
-    I.see("Priečinok je SCHVÁLENÝ:");
-    I.see("Good job, approving.");
+    await TempMail.withinContent(() => {
+        I.see("Priečinok je SCHVÁLENÝ:");
+        I.see("Good job, approving.");
+    });
 });
 
 // ------------------------
@@ -391,17 +393,19 @@ Scenario('Go check email and reject request for edit ', async ({I, DT, DTE, Docu
     await TempMail.login(testerEmail);
     await TempMail.openLatestEmail();
     I.see("Žiadosť o schválenie priečinka: " + newFolderName);
-    I.see("Žiadam Vás o schválenie priečinka:");
-    I.see("Zmenené polia priečinka:");
-    checkDiffTableRow(I, "Názov priečinku", newFolderName, newFolderName + "_edited");
-    checkDiffTableRow(I, "Pole A", "", "AAA");
-    checkDiffTableRow(I, "Pole B", "", "BBB");
-    checkDiffTableRow(I, "Pole C", "", "CCC");
-    checkDiffTableRow(I, "Pole D", "", "DDD");
-    checkDiffTableRow(I, "Prístupný iba pre", "", "Bankári, Blog (4,802)");
+    await TempMail.withinContent(() => {
+        I.see("Žiadam Vás o schválenie priečinka:");
+        I.see("Zmenené polia priečinka:");
+        checkDiffTableRow(I, "Názov priečinku", newFolderName, newFolderName + "_edited");
+        checkDiffTableRow(I, "Pole A", "", "AAA");
+        checkDiffTableRow(I, "Pole B", "", "BBB");
+        checkDiffTableRow(I, "Pole C", "", "CCC");
+        checkDiffTableRow(I, "Pole D", "", "DDD");
+        checkDiffTableRow(I, "Prístupný iba pre", "", "Bankári, Blog (4,802)");
+    });
 
     I.say("Try to reject as non-approver (tester2) - should be denied");
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
 
     I.seeElement( locate("h5").withText("Schvaľovanie priečinka") );
     I.clickCss("#modalIframe .modal-footer button.btn-danger");
@@ -414,7 +418,7 @@ Scenario('Go check email and reject request for edit ', async ({I, DT, DTE, Docu
     I.relogin("admin");
     await TempMail.login(testerEmail);
     await TempMail.openLatestEmail();
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
 
     I.say("Verify diff is displayed on the approval page");
     I.switchTo("#modalIframeIframeElement");
@@ -429,7 +433,7 @@ Scenario('Go check email and reject request for edit ', async ({I, DT, DTE, Docu
     I.switchTo();
 
     I.say("Re-open the same approval link - should show already rejected");
-    await reopenEmailLinkAndCheckMessage(I, Document, "Priečinok už bol zamietnutý používateľom: Tester Playwright");
+    await reopenEmailLinkAndCheckMessage(I, Document, TempMail, "Priečinok už bol zamietnutý používateľom: Tester Playwright");
 });
 
 Scenario('Check group does NOT changed after rejection ', async ({I, DT, DTE, Document, TempMail}) => {
@@ -456,8 +460,10 @@ Scenario('Check email that confirms rejection ', async ({I, TempMail}) => {
     await TempMail.openLatestEmail();
 
     I.see("Zmena priečinka zamietnutá: " + newFolderName + "_edited");
-    I.see("Pripomienkovanie priečinka:");
-    I.see("Its bad, NOT approving.");
+    await TempMail.withinContent(() => {
+        I.see("Pripomienkovanie priečinka:");
+        I.see("Its bad, NOT approving.");
+    });
 });
 
 Scenario('Edit folder again as NON-approver and APPROVE the change ', async ({I, DT, DTE, Document, TempMail}) => {
@@ -546,9 +552,11 @@ Scenario('Stay logged as NON-Approver and try approve delete - must be refused '
     await TempMail.openLatestEmail();
 
     I.see("Žiadosť o vymazanie priečinka: " + newFolderName + "_edited_3");
-    I.see("Žiadam vás o vymazanie priečinka:");
+    await TempMail.withinContent(() => {
+        I.see("Žiadam vás o vymazanie priečinka:");
+    });
 
-    await goOnEmailUrl(I, Document);
+    await goOnEmailUrl(I, Document, TempMail);
 
     I.waitForVisible("#modalIframe", 10);
     I.waitForElement( locate("h5").withText("Vymazanie priečinka"), 10 );
@@ -573,7 +581,7 @@ Scenario('Log as approver and reject deletion request - then check that folder w
     I.switchTo();
 
     I.say("Check that link does not work anymore after rejection");
-    await reopenEmailLinkAndCheckMessage(I, Document, "Zmazanie priečinka už bolo zamietnuté používateľom: Tester Playwright");
+    await reopenEmailLinkAndCheckMessage(I, Document, TempMail, "Zmazanie priečinka už bolo zamietnuté používateľom: Tester Playwright");
 
     I.say("Go back to folder list and verify folder is still present");
     openCreatedFolder(I, DT, DTE, newFolderName + "_edited_3");
@@ -592,8 +600,10 @@ Scenario('Check that requester obtained email about action reject ', async ({I, 
     await TempMail.openLatestEmail();
 
     I.see("Zmena priečinka zamietnutá: " + newFolderName + "_edited_3");
-    I.see("Vymazanie priečinka je zamietnuté:");
-    I.see("I dont want to delete this, rejecting.");
+    await TempMail.withinContent(() => {
+        I.see("Vymazanie priečinka je zamietnuté:");
+        I.see("I dont want to delete this, rejecting.");
+    });
 });
 
 Scenario('Again request for delete and this time approve it ', async ({I, DT, DTE, Document, TempMail}) => {
@@ -633,8 +643,10 @@ Scenario('Again request for delete and this time approve it ', async ({I, DT, DT
     await TempMail.openLatestEmail();
 
     I.see("Žiadosť o vymazanie priečinka: " + newFolderName + "_edited_3");
-    I.see("Vymazanie priečinka bolo schválené:");
-    I.see("Approving delete.");
+    await TempMail.withinContent(() => {
+        I.see("Vymazanie priečinka bolo schválené:");
+        I.see("Approving delete.");
+    });
 });
 
 Scenario('Destroy both email inboxes', async ({I, DT, DTE, Document, TempMail}) => {

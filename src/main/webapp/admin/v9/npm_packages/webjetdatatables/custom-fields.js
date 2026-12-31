@@ -21,8 +21,6 @@ function getFieldValue(value, action, fieldType) {
     if(fieldType === "number") {
         if(isNumeric(value)) return Number(value);
         else return "";
-    } else if(fieldType === "none") {
-        return "";
     } else if(fieldType === "boolean" || fieldType === "boolean_text") {
         if(value === "1" || value === 1 || (typeof value==="string" && value.toUpperCase() === "TRUE")) return true;
         else return false;
@@ -200,7 +198,7 @@ export function update(EDITOR, action) {
             //nebolo poslane v datach, ziskajme priamo z JSONu
             value = json[customPrefix+identifier];
         }
-        if(value == null || (value == "null" && v.type !== "jsoneditor")) {
+        if(value == null || (value == "null" && v.type !== "jsoneditor" && v.type !== "none")) {
             value = getEmptyStringFieldValue();
         }
         let valueUnescaped = value;
@@ -225,7 +223,7 @@ export function update(EDITOR, action) {
         //over typ pola a zmen ak treba
         var	container = $("#" + datatable.DATA.id + "_modal .DTE_Field_Name_" + customPrefix + identifier),
         input = container.find('input, select, textarea'),
-        inputBox = input.closest('.DTE_Field_InputControl');
+        inputBox = container.find('.DTE_Field_InputControl').first();
 
         container.show();
 
@@ -353,7 +351,7 @@ export function update(EDITOR, action) {
         } else if (v.type == 'json_group' || v.type == 'json_doc') {
             template = '<div class="custom-field-ai-disabled"> ' + template + ' <div class="webjet-component" id="DTE_Field_' + customPrefix + identifier + '"></div> </div>';
         } else if (v.type == 'none') {
-            // LPA
+            template = "";
             container.hide();
         } else if (v.type == 'hidden') {
             //JICH - add
@@ -426,7 +424,20 @@ export function update(EDITOR, action) {
             }
         }
 
-        if(v.type == 'boolean' || v.type == 'boolean_text') {
+        // The same column can be hidden on one page and editable on the next.
+        if (field.s.originalType) {
+            field.s.opts.type = field.s.originalType;
+            field.s.type = $.fn.dataTable.Editor.fieldTypes[field.s.originalType];
+            delete field.s.originalType;
+        }
+        if (v.type === 'none') {
+            // Use the DataTableColumnType.HIDDEN handler. A text input would strip line breaks.
+            field.s.originalType = field.type();
+            field.s.opts.type = 'hidden';
+            field.s.type = $.fn.dataTable.Editor.fieldTypes.hidden;
+            field.s.type.create(field.s.opts);
+            field.s.type.set(field.s.opts, action === 'create' ? '' : value);
+        } else if(v.type == 'boolean' || v.type == 'boolean_text') {
             var origType = EDITOR.field(customPrefix + identifier).s.opts["type"];
             var booleanValue = getFieldValue(value, action, v.type);
             var input;

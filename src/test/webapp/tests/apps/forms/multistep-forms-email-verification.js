@@ -29,16 +29,9 @@ Scenario('Check email verification', async ({ I, TempMail }) => {
     await TempMail.login(verifyEmail);
     await TempMail.openLatestEmail();
 
-    var contentSelector = TempMail.getContentSelector();
-
-    const verifyCode = await I.executeScript((contentSelector) => {
-        const info = document.querySelector(contentSelector);
-        const html = info.innerHTML;
-
-        const match = html.match(/\b\d{5}\b/);
-        return match ? match[0] : null;
-    }, contentSelector);
-    I.assertTrue(verifyCode !== null, 'The verification email must contain a five-digit code.');
+    const [message] = await TempMail.withinContent(content => I.grabTextFromAll(content));
+    const verifyCode = message?.match(/\b\d{5}\b/)?.[0];
+    I.assertTrue(Boolean(verifyCode), 'The verification email must contain a five-digit code.');
     I.closeCurrentTab();
 
     I.say("Try set bad code and test it");

@@ -140,7 +140,9 @@ Scenario('IF un-used email address by users is used, the email will not be sent 
   await TempMail.login(invalidEmailName);
   if (!await TempMail.isInboxEmpty()){
     TempMail.openLatestEmail();
-    I.dontSeeElement(locate('a').withText('Ak si chcete zmeniť heslo, kliknite sem do 30 minút.'));
+    await TempMail.withinContent(() => {
+      I.dontSeeElement(locate('a').withText('Ak si chcete zmeniť heslo, kliknite sem do 30 minút.'));
+    });
     TempMail.closeEmail();
   }
   await TempMail.destroyInbox();
@@ -193,7 +195,7 @@ Scenario('forgotten password - user zone - invalid users option test - VIA email
 
   I.say("Cancel change password action");
   I.closeCurrentTab();
-  await cancelChangePassword(I, Document);
+  await cancelChangePassword(I, Document, TempMail);
 
   checkUrlDoesNotWork(I, changePasswordUrl, false);
 });
@@ -223,7 +225,7 @@ Scenario('forgotten password - administration - invalid users option test - VIA 
 
   I.say("Cancel change password action");
   I.closeCurrentTab();
-  await cancelChangePassword(I, Document);
+  await cancelChangePassword(I, Document, TempMail);
 
   checkUrlDoesNotWork(I, changePasswordUrl, true);
 });
@@ -269,7 +271,7 @@ Scenario('Verification of password reset completion and audit log removal @singl
   await TempMail.login(emailName);
   TempMail.openLatestEmail();
 
-  await cancelChangePassword(I, Document);
+  await cancelChangePassword(I, Document, TempMail);
 
   const changePasswordUrl = await I.grabCurrentUrl();
 
@@ -317,7 +319,9 @@ async function changePasswordEmail(I, Document, TempMail, emailName, closeAndDes
   await TempMail.login(emailName);
   TempMail.openLatestEmail();
   let openTabs = await I.grabNumberOfOpenTabs();
-  I.click(locate('a').withText('Ak si chcete zmeniť heslo, kliknite sem do 30 minút.'), null, { modifiers: ['ControlOrMeta'] });
+  await TempMail.withinContent(() => {
+    I.click(locate('a').withText('Ak si chcete zmeniť heslo, kliknite sem do 30 minút.'), null, { modifiers: ['ControlOrMeta'] });
+  });
 
   if(closeAndDestroy === true) {
     TempMail.closeEmail();
@@ -401,10 +405,12 @@ async function checkUsersSelectOptions(I, users, isAdminSection) {
   assert.deepStrictEqual(uniqueOptions, users, 'The options in the select do not match the expected values of users');
 }
 
-async function cancelChangePassword(I, Document) {
-  I.waitForText('Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem.');
+async function cancelChangePassword(I, Document, TempMail) {
   let openTabs = await I.grabNumberOfOpenTabs();
-  I.click(locate('a').withText('Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem.'));
+  await TempMail.withinContent(() => {
+    I.waitForText('Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem.');
+    I.click(locate('a').withText('Ak ste nepožiadali o zmenu hesla môžete túto akciu zrušiť kliknutím sem.'));
+  });
   //wait for tab open
   await Document.waitForTab(openTabs+1);
 

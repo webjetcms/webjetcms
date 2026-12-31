@@ -463,7 +463,7 @@ Scenario('Test send email', async ({ I, TempMail }) => {
     await TempMail.openLatestEmail();
 
     const expectedHtml = `
-        <form action="/rest/v1/multistep-form/save-form?form-name=${newMultistepFormName}&amp;step-id=-1" method="post" name="formMailForm-${newMultistepFormName}"><div><div><p>1 - Primarny nadpis | 1 - Sekundarny nadpis</p></div><div>
+        <div><div><p>1 - Primarny nadpis | 1 - Sekundarny nadpis</p></div><div>
             <label for="vase-meno-1">Vase meno<span>&nbsp;*</span></label><div class="form-hint"></div> <span>Tester</span>
             </div><div>
             <label for="vase-priezvisko-1">Vase priezvisko</label><div class="form-hint"></div> <span>Playwright</span>
@@ -497,10 +497,11 @@ Scenario('Test send email', async ({ I, TempMail }) => {
             <label for="select-pole-1">Select pole</label><div class="form-hint"></div><span>C</span>
             </div><div>
             <label for="wysiwyg-1">WYSIWYG<span>&nbsp;*</span></label><div class="form-hint"></div> <span style="height: auto;">happy wysiwyg placeholder</span>
-            </div></div>  </form>
+            </div></div>
     `;
 
-    checkEmailWithForm(I, expectedHtml);
+    const answers = await TempMail.grabFormAnswers(newMultistepFormName);
+    compareTwoHtml(I, answers, expectedHtml);
     TempMail.checkAttachments(["penguin.jpg"]);
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseAdminMail);
@@ -624,7 +625,7 @@ Scenario('Change form_settings and test it No.1', async ({ I, DT, DTE, TempMail 
     await TempMail.login(baseAdminMail);
     await TempMail.openLatestEmail();
 
-    I.see("Pozrite si priložený súbor");
+    await TempMail.withinContent(() => I.see("Pozrite si priložený súbor"));
     TempMail.checkAttachments(["penguin.jpg", "filled_form"]);
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseAdminMail);
@@ -708,12 +709,14 @@ Scenario('Change form_settings and test it No.2', async ({ I, DT, DTE, TempMail 
     await TempMail.openLatestEmail();
 
     I.say("Because email contains dynamic tech info, we will just check presence of some static texts");
-    I.waitForText("Primarny nadpis", 15, TempMail.getContentSelector());
-    I.see("Skupina zaskrtavacich poli");
-    I.see("Email: wjmultistep.user@fexpost.com | User: Tester");
-    I.see("penguin.jpg");
-    I.see("Technicke info:");
-    I.see("IP adresa:");
+    await TempMail.withinContent(content => {
+        I.waitForText("Primarny nadpis", 15, content);
+        I.see("Skupina zaskrtavacich poli");
+        I.see("Email: wjmultistep.user@fexpost.com | User: Tester");
+        I.see("penguin.jpg");
+        I.see("Technicke info:");
+        I.see("IP adresa:");
+    });
 
     TempMail.checkAttachments(["penguin.jpg"]);
     TempMail.closeEmail();
@@ -723,7 +726,7 @@ Scenario('Change form_settings and test it No.2', async ({ I, DT, DTE, TempMail 
     await TempMail.login(baseUserMail);
     await TempMail.openLatestEmail();
 
-    I.waitForText("YOUR FORM WAS SAVED", 15);
+    await TempMail.withinContent(() => I.waitForText("YOUR FORM WAS SAVED", 15));
 
     TempMail.closeEmail();
     await TempMail.destroyInbox(baseUserMail);
@@ -1088,17 +1091,6 @@ async function getSubmitedFormPreview_plain(I) {
     return await I.executeScript(() => {
         let form = document.querySelector("body");
         return form ? form.innerHTML : null;
-    });
-}
-
-function checkEmailWithForm(I, expectedHtml) {
-    I.executeScript((formName) => {
-        const selector = "form[name='formMailForm-" + formName + "']";
-        const form = document.querySelector(selector);
-        return form ? form.outerHTML : null;
-    }, newMultistepFormName).then(actualHtml => {
-        I.say("Compare actual vs expected EMAIL form HTML");
-        compareTwoHtml(I, actualHtml, expectedHtml);
     });
 }
 

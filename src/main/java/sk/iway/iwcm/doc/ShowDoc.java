@@ -20,6 +20,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.lang3.Strings;
+
 import net.sourceforge.stripes.controller.StripesConstants;
 import net.sourceforge.stripes.util.CryptoUtil;
 import sk.iway.iwcm.Adminlog;
@@ -49,6 +51,7 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.stat.BrowserDetector;
 import sk.iway.iwcm.stat.StatDB;
+import sk.iway.iwcm.stat.heat_map.HeatMapTrackingService;
 import sk.iway.iwcm.system.ntlm.AuthenticationFilter;
 import sk.iway.iwcm.system.spring.WebjetComponentParserInterface;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
@@ -67,6 +70,7 @@ public class ShowDoc extends HttpServlet {
 
     public static final String REMAP_STRING_START = "!REMAP_PAGE(";
     public static final String REMAP_STRING_END = ")!";
+    public static final String DISABLE_REQUEST_FORWARD_OVERRIDES = "ShowDoc.disableRequestForwardOverrides";
 
     /**
      * sem sa uklada hash o aktualnom userovi, kontroluje to ShowDocAction
@@ -410,7 +414,9 @@ private static String combineCss(String cssStyle)
                 return;
             }
         }
-        Tools.sessionSetAttribute(session, "license_checked", "true");
+        if (!sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)) {
+            Tools.sessionSetAttribute(session, "license_checked", "true");
+        }
 
         Identity user = UsersDB.getCurrentUser(session);
         if (user == null)
@@ -420,7 +426,8 @@ private static String combineCss(String cssStyle)
 
         try
         {
-            if (Tools.sessionGetAttribute(session, "setCookie") != null)
+            if (!sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)
+                    && Tools.sessionGetAttribute(session, "setCookie") != null)
             {
                 Cookie myCookie = (Cookie) Tools.sessionGetAttribute(session, "setCookie");
                 Logger.println(this,"setting cookie: " + myCookie.getName());
@@ -435,7 +442,8 @@ private static String combineCss(String cssStyle)
         }
 
         String doShowdocAction = request.getParameter("doShowdocAction");
-        if (isDoShowdocActionAllowed(doShowdocAction))
+        if (!Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && isDoShowdocActionAllowed(doShowdocAction))
         {
             //submitujeme sa akoze na /showdoc.do, ale chceme vykonat nejaku akciu
             Logger.println(this,"doShowdocAction: " + doShowdocAction);
@@ -759,6 +767,8 @@ private static String combineCss(String cssStyle)
             return;
         }
 
+        if (sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)) doc_id = doc.getDocId();
+
         //	premapovanie web stranky na iny dokument
         int remapStart = doc.getData().indexOf(REMAP_STRING_START);
         if (remapStart!=-1)
@@ -833,8 +843,9 @@ private static String combineCss(String cssStyle)
             }
         }
 
-        // Keep the admin inline editor on the same origin by skipping HTTP/HTTPS redirects.
-        if (inlineEditorAdmin == false && Constants.getBoolean("httpsAvailable") && "GET".equalsIgnoreCase(request.getMethod()))
+        // Keep the admin inline editor and heat-map previews on the same origin by skipping HTTP/HTTPS redirects.
+        if (inlineEditorAdmin == false && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)
+                && Constants.getBoolean("httpsAvailable") && "GET".equalsIgnoreCase(request.getMethod()))
         {
             if (doc.isRequireSsl() && !Tools.isSecure(request))
             {
@@ -947,6 +958,12 @@ private static String combineCss(String cssStyle)
 
             if (!canAccess)
             {
+                if (sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request)) {
+                    // The pinned preview document must not be reused for a login or error-page forward.
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    return;
+                }
+
                 Logger.debug(ShowDoc.class, "canAccess == false logonDocid="+logonPageDocId+" docId="+doc.getDocId());
                 UserGroupsDB userGroupsDB = UserGroupsDB.getInstance();
                 request.setAttribute("password_protected", userGroupsDB.convertIdsToNames(doc.getPasswordProtected()));
@@ -1005,7 +1022,7 @@ private static String combineCss(String cssStyle)
         //tento parameter tam nastavuje login dialog pre priame stiahnutie suboru
         //vtedy neupdatujem last_doc_id, pretoze sa prepise na hodnotu login dialogu
         //pozri PathFilter.java
-        if (request.getParameter("dontUpdateLastDocId")==null)
+        if (request.getParameter("dontUpdateLastDocId")==null && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request))
         {
             Tools.sessionSetAttribute(session, "last_doc_id", doc_id);
         }
@@ -1013,7 +1030,7 @@ private static String combineCss(String cssStyle)
         //NOVA STATISTIKA
         try
         {
-            if (!Constants.getBoolean("nginxProxyMode"))
+            if (!Constants.getBoolean("nginxProxyMode") && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request))
             {
                 //statistika to potrebuje
                 request.setAttribute("group_id", Integer.toString(doc.getGroupId()));
@@ -1027,7 +1044,7 @@ private static String combineCss(String cssStyle)
 
         if (request.getAttribute("isPreview") != null || MonitoringManager.isWritePerfStatEnabled(request)) {
             PathFilter.setNoCacheHeaders(response);
-        } else if (Constants.getBoolean("nginxProxyMode"))
+        } else if (Constants.getBoolean("nginxProxyMode") && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request))
         {
             //setujeme iba ked sa negeneruje nocache cookie
             if (!PathFilter.isNoCacheCookieRequired(request)) {
@@ -1040,7 +1057,7 @@ private static String combineCss(String cssStyle)
             }
         }
 
-        boolean skipExternalLink = false;
+        boolean skipExternalLink = sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request);
         if (inlineEditorAdmin) {
             //ak editujeme stranku v inline nevykonaj presmerovanie
             skipExternalLink = true;
@@ -1185,7 +1202,7 @@ private static String combineCss(String cssStyle)
 
         Logger.debug(this,"normal temp="+temp.getTempId()+" "+temp.getTempName());
 
-        if (temp.getTempName().startsWith("nochange"))
+        if (temp.getTempName().startsWith("nochange") && !sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request))
         {
             try
             {
@@ -1214,14 +1231,16 @@ private static String combineCss(String cssStyle)
         }
         else
         {
-            // Popups and PDF exports must not change the template for subsequent pages.
-            if (!temp.getTempName().startsWith("popup") && !"true".equals(request.getParameter("isPdfVersion")))
+            // Popups, PDF exports and heat-map previews must not change the template for subsequent pages.
+            if (!temp.getTempName().startsWith("popup")
+                    && !HeatMapTrackingService.isPreview(request)
+                    && !"true".equals(request.getParameter("isPdfVersion")))
             {
                 Tools.sessionSetAttribute(session, "last_temp_id", temp.getTempId());
             }
         }
 
-        //Logger.println(this,"session temp="+temp.getTempId()+" "+temp.getTempName());
+        HeatMapTrackingService.setTemplateContainerSelector(request, temp);
         List<DocDetails> localDocsInGroup = null;
 
         if(Constants.getBoolean("templatesUseRecursiveSystemFolder") && Constants.getBoolean("templatesUseDomainLocalSystemFolder"))
@@ -1368,24 +1387,9 @@ private static String combineCss(String cssStyle)
             PathFilter.setXRobotsTagValue("NOT_SEARCHABLE_PAGE", response, doc);
         }
 
-        String forward = temp.getForward();
-        boolean allowAdminForward = false;
-
-        if (request.getParameter("forumiframe") != null)
-        {
-            forward = "/components/forum/iframe.jsp";
-            allowAdminForward = true;
-        }
-        if (request.getParameter("forwarddoccompare") != null)
-        {
-            forward = "/admin/tmp_compare_blank.jsp";
-            allowAdminForward = true; //NOSONAR
-        }
-
-        if (request.getParameter("forward") != null && request.getParameter("forward").endsWith(".jsp"))
-        {
-            forward = request.getParameter("forward");
-        }
+        String forward = getRequestedForward(temp.getForward(), request);
+        boolean allowAdminForward = !Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))
+                && (request.getParameter("forumiframe") != null || request.getParameter("forwarddoccompare") != null);
 
         if (Constants.getBoolean("springEnableShowdoc"))
         {
@@ -1430,7 +1434,7 @@ private static String combineCss(String cssStyle)
                     Logger.debug(this,"forward="+forward);
                 }
 
-                if (forward.startsWith("/templates")==false) {
+                if (forward.startsWith("/templates/")==false) {
                     forward = "/templates/"+forward;
                 }
             }
@@ -1712,17 +1716,37 @@ private static String combineCss(String cssStyle)
         return Tools.getBaseHref(request) + externalLink;
     }
 
+    static String getRequestedForward(String templateForward, HttpServletRequest request)
+    {
+        if (Boolean.TRUE.equals(request.getAttribute(DISABLE_REQUEST_FORWARD_OVERRIDES))) return templateForward;
+        if (request.getParameter("forwarddoccompare") != null) return "/admin/tmp_compare_blank.jsp";
+        if (request.getParameter("forumiframe") != null) return "/components/forum/iframe.jsp";
+
+        String requestedForward = request.getParameter("forward");
+        if (requestedForward == null || !requestedForward.endsWith(".jsp")
+                || (requestedForward.startsWith("/") && !requestedForward.startsWith("/templates/"))
+                || requestedForward.contains("\\") || FileBrowserTools.hasForbiddenSymbol(requestedForward)) return templateForward;
+        return requestedForward;
+    }
+
     public static void setActualUserHash(String hash) {
         ShowDoc.ACTUAL_USER_HASH = hash;
     }
 
     /**
-     * Allows the public login form to select its handler for an internal forward.
+     * Checks the requested action against the configured local paths.
      * @param doShowdocAction requested action from the form
-     * @return whether the action exactly matches the public login route
+     * @return whether the action is allowed for an internal forward
      */
     public static boolean isDoShowdocActionAllowed(String doShowdocAction) {
-        return "/usrlogon.do".equals(doShowdocAction);
+        if (doShowdocAction == null || !doShowdocAction.matches("/[A-Za-z0-9_./-]+\\.do")
+                || doShowdocAction.contains("//") || doShowdocAction.contains("..")
+                || doShowdocAction.contains("/./")) return false;
+
+        String path = doShowdocAction.toLowerCase(java.util.Locale.ROOT);
+        if (path.contains("/admin/") || path.contains("/web-inf/")) return false;
+
+        return Tools.containsOneItem(Constants.getArray("doShowdocActionAllowedPaths"), doShowdocAction);
     }
 
     /**
@@ -1744,7 +1768,9 @@ private static String combineCss(String cssStyle)
         String cspNonce = SetCharacterEncodingFilter.getCurrentRequestBean() != null
                 ? SetCharacterEncodingFilter.getCurrentRequestBean().getCspNonce()
                 : null;
-        boolean needsProcessing = needsStyleProcessing || Tools.isNotEmpty(cspNonce);
+        boolean heatMapPreview = sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isPreview(request);
+        boolean needsHeatMap = sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.isEnabledForRequest(request);
+        boolean needsProcessing = needsStyleProcessing || Tools.isNotEmpty(cspNonce) || needsHeatMap || heatMapPreview;
 
         if (needsProcessing == false) {
             // No body processing needed, use standard forward
@@ -1760,6 +1786,11 @@ private static String combineCss(String cssStyle)
 
         // Flush any buffered content
         responseWrapper.flushBuffer();
+
+        if (heatMapPreview) {
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("Pragma", "no-cache");
+        }
 
         //set content type from wrapper to original response
         if (responseWrapper.getContentType() != null) response.setContentType(responseWrapper.getContentType());
@@ -1795,6 +1826,33 @@ private static String combineCss(String cssStyle)
             capturedContent = processedHtml;
         }
 
+        if (Tools.isNotEmpty(capturedContent) && (responseWrapper.getContentType() == null
+                || responseWrapper.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/html"))) {
+            if (heatMapPreview) {
+                // Search the original HTML because lowercasing can expand characters like İ and shift the insertion index.
+                int headEnd = Strings.CI.lastIndexOf(capturedContent, "</head>");
+                if (headEnd >= 0) {
+                    String marker = "<meta name=\"webjet-heatmap-preview\" content=\""
+                            + request.getAttribute("doc_id") + "\" data-container-selector=\""
+                            + org.apache.commons.text.StringEscapeUtils.escapeHtml4(HeatMapTrackingService.templateContainerSelector(request)) + "\">";
+                    capturedContent = capturedContent.substring(0, headEnd) + marker + capturedContent.substring(headEnd);
+                }
+                if (request.getAttribute("heatMapPreviewBasePath") instanceof String basePath
+                        && !java.util.regex.Pattern.compile("<base(?:\\s|>)", java.util.regex.Pattern.CASE_INSENSITIVE)
+                                .matcher(capturedContent).find()) {
+                    java.util.regex.Matcher head = java.util.regex.Pattern.compile("<head(?:\\s[^>]*)?>",
+                            java.util.regex.Pattern.CASE_INSENSITIVE).matcher(capturedContent);
+                    if (head.find()) {
+                        String base = "<base href=\"" + org.apache.commons.text.StringEscapeUtils.escapeHtml4(basePath) + "\">";
+                        capturedContent = capturedContent.substring(0, head.end()) + base + capturedContent.substring(head.end());
+                    }
+                }
+            } else if (needsHeatMap) {
+                capturedContent = sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.insertBeforeBodyEnd(capturedContent,
+                        sk.iway.iwcm.stat.heat_map.HeatMapTrackingService.bootstrap(request));
+            }
+        }
+
         // Inject CSP nonce into <script>, <style>, and <link> tags
         if (Tools.isNotEmpty(capturedContent) && Tools.isNotEmpty(cspNonce)) {
             String contentSecurityPolicy = Constants.getString("contentSecurityPolicy");
@@ -1813,6 +1871,11 @@ private static String combineCss(String cssStyle)
             if (scriptSrcAllowsUnsafeInline == false) {
                 capturedContent = NonceHelper.processInlineEventHandlers(capturedContent, cspNonce);
             }
+        }
+
+        if (heatMapPreview) {
+            // Allow page initialization but keep third-party scripts blocked even when the site grants a nonce.
+            response.addHeader("Content-Security-Policy", "sandbox allow-same-origin allow-scripts; script-src 'self' 'unsafe-inline'");
         }
 
         if (capturedContent != null) {

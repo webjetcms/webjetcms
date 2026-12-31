@@ -1,8 +1,9 @@
 package sk.iway.iwcm.system.fulltext;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -37,11 +38,12 @@ import sk.iway.iwcm.common.AdminTools;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
+import sk.iway.iwcm.system.fulltext.cdb.CdbFactory;
 import sk.iway.iwcm.system.fulltext.indexed.Documents;
 import sk.iway.iwcm.system.fulltext.indexed.Forums;
 import sk.iway.iwcm.system.fulltext.indexed.Indexed;
 import sk.iway.iwcm.system.fulltext.lucene.AnalyzerFactory;
-import sk.iway.iwcm.system.fulltext.lucene.LuceneUtils;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 
 /**
  * FulltextSearch.java
@@ -190,16 +192,11 @@ public class FulltextSearch
 	 */
 	public static synchronized Directory getIndexDirectory(String language) throws IOException
 	{
+		Path indexDirectory = LuceneIndexStorage.root().resolve(LuceneIndexStorage.languageName(language));
 		SimpleFSDirectory directory = (SimpleFSDirectory) Cache.getInstance().getObject("FulltextSearch.getIndexDirectory." + language);
 		if (directory == null)
 		{
-			File indexDirectory;
-			indexDirectory = new File(LuceneUtils.LUCENE_INDEX,language);
-			if (!indexDirectory.exists())
-			{
-				indexDirectory.mkdirs();
-			}
-			directory = new SimpleFSDirectory(indexDirectory);
+			directory = new SimpleFSDirectory(Files.createDirectories(indexDirectory).toFile());
 			Cache.getInstance().setObject("FulltextSearch.getIndexDirectory." + language, directory, 5);
 		}
 		return directory;
@@ -282,8 +279,9 @@ public class FulltextSearch
 		final CdbMake cdb = new CdbMake();
 		try
 		{
-			File file = new File(LuceneUtils.LUCENE_INDEX + File.separatorChar + "lemmas" + File.separatorChar + language + ".cdb");
-			cdb.start(file);
+			Path file = CdbFactory.dictionaryPath(language, CdbFactory.Type.LEMMAS);
+			Files.createDirectories(file.getParent());
+			cdb.start(file.toFile());
 			new ComplexQuery().setSql("select form,lemma from lemma where language = ?").setParams(language)
 						.list(new Mapper<Void>()
 						{
@@ -327,10 +325,10 @@ public class FulltextSearch
 		final CdbMake cdb = new CdbMake();
 		try
 		{
-			File file = new File(LuceneUtils.LUCENE_INDEX + File.separatorChar + "synonyms" + File.separatorChar + language + ".cdb");
-			cdb.start(file);
-			Scanner scanner = new Scanner(new File(LuceneUtils.LUCENE_INDEX + File.separatorChar + "synonyms" + File.separatorChar
-						+ "thesarus_" + language + ".txt"), "UTF-8");
+			Path file = CdbFactory.dictionaryPath(language, CdbFactory.Type.SYNONYMS);
+			Files.createDirectories(file.getParent());
+			cdb.start(file.toFile());
+			Scanner scanner = new Scanner(file.resolveSibling("thesarus_" + language + ".txt"), "UTF-8");
 			int count = 0;
 			while (scanner.hasNext())
 			{

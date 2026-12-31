@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.zip.ZipException;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,6 +20,7 @@ import org.json.JSONObject;
 import cn.bluejoe.elfinder.controller.executor.AbstractJsonCommandExecutor;
 import cn.bluejoe.elfinder.controller.executor.FsItemEx;
 import cn.bluejoe.elfinder.service.FsService;
+import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
@@ -122,17 +124,17 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 	{
 		try (ZipInputStream zis = new ZipInputStream(new IwcmInputStream(sk.iway.iwcm.Tools.getRealPath(zipFile))))
 		{
-			ZipEntry ze = zis.getNextEntry();
-			while (ze != null)
+			ZipEntry ze;
+			while ((ze = zis.getNextEntryForExtraction()) != null)
 			{
-				String fileName = IwcmFsVolume.normalizeUnicode(ze.getName());
+				String fileName = getExtractEntryName(ze);
+				if (fileName == null) continue;
 				FsItemEx destination = new FsItemEx(outputFolder, fileName);
 				// ZIP names retain the trailing slash needed to distinguish directories from .class files.
 				if (FileBrowserTools.hasForbiddenSymbol(fileName) == false && destination.getPath() != null)
 				{
 					if (isExtractDestinationWritable(destination) == false) return false;
 				}
-				ze = zis.getNextEntry();
 			}
 		}
 		catch (IOException ex)
@@ -142,6 +144,23 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 		}
 
 		return true;
+	}
+
+	private static String getExtractEntryName(ZipEntry entry)
+	{
+		try
+		{
+			String name = IwcmFsVolume.normalizeUnicode(entry.getNameForExtraction()).replace(File.separatorChar, '/');
+			// elFinder hashes the parent path literally, so "./" would hide items from the current folder.
+			int start = 0;
+			while (name.startsWith("./", start)) start += 2;
+			return name.substring(start);
+		}
+		catch (ZipException ex)
+		{
+			Logger.warn(ExtractCommandExecutor.class, "Skipping ZIP entry with invalid name");
+			return null;
+		}
 	}
 
 	private boolean isExtractDestinationWritable(FsItemEx destination) throws IOException
@@ -197,26 +216,32 @@ public class ExtractCommandExecutor extends AbstractJsonCommandExecutor
 				folder.mkdir();
 			}
 			Set<String> allreadyAddedFolders = new HashSet<String>();
+			String outputPrefix = outputFolder.endsWith("/") ? outputFolder : outputFolder + "/";
 
 			while (true)
 			{
 				fileName = zipFile;
-				ZipEntry ze = zis.getNextEntry();
+				ZipEntry ze = zis.getNextEntryForExtraction();
 				if (ze == null)
 				{
 					break;
 				}
-				fileName = IwcmFsVolume.normalizeUnicode(ze.getName());
+				fileName = getExtractEntryName(ze);
+				if (fileName == null)
+				{
+					skippedFiles.add(outputPrefix + ze.getNameForDisplay());
+					continue;
+				}
 				Logger.debug(this.getClass(), "ZE fileName="+fileName);
 				FsItemEx destination = new FsItemEx(fsi.getParent(), fileName);
 				if (FileBrowserTools.hasForbiddenSymbol(fileName) || destination.getPath() == null)
 				{
-					skippedFiles.add(outputFolder + (outputFolder.endsWith("/") ? "" : "/") + fileName);
+					skippedFiles.add(outputPrefix + fileName);
 					Logger.debug(this.getClass(), "Skipping ZIP entry with forbidden path, zipFile="+zipFile+", fileName="+fileName);
 					continue;
 				}
 				if (isExtractDestinationWritable(destination) == false) return null;
-				IwcmFile newFile = new IwcmFile(folder.getPath() + File.separator + fileName);
+				IwcmFile newFile = IwcmFile.fromVirtualPath(FileTools.resolveArchiveEntry(outputFolder, fileName));
 
 				if (newFile.getParentFile().exists()==false)
 				{

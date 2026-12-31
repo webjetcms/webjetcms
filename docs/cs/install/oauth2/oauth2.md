@@ -715,27 +715,16 @@ oauth2_googleClientSecret=your-google-client-secret
 
 ### OAuth2 pro zákaznickou zónu (User logon)
 
-Pro implementaci OAuth2 přihlášení v zákaznické zóně:
+Standardní přihlašovací formulář si pro OAuth2 zapamatuje adresu stránky v atributu relace `oauth2_user_redirect`. Při přihlášení heslem se nadále použije přesměrování podle skupiny uživatele (`afterLogonRedirectGroup_4` pro skupinu s ID 4), případně `successUrl`. Pokud návštěvník otevřel chráněný soubor, jeho adresa v `afterLogonRedirect` má přednost při obou způsobech přihlášení.
 
-**Konfigurace controlleru pro user logon:**
+Pokud máte vlastní hodnotu konfigurační proměnné `logonPreservedSessionObjects`, doplňte do seznamu `oauth2_user_redirect`. Uživatel se tak vrátí na původní stránku i tehdy, když po neúspěšném přihlášení heslem zvolí OAuth2.
+
+Ve vlastním kontroléru zákaznické zóny můžete použít stejnou metodu jako standardní formulář.
 
 ```java
 @GetMapping("logon/")
-public String showLogonForm(ModelMap model, HttpServletRequest request, HttpSession session) {
-    if (Tools.isNotEmpty(Constants.getString("oauth2_clients")) && clientRegistrationRepository != null) {
-        // Nenastavujeme oauth2_is_admin_section (default je false/user handler)
-
-        // Nastav redirect po prihlásení
-        if (session.getAttribute("afterLogonRedirect") == null) {
-            session.setAttribute("afterLogonRedirect", "/");
-        }
-
-        // Generuj URL pre všetkých OAuth2 providerov
-        clientRegistrations.forEach(registration ->
-            oauth2AuthenticationUrls.put(registration.getClientName(),
-                authorizationRequestBaseUri + "/" + registration.getRegistrationId()));
-        model.addAttribute("logonUrls", oauth2AuthenticationUrls);
-    }
+public String showLogonForm(ModelMap model, HttpServletRequest request) {
+    model.addAttribute("logonUrls", OAuth2LoginHelper.getLogonUrls(false, request));
     return USER_LOGON_FORM;
 }
 ```
@@ -743,7 +732,7 @@ public String showLogonForm(ModelMap model, HttpServletRequest request, HttpSess
 **Rozdíl oproti admin zóně:**
 
 - **Nenastavuje** `oauth2_is_admin_section` session atribut (nebo nastavuje na `false`)
-- Používá `afterLogonRedirect` místo `adminAfterLogonRedirect`
+- Adresu přihlašovací stránky v `oauth2_user_redirect` použije pouze při přihlášení přes OAuth2 a pouze jednou.
 - OAuth2UserSuccessHandler:
   - Synchronizuje pouze user groups
   - Nenastavuje permission groups

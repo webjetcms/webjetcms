@@ -63,8 +63,11 @@ function deleteUnsubscribed(I, DT, DTE, email) {
 async function handleTempMailSubmission(I, TempMail, email) {
     await TempMail.login(email);
     TempMail.openLatestEmail();
-    I.waitForElement( TempMail.getContentSelector() + ' a[href*=".html"]', 10);
-    const url = await I.grabAttributeFrom( TempMail.getContentSelector() + ' a[href*=".html"]', 'href');
+    const url = await TempMail.withinContent(async content => {
+        const link = content + ' a[href*=".html"]';
+        await I.waitForElement(link, 10);
+        return I.grabAttributeFrom(link, 'href');
+    });
     TempMail.deleteCurrentEmail();
     I.amOnPage(url.replace("https", "http"));
     I.waitForText("Email úspešne odhlásený.", 10);

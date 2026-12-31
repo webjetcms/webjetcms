@@ -128,7 +128,9 @@ module.exports = {
             "Operating system": "Operační systém",
             // Mirrored page and folder deletion previews
             "The following mirrored pages will also be deleted:": "Smazány budou také následující zrcadlené webové stránky:",
-            "The following mirrored folders will also be deleted:": "Smazány budou také následující zrcadlené složky:"
+            "The following mirrored folders will also be deleted:": "Smazány budou také následující zrcadlené složky:",
+            //stat-heat-map
+            "Area:": "Oblast:"
         }
     }
 }

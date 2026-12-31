@@ -1,39 +1,27 @@
 Feature('admin.2fa');
 
-const crypto = require('crypto');
 const { PNG } = require('pngjs');
 const jsQR = require('jsqr');
+const { confirmEnrollment, getOTP } = require('../../pages/TwoFactor');
 
 var randomLogin;
 const passwordRequirementsErr_nonAdmin = 'Vaše heslo nespĺňa bezpečnostné nastavenia aplikácie';
 
-function base32tohex(base32) {
-	let base32chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-	let bits = '';
-	let hex = '';
-	for (let i = 0; i < base32.length; i++) {
-		let val = base32chars.indexOf(base32.charAt(i).toUpperCase());
-		bits += (Array(5).fill(0).join('') + val.toString(2)).slice(-5);
-	}
-	for (let i = 0; i < bits.length - 3; i += 4) {
-		let chunk = bits.substr(i, 4);
-		hex = hex + parseInt(chunk, 2).toString(16);
-	}
-	return hex;
-}
+Scenario('Enrollment dialog follows the configured password requirement', async ({ I }) => {
+    I.relogin('admin');
+    I.amOnPage('/admin/2factorauth.jsp');
+    const allowWithoutPassword = await I.executeScript(async () => {
+        // The dialog configures the CSRF header for jQuery requests.
+        const { value } = await window.$.getJSON('rest/settings/configuration/autocomplete/detail?name=2factorAuthAllowEnrollmentWithoutPassword');
+        if (typeof value !== 'string') throw new Error('Missing enrollment configuration');
+        return value === 'true' || value === 'yes';
+    });
+    if (allowWithoutPassword) I.dontSeeElementInDOM('#currentPassword');
+    else I.seeElementInDOM('#currentPassword[required]');
+    I.seeElementInDOM('#gauthForm #newCode[required]');
+});
 
-function getOTP(secretValue) {
-	var mssg = Buffer.from((Array(16).fill(0).join('') + (Math.floor(Math.round(new Date().getTime() / 1000) / 30)).toString(16)).slice(-16), 'hex');
-	var key = Buffer.from(base32tohex(secretValue), 'hex');
-	var hmac = crypto.createHmac('sha1', key);
-	hmac.setEncoding('hex');
-	hmac.update(mssg);
-	hmac.end();
-	hmac = hmac.read();
-	return ((parseInt((hmac.substr(parseInt(hmac.slice(-1), 16) * 2, 8)), 16) & 2147483647) + '').slice(-6);
-}
-
-Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
+Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE, Document }) =>{
     I.say('Prihlasenie sa ako admin');
     I.relogin('admin');
     I.amOnPage('/admin/v9/users/user-list/');
@@ -45,7 +33,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     I.clickCss("td.dt-select-td:first-child");
     I.clickCss('button.btn-duplicate');
     DTE.waitForEditor();
-    randomLogin = 'testerga' + I.getRandomText();
+    randomLogin = 'autotest-2fa-' + I.getRandomText();
     I.fillField('#DTE_Field_editorFields-login', randomLogin);
     I.fillField('#DTE_Field_password', secret(I.getDefaultPassword()));
     DTE.save(undefined, true);
@@ -57,31 +45,27 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     I.say('Zapnutie dvojstupňového overovania');
     I.amOnPage("/admin/v9/");
     I.clickCss("#dropdownMenuUser");
+    const tabs = await I.grabNumberOfOpenTabs();
     I.click(locate("li").withText("Dvojstupňové overovanie"));
-    I.wait(1);
+    await Document.waitForTab(tabs + 1);
     I.switchToNextTab();
-    I.waitForElement('#gauthCheckbox', 10);
+    I.waitForEnabled('#gauthCheckbox', 10);
     I.clickCss('#gauthCheckbox');
 
-    I.say('Overenie QR kódu');
-    I.seeElement('img[alt="Scan me!"]');
-
-    I.wait(2);
-
-    //
-    I.say("Verify QR code is valid");
-
-    const secretValue = await I.grabTextFrom('#secret');
-    const qrCodeImageData = await I.grabAttributeFrom('img[alt="Scan me!"]', 'src');
+    I.waitForVisible('#newCode', 10);
+    I.dontSeeElement('#currentCode');
+    I.waitForVisible('#qrImage img[alt="Scan me!"]', 10);
+    const qrCodeImageData = await I.grabAttributeFrom('#qrImage img[alt="Scan me!"]', 'src');
     // Decode locally so the test does not depend on a public service or disclose the OTP secret.
     const png = PNG.sync.read(Buffer.from(qrCodeImageData.split(',')[1], 'base64'));
     const qrCode = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
     I.assertTrue(qrCode !== null, 'The displayed QR code must be readable');
     const otpUrl = qrCode && new URL(qrCode.data);
     I.assertTrue(otpUrl?.protocol === 'otpauth:' && otpUrl.hostname === 'totp', 'The QR code must configure TOTP');
-    I.assertTrue(otpUrl?.searchParams.get('secret') === secretValue, 'The QR code must contain the displayed secret');
 
-    I.clickCss("#btnOK");
+    const secretValue = await confirmEnrollment(I);
+    await Document.waitForTab(tabs);
+    I.assertTrue(otpUrl?.searchParams.get('secret') === secretValue, 'The QR code must contain the displayed secret');
 
     //
     I.say('Overenie dvojstupňového overovania');
@@ -104,7 +88,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
 
     //
     I.say('Prihlasujem so správnym kódom');
-    I.fillField('token', getOTP(secretValue));
+    I.fillField('token', secret(getOTP(secretValue)));
     I.clickCss('#login-submit');
 
     //
@@ -114,7 +98,7 @@ Scenario('Testovanie dvojfaktorovej autentifikacie', async ({ I, DT, DTE }) =>{
     while (errorShown > 0 && failsafeCounter < 5) {
       I.say("Re-entering OTP, attempt " + (failsafeCounter + 1));
       I.wait(10);
-      I.fillField('token', getOTP(secretValue));
+      I.fillField('token', secret(getOTP(secretValue)));
       I.clickCss('#login-submit');
       failsafeCounter++;
       errorShown = await I.grabNumberOfVisibleElements("#login div.alert-danger");

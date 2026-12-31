@@ -1854,10 +1854,7 @@ public class EditorDB
 			}
 		}
 
-		if (my_form.getGroupId() == Constants.getInt("tempGroupId") || my_form.getGroupId() == Constants.getInt("menuGroupId") || my_form.getGroupId() == Constants.getInt("headerFooterGroupId"))
-		{
-			//refreshnut aj sablony
-			//GroupsDB grDB = GroupsDB.getInstance(servlet.getServletContext(), true, DBPool.getDBName(request));
+		if (requestPublish && TemplatesDB.isTemplatePage(my_form.getGroupId(), my_form.getVirtualPath())) {
 			TemplatesDB.getInstance(true);
 			dt.diff("after templates DB getInstance");
 		}

@@ -132,6 +132,7 @@ class LogonPasswordResetJspTest extends BaseWebjetTest {
              var mail = mockConstruction(MailHelper.class, withSettings().defaultAnswer(RETURNS_SELF))) {
             config.when(() -> Constants.getBoolean("formLoginProtect")).thenReturn(formLoginProtect);
             config.when(() -> Constants.getBoolean("passwordUseHash")).thenReturn(true);
+            config.when(() -> Constants.getString("httpServerName")).thenReturn("portal.example.test");
             tools.when(() -> Tools.getSpringBean("userDetailsRepository", UserDetailsRepository.class)).thenReturn(users);
             spam.when(() -> SpamProtection.canPost(eq("passwordSend"), isNull(), any())).thenReturn(true);
 
@@ -202,6 +203,7 @@ class LogonPasswordResetJspTest extends BaseWebjetTest {
              var mail = mockConstruction(MailHelper.class, withSettings().defaultAnswer(RETURNS_SELF))) {
             config.when(() -> Constants.getBoolean("formLoginProtect")).thenReturn(formLoginProtect);
             config.when(() -> Constants.getBoolean("passwordUseHash")).thenReturn(true);
+            config.when(() -> Constants.getString("httpServerName")).thenReturn("admin.example.test");
             tools.when(() -> Tools.getSpringBean("userDetailsRepository", UserDetailsRepository.class)).thenReturn(users);
             spam.when(() -> SpamProtection.canPost(eq("passwordSend"), isNull(), any())).thenReturn(true);
 

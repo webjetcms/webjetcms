@@ -1,11 +1,14 @@
 package sk.iway.iwcm.gallery;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.UUID;
 import java.util.Set;
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -16,6 +19,7 @@ import net.sourceforge.stripes.action.Resolution;
 import net.sourceforge.stripes.action.StreamingResolution;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.FileTools;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PageLng;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.DocTools;
@@ -59,6 +63,7 @@ public class GalleryActionBean extends WebJETActionBean
 	String style = "photoSwipe";
 
 	private static final String PIXABAY = "pixabay.com";
+	private static final Set<String> VIDEO_EXTENSIONS = Set.of("mpg", "mpeg", "avi", "qt", "mp4", "wmv", "vob", "mov", "flv", "m4v");
 
 	List<GalleryBean> photoList;
 	int itemsCount;
@@ -261,6 +266,19 @@ public class GalleryActionBean extends WebJETActionBean
 
 		try {
 			List<String> errors = new ArrayList<>();
+			Identity user = getCurrentUser();
+			if (user == null || !user.isAdmin() ||
+				(!user.isEnabledItem("menuGallery") && !user.isEnabledItem("menuWebpages"))) {
+				getContext().getResponse().setStatus(HttpServletResponse.SC_FORBIDDEN);
+				errors.add("Access is denied");
+				return getSaveImageErrorResponse(result, errors);
+			}
+
+			if (isSafeUploadPath(virtualPath) == false || user.isFolderWritable(virtualPath) == false) {
+				errors.add("Invalid or inaccessible virtualPath");
+				return getSaveImageErrorResponse(result, errors);
+			}
+
 			Prop prop = Prop.getInstance(getRequest());
 
 			if(Tools.isEmpty(img)) {
@@ -276,30 +294,22 @@ public class GalleryActionBean extends WebJETActionBean
 				errors.add(prop.getText("editor.upload_iframe.enterFileName"));
 			}
 
-			if(Tools.isEmpty(virtualPath)) {
-				errors.add("VirtualPath can not be empty");
-			}
-
-			String extension = getImageExtension(img);
-			boolean isVideo = FileTools.isVideoFile("video." + extension);
-			if(Tools.isEmpty(extension) || (FileTools.isImage("image." + extension) == false && isVideo == false)) {
+			String sourceFileName = getSafeImageFileName(img);
+			if (sourceFileName == null) {
 				errors.add(prop.getText("components.forum.new.upload_not_allowed_filetype"));
 			}
 
-			if(isVideo == false) {
-				if(width == 0) {
-					errors.add("Width can not be zero");
-				}
-
-				if(height == 0) {
-					errors.add("Height can not be zero");
-				}
+			String extension = sourceFileName == null ? "" : FileTools.getFileExtension(sourceFileName);
+			boolean isVideo = VIDEO_EXTENSIONS.contains(extension);
+			if (!isVideo && (width <= 0 || height <= 0)) {
+				errors.add("Width and height must be positive");
 			}
 
 			if (errors.size() > 0) {
 				return getSaveImageErrorResponse(result, errors);
 			}
 
+			if ("jpeg".equals(extension)) extension = "jpg";
 			String targetFileName = sanitizedFileName + "." + extension;
 			String smallFileUrl = virtualPath + "/" + targetFileName;
 			String realPathFileSmall = Tools.getRealPath(smallFileUrl);
@@ -379,25 +389,53 @@ public class GalleryActionBean extends WebJETActionBean
 		return new StreamingResolution("application/json", result.toString());
 	}
 
-	private String getImageExtension(String imageUrl)
-	{
-		if (Tools.isEmpty(imageUrl)) return "";
-
-		try {
-			String extension = FileTools.getFileExtension(imageUrl);
-			if ("jpeg".equals(extension)) return "jpg";
-			return extension;
-		}
-		catch (Exception e) {
-			return "";
-		}
-	}
-
 	private Resolution getSaveImageErrorResponse(JSONObject result, List<String> errors)
 	{
 		result.put("errors", new JSONArray(errors));
 		result.put("result", false);
 		return new StreamingResolution("application/json", result.toString());
+	}
+
+	static boolean isSafeUploadPath(String path)
+	{
+		if (Tools.isEmpty(path) || path.startsWith("/") == false || path.contains("\\") ||
+			path.contains("//") || FileBrowserTools.hasForbiddenSymbol(path)) return false;
+
+		for (int i = 0; i < path.length(); i++) {
+			if (Character.isISOControl(path.charAt(i))) return false;
+		}
+		for (String segment : path.split("/")) {
+			if (".".equals(segment) || "..".equals(segment)) return false;
+		}
+
+		return isUnderRoot(path, Constants.getString("imagesRootDir")) ||
+			isUnderRoot(path, Constants.getString("filesRootDir")) || isUnderRoot(path, "/shared");
+	}
+
+	private static boolean isUnderRoot(String path, String root)
+	{
+		return Tools.isNotEmpty(root) && (path.equals(root) || path.startsWith(root + "/"));
+	}
+
+	static String getSafeImageFileName(String imageUrl)
+	{
+		if (Tools.isEmpty(imageUrl)) return null;
+		try {
+			URI uri = URI.create(imageUrl);
+			String scheme = uri.getScheme();
+			if (scheme == null || ("http".equalsIgnoreCase(scheme) == false && "https".equalsIgnoreCase(scheme) == false)
+				|| uri.getHost() == null) return null;
+			String path = uri.getRawPath();
+			if (Tools.isEmpty(path)) return null;
+			String name = path.substring(path.lastIndexOf('/') + 1);
+			int dot = name.lastIndexOf('.');
+			if (dot < 1 || name.matches("[A-Za-z0-9][A-Za-z0-9._-]*") == false) return null;
+			if (!FileTools.isImage(name) && !VIDEO_EXTENSIONS.contains(FileTools.getFileExtension(name))) return null;
+			return name;
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public String getimg()

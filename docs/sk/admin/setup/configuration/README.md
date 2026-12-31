@@ -23,7 +23,7 @@ Pozadie a označenie prostredia v administrácii opisuje [Konfigurácia úvodnej
 
 WebJET uloží každý nahraný XML súbor do vlastného priečinka `import-config-<UUID>/` v úložisku `syncExportStorageDir`. Dva importy otvorené v rôznych kartách tak môžu používať aj súbory s rovnakým názvom.
 
-Náhľad aj potvrdenie importu sú dostupné správcovi, ktorý súbor nahral a má právo na konfiguráciu. Po potvrdení WebJET priečinok odstráni. Nedokončené importy staršie ako 24 hodín odstráni denná úloha `AiTempFileRemover` pri najbližšom spustení. Ak chcete po odstránení pokračovať v importe, nahrajte XML súbor znova. [Nastavenie spoločného úložiska](../../../redactor/webpages/import-export.md#úložisko-exportov-a-obnovy)
+Náhľad aj potvrdenie importu sú dostupné správcovi, ktorý súbor nahral a má právo na konfiguráciu. Po potvrdení WebJET priečinok odstráni. Nedokončené importy staršie ako 24 hodín odstráni denná úloha `AiTempFileRemover` pri najbližšom spustení. Ak chcete po odstránení pokračovať v importe, nahrajte XML súbor znova. [Nastavenie spoločného úložiska](../../../redactor/webpages/import-export.md#Úložisko-exportov-a-obnovy)
 
 ## Pridávanie konfiguračných premenných
 

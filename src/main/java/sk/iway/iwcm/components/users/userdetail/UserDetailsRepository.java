@@ -53,6 +53,21 @@ public interface UserDetailsRepository extends JpaRepository<UserDetailsEntity, 
     @Query(value = "UPDATE users SET mobile_device = ?2 WHERE user_id = ?1", nativeQuery=true)
     void updateMobileDeviceByUserId(Long userId, String mobileDevice);
 
+    @Transactional
+    @Modifying
+    @Query(value = "UPDATE users SET mobile_device = ?2 WHERE user_id = ?1 AND password = ?3 AND (mobile_device IS NULL OR mobile_device = '')", nativeQuery=true)
+    int enrollMobileDevice(Long userId, String mobileDevice, String verifiedPassword);
+
+    @Transactional
+    @Modifying
+    @Query(value = "UPDATE users SET mobile_device = ?2 WHERE user_id = ?1 AND (mobile_device IS NULL OR mobile_device = '')", nativeQuery=true)
+    int enrollMobileDeviceWithoutPassword(Long userId, String mobileDevice);
+
+    @Transactional
+    @Modifying
+    @Query(value = "UPDATE users SET mobile_device = ?2 WHERE user_id = ?1 AND mobile_device = ?3", nativeQuery=true)
+    int changeMobileDevice(Long userId, String mobileDevice, String verifiedDevice);
+
     UserDetailsEntity findByEmail(String email);
 
     //For change password service

@@ -25,9 +25,9 @@ import sk.iway.iwcm.SetCharacterEncodingFilter;
 @SuppressWarnings("java:S2166")
 public class AspectException
 {
-	// StatWriteBuffer defers deadlocked rows and rethrows other rollbacks to its audited handler.
+	// batchSave skips duplicate events, defers deadlocks and rethrows other SQL errors to its audited outer handler.
 	@Pointcut("within(sk.iway..*) && !within(sk.iway.iwcm.Constants) && " +
-		"!(withincode(* sk.iway.iwcm.stat.StatWriteBuffer.batchSave(..)) && handler(java.sql.SQLTransactionRollbackException))")
+		"!(withincode(* sk.iway.iwcm.stat.StatWriteBuffer.batchSave(..)) && handler(java.sql.SQLException))")
 	public void scope()
 	{
 	}
@@ -44,8 +44,10 @@ public class AspectException
 
 		if (exception instanceof SQLException)
 		{
+			Signature signature = location.getSignature();
+			if (Logger.logMissingStatisticsTable(signature.getDeclaringType(), exception)) return;
+
 			if (exception.toString().contains("adminlog_notify")) return;
-			if (exception.toString().contains("stat_views_")) return;
 			if (exception.toString().contains("timed out")) return;
 			if (exception.toString().contains("Network is down")) return;
 			if (exception.toString().contains("Host is down")) return;
@@ -56,7 +58,6 @@ public class AspectException
 			if (exception.toString().contains("Data too long for column 'description'")) return;
 			if (exception.toString().contains("already has more than 'max_user_connections' active connections")) return;
 
-			Signature signature = location.getSignature();
 			String source = signature.getDeclaringTypeName() + ":" + enclosing.getSourceLocation().getLine();
 
 			Cache cache = Cache.getInstance();

@@ -278,6 +278,8 @@ class ExtractCommandExecutorReadOnlyTest extends BaseWebjetTest {
             props.when(() -> Prop.getInstance(request)).thenReturn(prop);
             tools.when(() -> Tools.getRealPath("/files/import.zip")).thenReturn(archive.toString());
             tools.when(() -> Tools.getRealPath("/files")).thenReturn(outputDirectory.toString());
+            tools.when(() -> Tools.getRealPath("/files/first.txt")).thenReturn(outputDirectory.resolve("first.txt").toString());
+            tools.when(() -> Tools.getRealPath("/files/second.txt")).thenReturn(outputDirectory.resolve("second.txt").toString());
             tools.when(() -> Tools.getRealPath("/")).thenReturn(tempDir.toString());
 
             new ExtractCommandExecutor().execute(fsService, request, null, json);

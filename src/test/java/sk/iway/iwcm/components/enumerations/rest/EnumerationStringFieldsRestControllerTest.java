@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.enumerations.rest;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -188,6 +189,7 @@ class EnumerationStringFieldsRestControllerTest {
             COMMON_DOMAIN_ID
         );
         assertTrue(errors.hasFieldErrors("errorField.alphabet"));
+        assertEquals("enum_type.string_field_type.duplicate_error", errors.getFieldError("errorField.alphabet").getDefaultMessage());
     }
 
     /**
@@ -200,6 +202,8 @@ class EnumerationStringFieldsRestControllerTest {
         entity.setAlphabet("A");
         entity.setType("text");
         entity.setDomainId(CURRENT_DOMAIN_ID);
+        entity.setInstallName("shop");
+        entity.setTemplatesGroupId(12L);
 
         CustomFieldsEntity processed;
         try (MockedStatic<CloudToolsForCore> cloudTools = mockStatic(CloudToolsForCore.class)) {
@@ -213,6 +217,21 @@ class EnumerationStringFieldsRestControllerTest {
         assertEquals((long) ENUMERATION_TYPE_ID, processed.getEntityId());
         assertEquals("", processed.getBonusClassName());
         assertEquals(0L, processed.getBonusEntityId());
+        assertEquals("", processed.getInstallName());
+        assertEquals(0L, processed.getTemplatesGroupId());
+        assertEquals("static", context.controller().getOneItem(-1L).getOptionsSource());
+    }
+
+    @Test
+    void nestedEditorCannotOpenOrDeleteInstallationRules() {
+        ControllerContext context = createControllerContext();
+        CustomFieldsEntity stored = createField(77L, COMMON_DOMAIN_ID);
+        stored.setInstallName("shop");
+        when(context.customFieldsRepository().findById(77L)).thenReturn(Optional.of(stored));
+
+        assertNull(context.controller().getOneItem(77L));
+        assertFalse(context.controller().checkItemPerms(stored, 77L));
+        assertFalse(context.controller().deleteItem(stored, 77L));
     }
 
     /**

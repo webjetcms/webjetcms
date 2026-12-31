@@ -1,56 +1,43 @@
 package sk.iway.iwcm.system.fulltext.indexed;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 
-import java.io.File;
+import java.nio.file.Path;
 
-import jakarta.servlet.ServletContext;
-
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockServletContext;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.system.cluster.ClusterRefresher;
-import sk.iway.iwcm.system.fulltext.lucene.LuceneUtils;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 
 class DocumentsDeletionTest
 {
-    @BeforeAll
-    static void initializeIndexPath()
+    @TempDir
+    Path nodeRoot;
+    private MockedStatic<LuceneIndexStorage> storage;
+
+    @BeforeEach
+    void initializeIndexPath()
     {
-        ServletContext originalContext = Constants.getServletContext();
-        if (originalContext == null)
-        {
-            Constants.setServletContext(new MockServletContext() {
-                @Override
-                public String getRealPath(String path)
-                {
-                    String basePath = System.getProperty("webjetTestBasepath", "./src/main/webapp/");
-                    return new File(basePath, path).getAbsolutePath();
-                }
-            });
-        }
-        try
-        {
-            // Resolve the normal index path before mocking configuration; no index is opened.
-            assertNotNull(LuceneUtils.LUCENE_INDEX);
-        }
-        finally
-        {
-            Constants.setServletContext(originalContext);
-        }
+        storage = mockStatic(LuceneIndexStorage.class);
+        storage.when(LuceneIndexStorage::root).thenReturn(nodeRoot);
+    }
+
+    @AfterEach
+    void closeStorageMock()
+    {
+        storage.close();
     }
 
     @Test
@@ -63,11 +50,11 @@ class DocumentsDeletionTest
                 MockedStatic<DBPool> database = mockStatic(DBPool.class))
         {
             constants.when(() -> Constants.getBoolean("luceneIncrementalDocumentIndexing")).thenReturn(true);
-            cleaner.when(() -> DocumentIndexCleaner.delete(any(File.class), eq(42))).thenReturn(true);
+            cleaner.when(() -> DocumentIndexCleaner.delete(nodeRoot.toFile(), 42)).thenReturn(true);
 
             Documents.deleteSingleDocument(42);
 
-            cleaner.verify(() -> DocumentIndexCleaner.delete(any(File.class), eq(42)));
+            cleaner.verify(() -> DocumentIndexCleaner.delete(nodeRoot.toFile(), 42));
             documents.verifyNoInteractions();
             groups.verifyNoInteractions();
             database.verifyNoInteractions();
@@ -85,6 +72,7 @@ class DocumentsDeletionTest
 
             Documents.deleteSingleDocument(42);
 
+            storage.verifyNoInteractions();
             cleaner.verifyNoInteractions();
             database.verifyNoInteractions();
         }
@@ -100,6 +88,7 @@ class DocumentsDeletionTest
             constants.when(() -> Constants.getBoolean("luceneIncrementalDocumentIndexing")).thenReturn(true);
             Documents.deleteSingleDocument(docId);
 
+            storage.verifyNoInteractions();
             cleaner.verifyNoInteractions();
         }
     }
@@ -114,7 +103,7 @@ class DocumentsDeletionTest
                 MockedStatic<DocumentIndexCleaner> cleaner = mockStatic(DocumentIndexCleaner.class))
         {
             constants.when(() -> Constants.getBoolean("luceneIncrementalDocumentIndexing")).thenReturn(true);
-            cleaner.when(() -> DocumentIndexCleaner.delete(any(File.class), eq(42))).thenReturn(false);
+            cleaner.when(() -> DocumentIndexCleaner.delete(nodeRoot.toFile(), 42)).thenReturn(false);
 
             if (clusterThread)
             {
@@ -124,7 +113,7 @@ class DocumentsDeletionTest
             {
                 assertDoesNotThrow(() -> Documents.deleteSingleDocument(42));
             }
-            cleaner.verify(() -> DocumentIndexCleaner.delete(any(File.class), eq(42)));
+            cleaner.verify(() -> DocumentIndexCleaner.delete(nodeRoot.toFile(), 42));
         }
         finally
         {
@@ -141,7 +130,7 @@ class DocumentsDeletionTest
                 MockedStatic<DocumentIndexCleaner> cleaner = mockStatic(DocumentIndexCleaner.class))
         {
             constants.when(() -> Constants.getBoolean("luceneIncrementalDocumentIndexing")).thenReturn(true);
-            cleaner.when(() -> DocumentIndexCleaner.delete(any(File.class), eq(42)))
+            cleaner.when(() -> DocumentIndexCleaner.delete(nodeRoot.toFile(), 42))
                     .thenThrow(new IllegalArgumentException("Simulated invalid index path"));
 
             assertThrows(IllegalStateException.class, () -> Documents.deleteSingleDocument(42));

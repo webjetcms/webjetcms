@@ -26,6 +26,7 @@ public class OAuth2LoginHelper {
 
     private static final String SESSION_ATTR_ADMIN_SECTION = "oauth2_is_admin_section";
     private static final String SESSION_ATTR_ERROR = "oauth2_logon_error";
+    private static final String SESSION_ATTR_USER_REDIRECT = "oauth2_user_redirect";
     private static final String ADMIN_REDIRECT_URL = "/admin/logon/";
     private static final String USER_REDIRECT_URL = "/";
 
@@ -33,9 +34,19 @@ public class OAuth2LoginHelper {
 
     /** Returns the same user-zone destination before and after a local authenticator challenge. */
     public static String getUserAfterLoginRedirect(HttpServletRequest request, Identity identity, String afterLogonRedirect) {
-        if (identity.isAdmin() && request.getSession().getAttribute("adminAfterLogonRedirect") != null)
+        HttpSession session = request.getSession();
+        String loginPage = (String) session.getAttribute(SESSION_ATTR_USER_REDIRECT);
+        session.removeAttribute(SESSION_ATTR_USER_REDIRECT);
+        if (identity.isAdmin() && session.getAttribute("adminAfterLogonRedirect") != null)
             return AdminDeviceService.getAfterLoginRedirect(request);
-        return afterLogonRedirect == null ? USER_REDIRECT_URL : afterLogonRedirect;
+        if (afterLogonRedirect != null) return afterLogonRedirect;
+        return Tools.isNotEmpty(loginPage) ? loginPage : USER_REDIRECT_URL;
+    }
+
+    /** An account confirmation URL must not become a login destination. */
+    public static void clearUserRedirects(HttpSession session) {
+        session.removeAttribute("afterLogonRedirect");
+        session.removeAttribute(SESSION_ATTR_USER_REDIRECT);
     }
 
     /**
@@ -186,10 +197,10 @@ public class OAuth2LoginHelper {
                 session.setAttribute("oauth2_is_admin_section", true);
                 includeClients = Constants.getArray("oauth2_clientsIncludeAdmin");
             } else {
-                //save session redirect
+                // Rendering OAuth2 buttons must not override password login rules or a protected file target.
                 String origPath = PathFilter.getOrigPath(request);
                 if ("/usrlogon.do".equals(origPath) == false) {
-                    session.setAttribute("afterLogonRedirect", PathFilter.getOrigPath(request));
+                    session.setAttribute(SESSION_ATTR_USER_REDIRECT, origPath);
                 }
                 session.removeAttribute("oauth2_is_admin_section");
                 includeClients = Constants.getArray("oauth2_clientsIncludeUser");
@@ -197,7 +208,7 @@ public class OAuth2LoginHelper {
 
             //authorize.jsp flow - remove current URL from session because it is authorize confirm URL not real page
             if (request.getAttribute("authorizeOK") != null) {
-                request.getSession().removeAttribute("afterLogonRedirect");
+                clearUserRedirects(session);
             }
 
             Map<String, String> oauth2AuthenticationUrls = new HashMap<>();

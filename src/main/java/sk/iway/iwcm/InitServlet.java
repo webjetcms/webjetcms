@@ -16,6 +16,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -23,6 +24,8 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
+
+import org.apache.http.conn.util.PublicSuffixMatcherLoader;
 
 import sk.iway.iwcm.components.crypto.Rijndael;
 import sk.iway.iwcm.dmail.Sender;
@@ -46,6 +49,7 @@ import sk.iway.iwcm.system.cron.CronDB;
 import sk.iway.iwcm.system.cron.CronFacade;
 import sk.iway.iwcm.system.cron.CronTask;
 import sk.iway.iwcm.system.cron.WebjetDatabaseTaskSource;
+import sk.iway.iwcm.system.fulltext.lucene.LuceneIndexStorage;
 import sk.iway.iwcm.system.proxy.WebJETProxySelector;
 import sk.iway.iwcm.system.spring.SpringAppInitializer;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -71,6 +75,7 @@ public class InitServlet extends HttpServlet
 	private static String actualVersion = "{major.number}.{minor.number} {build.date}";
 
 	private static final int DOMAIN_LEN = 10;
+	private static final int ADDITIONAL_DOMAIN_LEN = 16;
 
 	private static String[] domain = null;
 
@@ -664,7 +669,7 @@ public class InitServlet extends HttpServlet
 				Constants.setString("baseHrefLoopback", baseHrefLoopback);
 			}
 
-			//moznost nastavenia separatne pre verejne nody cez Tomcat ako -DwebjetLuceneIndexDir=WEB-INF/lucene_index/node1/
+			// Override the index location for one JVM, e.g. -DwebjetLuceneIndexDir=file:/var/lib/webjet/lucene/
 			String luceneIndexDir = System.getProperty("webjetLuceneIndexDir");
 			if (Tools.isNotEmpty(luceneIndexDir))
 			{
@@ -936,6 +941,15 @@ public class InitServlet extends HttpServlet
 	 */
 	@Override
 	public void destroy()
+	{
+		try {
+			stopServices();
+		} finally {
+			LuceneIndexStorage.shutdown();
+		}
+	}
+
+	private void stopServices()
 	{
 		if (isWebjetInitialized()) {
 			setWebjetInitialized(false);
@@ -1243,6 +1257,36 @@ public class InitServlet extends HttpServlet
 			Constants.setInstallName(installName);
 			Logger.setInstallName(installName);
 		}
+	}
+
+	public enum LicenseDomainMatch { UNAVAILABLE, MATCH, NO_MATCH }
+
+	/**
+	 * Checks the actual host against complete license domains without the exceptions in verify().
+	 * UNAVAILABLE means that the license provides no usable domain restriction.
+	 */
+	public static LicenseDomainMatch checkLicenseDomain(String host) {
+		return checkLicenseDomain(host, valid ? domain : null);
+	}
+
+	static LicenseDomainMatch checkLicenseDomain(String host, String[] domains) {
+		if (domains == null) return LicenseDomainMatch.UNAVAILABLE;
+		if (Tools.isEmpty(host)) return LicenseDomainMatch.NO_MATCH;
+
+		String name = host.toLowerCase(Locale.ROOT);
+		LicenseDomainMatch result = LicenseDomainMatch.UNAVAILABLE;
+		for (int i = 0; i < domains.length; i++) {
+			String entry = domains[i];
+			// The license server may truncate either field to the end of a longer domain.
+			int fieldLength = i == 0 ? DOMAIN_LEN : ADDITIONAL_DOMAIN_LEN;
+			if (Tools.isEmpty(entry) || entry.length() == fieldLength) continue;
+			String licensed = entry.trim().toLowerCase(Locale.ROOT);
+			if (licensed.indexOf('.') < 1 || licensed.endsWith(".") || PublicSuffixMatcherLoader.getDefault().matches(licensed)) continue;
+
+			if (name.equals(licensed) || name.endsWith("." + licensed)) return LicenseDomainMatch.MATCH;
+			result = LicenseDomainMatch.NO_MATCH;
+		}
+		return result;
 	}
 
 	/**

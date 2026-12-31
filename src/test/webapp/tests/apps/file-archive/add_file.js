@@ -187,14 +187,16 @@ Scenario('Add new file in the future and validate', async ({ I, DT, DTE, TempMai
 
     I.say("Check mail content");
     I.see("Súbor bol úspešne nahraný - " + scheduledDocVirtualFileName);
-    I.see("Nasledujúci súbor bol úspešne nahraný:");
-    I.see("Názov: " + scheduledDocVirtualFileName);
-    I.see("Meno súboru: " + scheduledDocFileName);
+    await TempMail.withinContent(() => {
+        I.see("Nasledujúci súbor bol úspešne nahraný:");
+        I.see("Názov: " + scheduledDocVirtualFileName);
+        I.see("Meno súboru: " + scheduledDocFileName);
+    });
 
     TempMail.deleteCurrentEmail();
 });
 
-Scenario('Add file in different location', ({ I, DTE, DT }) => {
+Scenario('Add file in different location', async ({ I, DTE, DT }) => {
     const validPdfFileName = 'archive_file_test_second.pdf';
     const validPdfVirtualFileName = SL.randomName("locationfile");
     differentLocationFolderName = SL.randomName("folder");
@@ -214,7 +216,7 @@ Scenario('Add file in different location', ({ I, DTE, DT }) => {
 
     I.amOnPage(SL.elfinder);
     I.doubleClick(`.elfinder-cwd-filename[title^="${differentLocationFolderName}"]`);
-    SL.checkFileContent(validPdfFileName, null, false);
+    await SL.checkFileContent(validPdfFileName, null, false);
 });
 
 Scenario('Delete archiv entity 2 (and file using elfinder if neccesary)', async ({I}) => {

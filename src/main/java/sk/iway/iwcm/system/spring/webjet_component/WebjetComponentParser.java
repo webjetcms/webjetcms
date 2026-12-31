@@ -341,7 +341,7 @@ public class WebjetComponentParser implements WebjetComponentParserInterface {
      * @return
      */
     private boolean isCacheEnabled(HttpServletRequest request, String includeText) {
-        if (MonitoringManager.isCacheBypassEnabled(request)) return false;
+        if (Boolean.TRUE.equals(request.getAttribute("heatMapPreview")) || MonitoringManager.isCacheBypassEnabled(request)) return false;
         if (request.getAttribute("isPreview") != null) return false;
 
         Identity user = getUser(request);

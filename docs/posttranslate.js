@@ -44,6 +44,32 @@ const proxyFixes = [
   },
 ];
 
+// Deepmark translates link fragments independently of the destination headings.
+const englishStorageLinks = [
+  { from: /#(?:move-index-on-update|migrate-index-on-update)\)/g, to: '#index-movement-during-update)' },
+  { from: /#move-history-on-(?:update|upgrade)\)/g, to: '#moving-history-when-updating)' },
+  { from: /#move-on-update\)/g, to: '#move-when-updating)' },
+  { from: /#pod-(?:exchange|swapping)-in-kubernetes\)/g, to: '#replacing-pods-in-kubernetes)' },
+  { from: /#(?:export-and-restore-(?:repository|storage)|úlo[žj]isko-exportov-(?:a-)?obnovy)\)/gi, to: '#export-and-recovery-repository)' },
+  { from: /#(?:karta-export-+import|export---import[ -]tab|export-import tab)\)/gi, to: '#export-import-tab)' },
+  { from: /#secure-storage-settings\)/g, to: '#secure-storage-setup)' },
+  { from: /#(?:[Ll]ucene-index-storage|Lucene-index-repository)\)/g, to: '#lucene-index-repository)' },
+  { from: /#create-(?:a-web-page|website)-index\)/g, to: '#creating-a-website-index)' },
+  { from: /#exact-node-list\)/g, to: '#exact-list-of-nodes)' },
+  { from: /#mode-auto\)/g, to: '#auto-mode)' },
+  { from: /#multiple-domain-management\)/g, to: '#managing-multiple-domains)' },
+];
+
+const czechStorageLinks = [
+  { from: /#karta-export---import\)/g, to: '#karta-export-import)' },
+  // Docsify preserves uppercase Ú in heading IDs.
+  { from: /#úložiště-(indexu-lucene|exportů-a-obnovy)\)/g, to: '#Úložiště-$1)' },
+  { from: /#úložisko-exportov-a-obnovy\)/gi, to: '#Úložiště-exportů-a-obnovy)' },
+  { from: /#presun-(indexu|historie)-při-aktualizaci\)/g, to: '#přesun-$1-při-aktualizaci)' },
+  { from: /#výměna-pod-v-kubernetes\)/g, to: '#výměna-podů-v-kubernetes)' },
+  { from: /#(?:webová-aplikace-pouze pro čtení|web-aplikace-pouze-ke-čtení)\)/g, to: '#webová-aplikace-pouze-ke-čtení)' },
+];
+
 const fixes = [
   {
     from: /\/src\/main\/java\/(cs|en)\/iway\//g,
@@ -58,6 +84,62 @@ const fixes = [
     to: 'manuals/WebJET_pre_redaktorov.docx'
   },
   { from: 'Zpráva indexovaných dat', to: 'Správa indexovaných dat' },
+  {
+    comment: 'syncExportStorageDir table values',
+    files: ['en/redactor/webpages/import-export.md'],
+    from: /^\| `car` \|/gm,
+    to: '| `auto` |',
+  },
+  {
+    comment: 'Cluster auto mode heading',
+    files: ['en/install/config/README.md'],
+    from: /^### Car mode$/gm,
+    to: '### Auto mode',
+  },
+  {
+    comment: 'File rollback migration instructions',
+    files: ['en/redactor/files/fbrowser/README.md'],
+    from: 'transfer each folder with the date and its file with the same name `rollbackArchivePath` from the original `.json`',
+    to: 'move each dated folder and its matching `.json` file from `rollbackArchivePath`',
+  },
+  {
+    comment: 'English external storage section links',
+    files: [
+      'en/CHANGELOG-2026.md', 'en/ROADMAP.md', 'en/install/architecture.md',
+      'en/install/config/README.md', 'en/sysadmin/pentests/README.md', 'en/redactor/apps/search/README.md',
+      'en/admin/setup/configuration/README.md', 'en/redactor/files/fbrowser/README.md', 'en/redactor/webpages/import-export.md',
+    ],
+    from: englishStorageLinks.map(fix => fix.from),
+    to: englishStorageLinks.map(fix => fix.to),
+  },
+  {
+    comment: 'Czech file history example domain',
+    files: ['cs/redactor/files/fbrowser/README.md'],
+    from: /example\.cz\/WEB-INF\/libfilehistory\//g,
+    to: 'example.sk/WEB-INF/libfilehistory/',
+  },
+  {
+    comment: 'Czech language code for the Lucene indexing job',
+    files: ['cs/redactor/apps/search/README.md'],
+    from: /`sk\|en` pro češtinu/g,
+    to: '`cz|en` pro češtinu',
+  },
+  {
+    comment: 'Czech external storage section links',
+    files: [
+      'cs/CHANGELOG-2026.md', 'cs/ROADMAP.md', 'cs/install/architecture.md', 'cs/install/config/README.md',
+      'cs/sysadmin/pentests/README.md', 'cs/admin/setup/configuration/README.md',
+      'cs/redactor/files/fbrowser/README.md', 'cs/redactor/webpages/import-export.md',
+    ],
+    from: czechStorageLinks.map(fix => fix.from),
+    to: czechStorageLinks.map(fix => fix.to),
+  },
+  {
+    comment: 'Czech domain management link',
+    files: ['cs/sysadmin/pentests/README.md'],
+    from: '#zpráva-více-domén)',
+    to: '#správa-více-domén)',
+  },
   {
     comment: 'English section links',
     files: ['en/CHANGELOG-2026.md', 'en/install/versions.md', 'en/install/setup/README.md'],

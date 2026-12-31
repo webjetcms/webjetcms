@@ -113,7 +113,7 @@ class ConfigurationModulePathTest {
 		assertEquals("files.indexing", modulesOf("fileIndexerMaxFileSize"));
 		assertEquals("files.thumb", modulesOf("imageMagickCustomParams"));
 		assertEquals("system.database", modulesOf("mariaDbDefaultEngine"));
-		assertEquals("system.sync", modulesOf("exportArchivePath"));
+		assertEquals("system.sync;security", modulesOf("syncExportStorageDir"));
 		assertEquals("system.audit", modulesOf("loggingInMemoryEnabled"));
 		assertEquals("apps.gdpr", modulesOf("gdprDeleteDocAndGroupsAfterDays"));
 	}

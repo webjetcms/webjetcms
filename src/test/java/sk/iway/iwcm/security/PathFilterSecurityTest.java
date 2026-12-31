@@ -1,6 +1,7 @@
 package sk.iway.iwcm.security;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,8 +13,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Adminlog;
+import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.PathFilter;
@@ -27,6 +28,9 @@ import sk.iway.iwcm.rest.PublicRestPaths;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
 import java.lang.reflect.Method;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -41,6 +45,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * JUnit tests for PathFilter security fixes.
@@ -168,6 +173,62 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             assertEquals(allowed, MonitoringManager.isCacheBypassEnabled(request));
             verify(chain).doFilter(request, response);
         }
+    }
+
+    @Test
+    void defaultXsrfReferersAllowOnlyExpectedPixlrAndGoogleDomains() {
+        String referers = Constants.getString("xsrfReferers");
+        assertFalse(referers.contains("%pixlr.com"));
+        assertFalse(referers.contains("%.google.%"));
+        assertTrue(isTrustedReferer("localhost"));
+        assertAllowedAndRejectedReferers();
+    }
+
+    @Test
+    void legacyXsrfReferersAreExpandedOnlyForTheCurrentCheck() {
+        String original = Constants.getString("xsrfReferers");
+        String legacy = " %pixlr.com ,client.example, %.google.% ";
+        try {
+            Constants.setString("xsrfReferers", legacy);
+            assertAllowedAndRejectedReferers();
+            assertTrue(isTrustedReferer("client.example"));
+            assertEquals(legacy, Constants.getString("xsrfReferers"));
+        } finally {
+            Constants.setString("xsrfReferers", original);
+        }
+    }
+
+    @Test
+    void customXsrfReferersDoNotInheritExtraDomains() {
+        String original = Constants.getString("xsrfReferers");
+        try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
+            Constants.setString("xsrfReferers", "%pixlr.com.example,%.google.sk");
+            assertTrue(isTrustedReferer("editor.pixlr.com.example"));
+            assertTrue(isTrustedReferer("www.google.sk"));
+            assertFalse(isTrustedReferer("pixlr.com"));
+            assertFalse(isTrustedReferer("www.google.cz"));
+        } finally {
+            Constants.setString("xsrfReferers", original);
+        }
+    }
+
+    private void assertAllowedAndRejectedReferers() {
+        assertTrue(isTrustedReferer("pixlr.com"));
+        assertTrue(isTrustedReferer("editor.pixlr.com"));
+        for (String suffix : new String[]{"com", "sk", "cz", "at", "hu", "pl", "de", "com.ua"}) {
+            assertTrue(isTrustedReferer("www.google." + suffix), suffix);
+        }
+        try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
+            assertFalse(isTrustedReferer("evilpixlr.com"));
+            assertFalse(isTrustedReferer("x.google.attacker.example"));
+            assertFalse(isTrustedReferer("www.google.fr"));
+        }
+    }
+
+    private boolean isTrustedReferer(String host) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/test/");
+        request.addHeader("Referer", "https://" + host + "/");
+        return PathFilter.checkWebAccess(request, request.getRequestURI());
     }
 
     // --- Tests for isPathBlocked ---
@@ -428,6 +489,19 @@ class PathFilterSecurityTest extends BaseWebjetTest {
         }
     }
 
+    /** A legacy project exception must still respect the administration restriction. */
+    @Test
+    void retiredAnswerPageRequiresAdminAccess() {
+        String path = "/components/qa/admin_answer.jsp";
+        String original = Constants.getString("componentsDirectCallExceptions");
+        try (var audit = mockStatic(Adminlog.class)) {
+            Constants.setString("componentsDirectCallExceptions", path + "!");
+            assertFalse(PathFilter.checkWebAccess(new MockHttpServletRequest("GET", path), path));
+        } finally {
+            Constants.setString("componentsDirectCallExceptions", original);
+        }
+    }
+
     /** A virtual page is looked up by its normalized path while links can use the original URL. */
     @Test
     void looksUpVirtualPageByNormalizedPath() throws Exception {
@@ -564,6 +638,127 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             "resetBlockedPaths should not throw");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "GET,file,1,,false,false",
+        "GET,file,1,Trident/7.0,false,false",
+        "GET,file,1,,true,true",
+        "GET,file,0,,false,false",
+        "POST,file,1,,false,false",
+        "GET,put,1,,false,false",
+        "GET,mkfile,1,,false,false",
+        "GET,mkdir,1,,false,false",
+        "GET,rm,1,,false,false",
+        "GET,zipdl,1,,false,false",
+        "GET,zipdl,1,,true,true",
+        "POST,put,1,,false,false",
+        "POST,put,0,,true,true"
+    })
+    void elfinderRequiresTrustedReferer(String method, String command, String download, String userAgent,
+                                       boolean sameOrigin, boolean allowed) throws Exception {
+        String path = "/admin/elfinder-connector/";
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setServletPath(path);
+        request.setParameter("cmd", command);
+        request.setParameter("download", download);
+        if (userAgent != null) request.addHeader("User-Agent", userAgent);
+        if (sameOrigin) request.addHeader("Referer", "http://localhost/admin/v9/files/index/");
+        Identity user = new Identity();
+        user.setAdmin(true);
+        request.getSession().setAttribute(Constants.USER_KEY, user);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        try (MockedStatic<Adminlog> log = mockStatic(Adminlog.class)) {
+            filterWithoutDomainRedirects(request, response, chain);
+        }
+
+        if (allowed) {
+            assertEquals(200, response.getStatus());
+            assertNull(response.getForwardedUrl());
+            verify(chain).doFilter(request, response);
+        } else {
+            assertEquals(403, response.getStatus());
+            assertEquals("/403.jsp", response.getForwardedUrl());
+            verifyNoInteractions(chain);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/files/admin/example.js,/files/admin/example.js.jsp,404,/404.jsp",
+        "/images/admin/example.html,/images/admin/example.html.jsp,404,/404.jsp",
+        "/shared/admin/example.js,/shared/admin/example.js.jsp,404,/404.jsp",
+        "/sh%61red/admin/example.js,/shared/admin/example.js.jsp,404,/404.jsp",
+        "/legacy-autotest/example.php,/legacy-autotest/example.jsp,200,",
+        "/legacy-autotest/example.asp,/legacy-autotest/example.jsp,200,",
+        "/admin/scripts/jquery.js,/admin/scripts/jquery.js.jsp,200,/admin/scripts/jquery.js.jsp"
+    })
+    void jspAliasRouting(String path, String target, int status, String expected, @TempDir Path root) throws Exception {
+        String previous = System.getProperty("webjetTestBasepath");
+        try {
+            System.setProperty("webjetTestBasepath", root.toString());
+            Path placeholder = root.resolve(target.substring(1));
+            Files.createDirectories(placeholder.getParent());
+            Files.createFile(placeholder);
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+            request.setServletPath(URI.create(path).getPath());
+            if (path.startsWith("/admin/")) {
+                Identity user = new Identity();
+                user.setAdmin(true);
+                request.getSession().setAttribute(Constants.USER_KEY, user);
+            }
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            FilterChain chain = mock(FilterChain.class);
+            filterWithoutDomainRedirects(request, response, chain);
+            assertEquals(status, response.getStatus());
+            assertEquals(expected, response.getForwardedUrl());
+            if (expected == null) verify(chain).doFilter(request, response);
+            else verifyNoInteractions(chain);
+        } finally {
+            if (previous == null) System.clearProperty("webjetTestBasepath");
+            else System.setProperty("webjetTestBasepath", previous);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/legacy-autotest/example.php", "/legacy-autotest/example.asp"})
+    void legacyVirtualPathsForwardToExistingPage(String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        int originalLinkType = Constants.getInt("linkType");
+        boolean originalForward = Constants.getBoolean("forwardVirtualPath");
+        try (MockedStatic<DocDB> docs = mockStatic(DocDB.class)) {
+            // Exercise the extension-specific rule with general forwarding disabled.
+            Constants.setInt("linkType", Constants.LINK_TYPE_DOCID);
+            Constants.setBoolean("forwardVirtualPath", false);
+            DocDB db = mock(DocDB.class);
+            docs.when(DocDB::getInstance).thenReturn(db);
+            docs.when(() -> DocDB.getDomain(request)).thenReturn("localhost");
+            when(db.getVirtualPathDocId(path, "localhost")).thenReturn(42);
+            when(db.getDocLink(42, request)).thenReturn(path);
+
+            filterWithoutDomainRedirects(request, response, chain);
+
+            assertEquals(200, response.getStatus());
+            assertEquals("42", request.getAttribute("docid"));
+            assertEquals("/showdoc.do?docid=42", response.getForwardedUrl());
+            verifyNoInteractions(chain);
+        } finally {
+            Constants.setInt("linkType", originalLinkType);
+            Constants.setBoolean("forwardVirtualPath", originalForward);
+        }
+    }
+
+    private void filterWithoutDomainRedirects(MockHttpServletRequest request, MockHttpServletResponse response,
+                                              FilterChain chain) throws Exception {
+        // translate() returns null without initializing the JPA redirect table.
+        try (MockedStatic<DomainRedirectDB> redirects = mockStatic(DomainRedirectDB.class)) {
+            new PathFilter().doFilter(request, response, chain);
+        }
+    }
+
     @Test
     void historyDownloadPassesSessionUserToSecuredOverloadAndReturns404WhenRejected() throws Exception {
         String path = "/images/file-history-security-test-does-not-exist/file.txt";
@@ -584,7 +779,7 @@ class PathFilterSecurityTest extends BaseWebjetTest {
             history.when(() -> FileHistoryDB.sendFileFromHistory(path, historyId, user, response))
                 .thenReturn(false);
 
-            new PathFilter().doFilter(request, response, chain);
+            filterWithoutDomainRedirects(request, response, chain);
 
             assertEquals(404, response.getStatus());
             history.verify(() -> FileHistoryDB.sendFileFromHistory(path, historyId, user, response));

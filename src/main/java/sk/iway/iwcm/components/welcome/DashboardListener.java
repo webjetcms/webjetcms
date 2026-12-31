@@ -20,9 +20,11 @@ import sk.iway.iwcm.admin.ThymeleafEvent;
 import sk.iway.iwcm.admin.layout.MenuService;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.SessionClusterService;
 import sk.iway.iwcm.system.cluster.ClusterDB;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
+import sk.iway.iwcm.users.UserChangePasswordService;
 import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.devices.AdminDeviceService;
 
@@ -57,7 +59,13 @@ public class DashboardListener {
             else data.put("statRootGroupId", -1);
 
             data.put("settings", settingsService.load(user.getUserId(), DashboardRestController.domainKey(request)));
-            data.put("notices", noticeService.load(user, request));
+            var notices = noticeService.load(user, request);
+            if (user.isEnabledItem("menuConfig") && !UserChangePasswordService.isAdminPasswordResetAvailable(request)) {
+                Prop prop = Prop.getInstance(request);
+                notices.add(Map.of("id", "passwordReset", "severity", "warning", "icon", "ti-key",
+                    "title", prop.getText("text.warning"), "description", prop.getText("overview.passwordReset.warning")));
+            }
+            data.put("notices", notices);
             boolean securityEventRequested = request.getParameter("securityEvent") != null;
             data.put("securityEventRequested", securityEventRequested);
             if (securityEventRequested) {

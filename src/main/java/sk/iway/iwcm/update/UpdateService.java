@@ -1,6 +1,7 @@
 package sk.iway.iwcm.update;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -11,6 +12,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
@@ -21,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.function.IOBiFunction;
 import org.apache.http.entity.ContentType;
 import org.springframework.web.multipart.MultipartFile;
@@ -200,43 +205,24 @@ public class UpdateService {
 		String archiveRealPath = Tools.getRealPath("/WEB-INF/update/" + versionDir + "/archive.dat");
 		File archiveFile = new File(archiveRealPath);
 
-		// Read in the bytes
-        int offset = 0;
-        int numRead = 0;
-
 		int updateFilesCount = 0;
-		try {
-			File outFile;
-	   		FileOutputStream fos;
-
-	   		InputStream fis = new FileInputStream(archiveFile);
-
-	   		//rozbal si zip subor a prepisuj jednotlive subory
-	   		ZipInputStream zis = new ZipInputStream(fis);
-	   		ZipEntry entry;
-	   		String fileName;
-	   		File localFile;
-	   		boolean fileEquals;
-
-	   		// ziskaj pocet zaznamov
+		try (ZipInputStream zis = new ZipInputStream(new FileInputStream(archiveFile))) {
+			File updateDir = archiveFile.getParentFile();
+			File backupDir = new File(Tools.getRealPath("/WEB-INF/update/" + versionDir + "_backup"));
+			ZipEntry entry;
 			int total = 0;
-			while ((entry = zis.getNextEntry()) != null) { total ++; }
-			zis.close();
-
+			try (ZipInputStream counterStream = new ZipInputStream(new FileInputStream(archiveFile))) {
+				while (counterStream.getNextEntryForExtraction() != null) { total++; }
+			}
 			Logger.debug(UpdateService.class,"total: " + total);
-
-			fis.close();
-			fis = new FileInputStream(archiveFile);
-			zis = new ZipInputStream(fis);
 
 			int lastPercentage = 0;
 			int actualPercentage = 0;
 			int counter = 0;
 
-			while ((entry = zis.getNextEntry()) != null) {
-				fileName = entry.getName();
-				if (!fileName.startsWith("/"))
-					fileName = "/" + fileName; //NOSONAR
+			while ((entry = zis.getNextEntryForExtraction()) != null) {
+				String entryName = entry.getNameForExtraction();
+				String fileName = FileTools.resolveArchiveEntry("/", entryName);
 
 				actualPercentage = (int) ( ((double)counter++ / (double)total) * 100 );
 				if (actualPercentage!=lastPercentage) {
@@ -261,17 +247,9 @@ public class UpdateService {
 				}
 
 				//Logger.println(this,"zip: dir=" + entry.isDirectory()+" name="+fileName);
-				localFile = new File(Tools.getRealPath(fileName));
+				File localFile = new File(Tools.getRealPath(fileName));
 
-				if (entry.isDirectory()) {
-					//toto netreba, adresar sa vytvori pri vytvoreni suboru
-					/*outFile = new File(servlet.getServletContext().getRealPath("/WEB-INF/update/"+versionDir + fileName));
-					if (outFile.exists()==false)
-					{
-						Logger.println(this,"Vytvaram adresar");
-						outFile.mkdirs();
-					}*/
-				} else {
+				if (!entry.isDirectory()) {
 					//kontroluj prava na komponenty
 					boolean isDisabled = false;
 					for (String componentDir : COMPONENTS_DIRS) {
@@ -299,47 +277,10 @@ public class UpdateService {
 
 					if (isDisabled) continue;
 
-					//nacitak ZIP entry do pola
-					byte[] zipBuff = new byte[(int)entry.getSize()];
-
-					//nacitaj subor 1 do buffera
-					offset = 0;
-					numRead = 0;
-					while (offset < zipBuff.length && (numRead=zis.read(zipBuff, offset, zipBuff.length - offset)) >= 0)
-					{
-					   offset += numRead;
-					}
-
-					if (localFile.exists()) {
-						//skontroluj ci sa zmenil (porovnaj obsah)
-						fileEquals = fileContentEquals(localFile, zipBuff);
-
-						//Ak su rovnake, nema zmysel to prepisovat
-						if (fileEquals) continue;
-
-						//backup subor
-					   	outFile = new File(Tools.getRealPath("/WEB-INF/update/" + versionDir + "_backup" + fileName));
-					   	if (outFile.getParentFile().exists() == false)
-							outFile.getParentFile().mkdirs();
-
-						//vytvor zalohu suboru
-						FileTools.copyFile(localFile, outFile);
-					}
-
-					//	zapis subor na disk
-					outFile = new File(Constants.getServletContext().getRealPath("/WEB-INF/update/" + versionDir + fileName));
-					if (outFile.getParentFile().exists() == false)
-						outFile.getParentFile().mkdirs();
-
-					fos = new FileOutputStream(outFile);
-					fos.write(zipBuff);
-					fos.close();
-					updateFilesCount++;
+					if (prepareUpdateEntry(zis, entryName, localFile, updateDir, backupDir)) updateFilesCount++;
 				}
 			}
 			updateProgressBar(100, out);
-			zis.close();
-			fis.close();
 		}
 		catch (Exception ex) {
 			sk.iway.iwcm.Logger.error(ex);
@@ -360,6 +301,28 @@ public class UpdateService {
 		out.flush();
 
 		return;
+	}
+
+	/** Streams one entry to disk and returns false if the installed file can be kept unchanged. */
+	private static boolean prepareUpdateEntry(InputStream input, String entryName, File localFile, File updateDir, File backupDir) throws IOException {
+		Path target = FileTools.resolveArchiveEntry(updateDir, entryName).toPath();
+		Path pending = Files.createTempFile(updateDir.toPath(), ".update-", ".tmp");
+		try {
+			// A ZIP entry with a data descriptor only reveals its size at the end of the stream.
+			long size = Files.copy(input, pending, StandardCopyOption.REPLACE_EXISTING);
+			if (localFile.exists()) {
+				if (shouldCompareContents(localFile, size) && Files.mismatch(localFile.toPath(), pending) == -1L) return false;
+
+				File backup = FileTools.resolveArchiveEntry(backupDir, entryName);
+				if (!FileTools.copyFile(localFile, backup)) throw new IOException("Failed to back up the installed file");
+			}
+
+			Files.createDirectories(target.getParent());
+			Files.move(pending, target, StandardCopyOption.REPLACE_EXISTING);
+			return true;
+		} finally {
+			Files.deleteIfExists(pending);
+		}
 	}
 
 	private static boolean isModuleAvailable(String directoryName, Map<String, String> modules) {
@@ -528,49 +491,20 @@ public class UpdateService {
 		}
 	}
 
-	/**
-	 * Porovna obsah 2 suborov
-	 * @param f1
-	 * @param b2
-	 * @return - true ak je ich obsah rovnaky, inak false
-	 */
-	public static boolean fileContentEquals(File f1, byte[] b2) {
-		if (f1 == null || f1.exists() == false)
-			return false;
+	private static boolean shouldCompareContents(File file, long size) {
+		// The updater needs the complete WEB-INF/lib directory to identify obsolete libraries.
+		return file.length() == size && !file.getAbsolutePath().contains("WEB-INF" + File.separatorChar + "lib");
+	}
 
-		long f1Size = f1.length();
-
-		if (f1Size != b2.length)
-			return false;
-
-		//WEB-INF/lib musi zostat cele, inak sa nebude vediet co sa ma vymazat
-		if (f1.getAbsolutePath().indexOf("WEB-INF" + File.separatorChar + "lib") != -1)
-			return false;
-
-		try {
-			byte[] f1Buff = new byte[(int)f1Size];
-			//nacitaj subor 2 a porovnavaj
-			FileInputStream fis = new FileInputStream(f1);
-			int i;
-			int offset = 0;
-			int numRead;
-			while (offset < f1Buff.length && (numRead=fis.read(f1Buff, offset, f1Buff.length-offset)) >= 0) {
-				//porovnaj buffre
-				for (i = 0; i < numRead; i++) {
-					if (f1Buff[offset + i] != b2[offset + i]){
-						Logger.debug(UpdateService.class,"Nasiel som rozdiel na pozicii: " + (offset+i));
-						fis.close();
-						return false;
-					}
-				}
-			   offset += numRead;
-			}
-			fis.close();
-		} catch (Exception ex) {
-			sk.iway.iwcm.Logger.error(ex);
+	/** Compares an installed file with an update already supplied as bytes. Libraries are always updated. */
+	public static boolean fileContentEquals(File file, byte[] content) {
+		if (file == null || !file.exists() || !shouldCompareContents(file, content.length)) return false;
+		try (InputStream input = Files.newInputStream(file.toPath())) {
+			return IOUtils.contentEquals(input, new ByteArrayInputStream(content));
+		} catch (IOException ex) {
+			Logger.error(ex);
 			return false;
 		}
-		return true;
 	}
 
 	/************************************************** RESTART LOGIC SECTION *******************************************************************/

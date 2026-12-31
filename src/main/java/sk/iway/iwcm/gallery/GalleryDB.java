@@ -2059,29 +2059,15 @@ public class GalleryDB
 		if (new IwcmFile(oldFilePath).isS3() || new IwcmFile(newFilePath).isS3()) return FileTools.copyFile(new IwcmFile(oldFilePath), new IwcmFile(newFilePath));
 		if (IwcmFsDB.useDBStorage(IwcmFsDB.getVirtualPath(oldFilePath)))
 		{
-			IwcmFsDB.copyTo(new IwcmFile(oldFilePath), new IwcmFile(newFilePath));
-			return true;
+			IwcmFile destination = new IwcmFile(newFilePath);
+			IwcmFsDB.copyTo(new IwcmFile(oldFilePath), destination);
+			return destination.isFile();
 		}
-		try
+		try (FileInputStream inStream = new FileInputStream(oldFilePath);
+				FileOutputStream out = new FileOutputStream(newFilePath))
 		{
-			File newFile = new File(newFilePath);
-			File oldFile = new File(oldFilePath);
-			if (newFile.exists()==false)
-			{
-				if(newFile.createNewFile() == false) return false;
-				//if(newFile.delete() == false) return false;
-			}
-			FileInputStream inStream = new FileInputStream(oldFile);
-			FileOutputStream out = new FileOutputStream(newFile);
-			int c;
-			byte[] buff = new byte[150000];
-			while ((c = inStream.read(buff)) != -1)
-			{
-				out.write(buff, 0, c);
-			}
-			out.close();
-			inStream.close();
-			return (true);
+			inStream.transferTo(out);
+			return true;
 		}
 		catch (Exception ex)
 		{

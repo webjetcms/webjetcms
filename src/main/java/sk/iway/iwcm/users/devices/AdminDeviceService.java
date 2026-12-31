@@ -45,6 +45,7 @@ import sk.iway.iwcm.stat.SessionClusterService;
 import sk.iway.iwcm.stat.SessionDetails;
 import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.common.LogonTools;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -156,11 +157,12 @@ public class AdminDeviceService {
         String message = "admin.dashboard.newDevice.codeSendError.js";
         try {
             DeviceEntity device = deviceService.findEvent(pending.user().getUserId(), pending.deviceId());
-            if (device != null && device.getReportedAt() != null && Tools.isNotEmpty(pending.user().getEmail())) {
+            String baseHref = UserTools.getTrustedBaseHref(request, true);
+            if (baseHref != null && device != null && device.getReportedAt() != null && Tools.isNotEmpty(pending.user().getEmail())) {
                 String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
                 if (!deviceService.issueUnblockCode(pending.user().getUserId(), pending.deviceId(), unblockHash(pending, code), clock.millis()))
                     message = "admin.logon.device.codeWait";
-                else if (sendVerificationEmail(pending.user(), request, device, null, code))
+                else if (sendVerificationEmail(pending.user(), request, device, baseHref, null, code))
                     message = "admin.dashboard.newDevice.codeSent.js";
             }
         } catch (RuntimeException exception) {
@@ -319,11 +321,13 @@ public class AdminDeviceService {
         if (device == null || device.getConfirmedAt() != null || device.getReportedAt() != null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (Tools.isEmpty(user.getEmail())) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        String baseHref = UserTools.getTrustedBaseHref(request, true);
+        if (baseHref == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         if (!deviceService.issueConfirmation(user.getUserId(), device.getId(),
                 confirmationHash(user.getUserId(), device.getId(), code, true), clock.millis(), true))
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-        if (!sendVerificationEmail(user, request, device, null, code)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        if (!sendVerificationEmail(user, request, device, baseHref, null, code)) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
     static String confirmationHash(int userId, long id, String proof, boolean code) {
@@ -445,8 +449,13 @@ public class AdminDeviceService {
             Logger.error(AdminDeviceService.class, "Cannot notify administrator without an email address: " + user.getUserId());
             return;
         }
+        String baseHref = UserTools.getTrustedBaseHref(request, true);
+        if (baseHref == null) {
+            Logger.error(AdminDeviceService.class, "Cannot send new-device notification without a trusted administration URL");
+            return;
+        }
         if (event.getConfirmedAt() != null) {
-            sendVerificationEmail(user, request, event, null, null);
+            sendVerificationEmail(user, request, event, baseHref, null, null);
             return;
         }
         byte[] bytes = new byte[32];
@@ -454,16 +463,15 @@ public class AdminDeviceService {
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         if (!deviceService.issueConfirmation(user.getUserId(), event.getId(),
                 confirmationHash(user.getUserId(), event.getId(), token, false), clock.millis(), false)) return;
-        if (!sendVerificationEmail(user, request, event, token, null))
+        if (!sendVerificationEmail(user, request, event, baseHref, token, null))
             Logger.error(AdminDeviceService.class, "Cannot queue new-device notification for user " + user.getUserId());
     }
 
     /** Reuses the notification layout and configured password-reset sender for both email proofs. */
-    boolean sendVerificationEmail(Identity user, HttpServletRequest request, DeviceEntity event, String token, String code) {
+    boolean sendVerificationEmail(Identity user, HttpServletRequest request, DeviceEntity event, String baseHref, String token, String code) {
         Prop prop = Prop.getInstance(request);
-        String baseHref = Tools.getBaseHref(request);
         String link = baseHref + "/admin/v9/?securityEvent=" + event.getId();
-        String domain = Tools.getServerName(request);
+        String domain = URI.create(baseHref).getHost();
         String environment = Constants.getStringExecuteMacro("dashboardEnvironmentName");
         String fromName = SendMail.getDefaultSenderName("passwordReset", Tools.getRequestAttribute(request, "sendPasswordFromName", user.getFullName()));
         String fromEmail = SendMail.getDefaultSenderEmail("passwordReset", Tools.getRequestAttribute(request, "sendPasswordFromEmail", user.getEmail()));

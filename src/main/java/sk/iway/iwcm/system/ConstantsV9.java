@@ -22,8 +22,8 @@ public class ConstantsV9 {
 	 * This method is reimplemented in the WebJET 9 distribution and must remain compatible with it.
 	 */
 	public static void clearValuesWebJet9() {
-		Constants.setString("syncExportStorageDir", "{ROOT_PATH}WEB-INF/tmp/sync-export/", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
-				"Spoločný neverejný adresár pre import a export webových stránok, import konfigurácie a údaje na vrátenie synchronizácie zo všetkých domén. Zadajte absolútnu cestu alebo použite {ROOT_PATH}. V klastri použite zdieľané úložisko.");
+		Constants.setString("syncExportStorageDir", "auto", Constants.mods(Constants.MOD_SYNC, Constants.MOD_SECURITY),
+				"Spoločný neverejný adresár pre importy, exporty a históriu obnovy všetkých domén. Hodnota auto použije WEB-INF/tmp/sync-export/ v globálnom cloudStaticFilesDir alebo pri jeho prázdnej hodnote v koreňovom adresári aplikácie. Vlastnú cestu zadajte ako absolútnu alebo s makrom {ROOT_PATH}. V klastri použite zdieľané úložisko.");
 		Constants.setString("chunksQuantity", "25", Constants.MOD_PERFORMANCE, "Pocet zaznamov spracovanych v jednej davke pri importe cez DataTable.");
 		Constants.setString("componentsNotCacheable", "/reservation/reservation_list.jsp,/reservation/room_list.jsp,/forum/forum_mb.jsp,"
 				+ "/user/logon.jsp,/user/forget_password.jsp,/user/change_password.jsp,"
@@ -78,6 +78,8 @@ public class ConstantsV9 {
 				"Maximum number of input HTML characters processed by removeHtmlTagsKeepLength before stripping commands and tags. Excess input is truncated and logged; non-positive values use 2000000.");
 
 		Constants.setBoolean("2factorAuthEnabled", true, Constants.mods(Constants.MOD_SECURITY, Constants.MOD_SYSTEM_ADMIN), "Umoznuje vypnut moznost pridania 2factor autorizacie pre administratorov. Pouziva sa v pripade SSO integracie, kedy sa prihlasovania vykonava na externom serveri.");
+		Constants.setBoolean("2factorAuthAllowEnrollmentWithoutPassword", false, Constants.MOD_SECURITY,
+				"Allow all administrators, including local accounts, to enable two-factor authentication without re-entering their password. A code from the new device is still required.");
 
         Constants.setString("seo.defaultSearchBot", "google.sk", Constants.MOD_SEO, "Predvolený vyhľadávač pre nové kľúčové slová");
         Constants.setBoolean("seo.trackNewPageKeywords", false, Constants.MOD_SEO, "Sledovať pozíciu nových fráz z editora stránky");
@@ -369,6 +371,8 @@ public class ConstantsV9 {
 
 		Constants.setBoolean("fileArchivCheckHistoryValid", true, Constants.MOD_FILE_ARCHIV, "Ak je true, historické verzie dokumentov možno stiahnuť iba v rozsahu Platnosť od a Platnosť do. Pri false sa oba dátumy historických verzií ignorujú; viditeľnosť a prístupové oprávnenia sa naďalej kontrolujú.");
 
+		Constants.setInt("statHeatMapCellSize", 5, Constants.MOD_STAT,
+				"Veľkosť štvorcovej bunky mapy kliknutí v CSS pixeloch pre zlučovanie aj vykresľovanie. Hodnota 5 znamená 5 × 5 px, hodnota 10 znamená 10 × 10 px. Rozsah 1 až 1024; neplatná hodnota použije 4. Zmenšenie bunky neobnoví súradnice už zlúčených kliknutí.");
 		Constants.setString("ai_githubCatalogUrl", "https://api.github.com/repos/webjetcms/webjetcms/contents/.wj-assistants?ref=main", Constants.MOD_AI_ASSISTANTS, "GitHub Contents API URL of the public catalog used to import AI assistants and skills.");
 	}
 

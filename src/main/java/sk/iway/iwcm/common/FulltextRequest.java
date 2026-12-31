@@ -3,6 +3,7 @@ package sk.iway.iwcm.common;
 import java.net.URI;
 import java.util.function.Function;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.security.core.context.SecurityContext;
@@ -28,7 +29,15 @@ public final class FulltextRequest {
         if (Tools.isEmpty(virtualPath)) {
             virtualPath = "/LuceneFulltextSearch";
         }
-        MockHttpServletRequest request = new MockHttpServletRequest("", virtualPath) {
+        ServletContext servletContext = Constants.getServletContext();
+        String contextPath = servletContext == null ? null : servletContext.getContextPath();
+        if (contextPath == null || "/".equals(contextPath)) contextPath = "";
+
+        MockHttpServletRequest request = new MockHttpServletRequest(contextPath, virtualPath) {
+            // Tomcat resolves the context of an include through the request itself.
+            @Override
+            public ServletContext getServletContext() { return servletContext; }
+
             @Override
             public boolean isAsyncSupported() { return false; }
 
@@ -36,7 +45,7 @@ public final class FulltextRequest {
             public boolean isAsyncStarted() { return false; }
         };
         request.setMethod("GET");
-        request.setSession(new MockHttpSession(Constants.getServletContext()));
+        request.setSession(new MockHttpSession(servletContext));
         request.setAttribute("path_filter_orig_path", virtualPath);
         request.setServerName(resolveServerName(groupId));
 

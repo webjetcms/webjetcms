@@ -20,6 +20,8 @@ Vysvetlenie použitých piktogramov:
 - [ ] Doplniť v CMS nastavenie základnej URL API osobitne pre OpenAI, Gemini a OpenRouter.
 - [ ] Pridať podporu protokolu MCP (Model Context Protocol) na prepojenie WebJET CMS s externými nástrojmi umelej inteligencie.
 - [ ] Prihlasovanie - pridať nastavenie, ktorým správca vypne lokálne prihlásenie v administrácii aj v zákazníckej zóne. Po zapnutí má server povoliť výhradne firemné SSO cez OAuth2 aj v nasadeniach, kde zamestnanci a zákazníci používajú rôznych poskytovateľov identity.
+- [ ] [Lucene v Kubernetes](redactor/apps/search/README.md#výmena-podov-v-kubernetes) - pri štarte uzla vytvoriť chýbajúce jazykové indexy na pozadí, dovtedy vyhľadávať v databáze a po ochrannej lehote čistiť nepoužívané adresáre zaniknutých uzlov.
+- [ ] Formuláre - doplniť možnosť zašifrovať už existujúce záznamy vo formulári.
 
 ## SEO a GEO – možnosti
 
@@ -41,6 +43,9 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [ ] Migrácia na `Spring Boot` projekt (#58569).
 - [x] Testovanie - pridať testovanie prístupnosti pomocou rozšírenia [codeceptjs-a11y-helper](https://github.com/kobenguyent/codeceptjs-a11y-helper) (#58389).
 - [ ] Práva - pridať možnosť nastaviť práva len na čítanie a prípadne nastaviť len povolené ID na editáciu.
+- [ ] +Bezpečnosť - vytvoriť centrálny REST endpoint na opätovné overenie hesla pred vybranými operáciami. Pri externom prihlasovaní umožniť opätovné overenie cez poskytovateľa identity (IdP). Po zapojení endpointu do aktivácie dvojstupňového overovania odstrániť konfiguračnú premennú `2factorAuthAllowEnrollmentWithoutPassword`.
+- [ ] +Prieskumník - pri všetkých príkazoch elFindera okrem `file` vyžadovať a na serveri overovať CSRF token používateľskej relácie.
+- [ ] +Prieskumník - pri príkazoch elFindera `mkfile`, `put` a `rename` kontrolovať príponu cieľového súboru a použiť rovnaký zoznam zakázaných prípon ako pri nahrávaní súborov.
 - [x] Formuláre - pridať možnosť nastaviť celkovú veľkosť príloh pre formulár, teraz sa dá nastaviť jedine per súbor (#58517).
 - [x] Štatistika - upraviť zápis do `seo_bots` cez `StatWriteBuffer` pre menej konfliktov pri vysokom zaťažení a cluster databáze (#303).
 - [x] Skripty - pridať možnosť nastaviť, či sa má skript vkladať aj v editore stránok, alebo nie (#58349).
@@ -81,8 +86,7 @@ Zvažujeme rozšírenie [nástrojov pre vyhľadávače](redactor/apps/seo/README
 - [x] +Administrácia - odstrániť závislosť od `Vue.js` a nahradiť interné komponenty natívnymi web komponentmi (#58722).
 - [ ] +Upraviť načítanie admin časti tak, aby sa vymenilo cez volanie REST služby len vnútro stránky, nie kompletný reload HTML kódu.
 - [x] +Vylepšiť úvodnú stránku administrácie - dynamické bloky, možnosť vlastného nastavenia čo sa zobrazí, užitočné informácie a bloky (#332).
-- [ ] +Filter v aplikácii novinky neumožňuje zadať DOC ID viacerých stránok keby chceli podľa filtra “DOC_ID rovná sa” zvoliť viacero stránok
-filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadania viacerých hodnôt (#JT-2139).
+- [x] V aplikácii Novinky možno vybrať viac stránok podľa `DOC_ID` pomocou operátora `IN` (#58914).
 - [x] +AI - upraviť vytváranie `chunk` tak, aby podľa možnosti začínali a končili na hraniciach viet alebo slov (#58778).
 - [x] +Webové stránky - konfigurovateľné predvolené zobrazenie pre používateľa bez vlastného nastavenia (`webpagesTreeDefaultSettings`), predvolene usporiadať vzostupne podľa poradia; zobrazenie ID a poradia možno zapnúť v konfigurácii (#368).
 - [x] +Webové stránky - hromadné pridanie a odobratie značky aj skupiny používateľov pri zachovaní ostatných skupín cez menu Ďalšie akcie, do ktorého bol presunutý aj Import/Export (#368).
@@ -105,7 +109,7 @@ filter berie iba prvú hodnotu. Dorobiť teda možnosť `IN` pre možnosť zadan
 - [ ] Prechod najpoužívanejších aplikácii do Spring verzie s využitím Thymeleaf šablón.
 - [x] Zrušenie `Apache Struts` framework, nahradenie `logic:present,logic:iterate,bean:write` buď za `JSTL` variantu, alebo implementácia podobnej funkcionality do `iwcm:present,iwcm:iterate,iwcm:beanrwite` (#57789).
 - [ ] Presun JSP súborov, Java tried a JavaScript knižníc starej verzie 8 do `obsolete` jar archívu, ktorý nebude štandardnou súčasťou WebJET CMS. Môže byť použitý na starých projektoch, kde zatiaľ nie je vykonaná aktualizácia všetkých zákazníckych aplikácií na `Spring` verzie, ale bez podpory a aktualizácií zo strany WebJET CMS.
-- [ ] Štatistika - mapa kliknutí - obnovenie funkcionality, vyriešenie problému responzívnosti (samostatná evidencia podľa šírky okna).
+- [x] Štatistika - mapa kliknutí - obnovenie funkcionality, zlučovanie pevných vycentrovaných kontajnerov a samostatná evidencia presných šírok okna pri plynulom rozložení (#318).
 - [x] Štatistika - možnosť filtrovať botov pre štatistiku chybných stránok (#58053).
 - [ ] Log súbory - filtrovať podľa mena inštalácie.
 - [ ] `quill` - pridať možnosť nastaviť položky menu vrátane farieb.

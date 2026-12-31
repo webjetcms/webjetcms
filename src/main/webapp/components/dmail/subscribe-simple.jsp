@@ -13,8 +13,7 @@
 	//Registracia do mailing listu, umozni zadat meno, email a skupiny emailov, ktore chce dostavat
 	PageParams pageParams = new PageParams(request);
 
-	UserGroupsDB userGroupsDB = UserGroupsDB.getInstance(sk.iway.iwcm.Constants.getServletContext(), false, DBPool.getDBName(request));
-	List userGroupsList = userGroupsDB.getUserGroupsByTypeId(UserGroupDetails.TYPE_EMAIL);
+	List<UserGroupDetails> userGroupsList = UsersDB.getNewsletterGroups(true);
 	request.setAttribute("userGroupsList", userGroupsList);
 
 	String email = request.getParameter("email");
@@ -85,7 +84,7 @@
 
 			emailBody = SendMail.createAbsolutePath(emailBody, request);
 			//vsetko je OK, zapiseme to do DB
-			int status = UsersDB.subscribeEmail(new UserDetails(request), request, emailBody, emailSenderEmail, emailSenderName, emailSubject);
+			int status = UsersDB.subscribeEmail(new UserDetails(request), request, emailBody, emailSenderEmail, emailSenderName, emailSubject, true);
 			//System.out.println("status="+status);
 			if (status > 0)
 			{
@@ -172,13 +171,10 @@
 
 <div class="subscribe-form-simple">
 	<form id="subscribeForm" action="<%=PathFilter.getOrigPathDocId(request) %>#subscribeForm" method="post">
-		<% boolean hasAnyGroup = false; %>
 		<iwcm:iterate id="ugd" name="userGroupsList" type="sk.iway.iwcm.users.UserGroupDetails">
-		<% if (ugd.isAllowUserEdit() && ugd.isRequireEmailVerification()) { %>
 			<input type="hidden" name="user_group_id" value='<iwcm:beanWrite name="ugd" property="userGroupId"/>' value='checked'/>
-		<% hasAnyGroup = true;  } %>
 		</iwcm:iterate>
-		<% if (hasAnyGroup) { %>
+		<% if (!userGroupsList.isEmpty()) { %>
 			<input type="hidden" name="save" value="true" />
 			<%=sk.iway.iwcm.system.stripes.CSRF.getCsrfTokenInputFiled(request.getSession())%>
 			<div class="input-group mb-3">

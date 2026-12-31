@@ -3,6 +3,7 @@ const DT = require("../../../pages/DT.js");
 const DTE = require("../../../pages/DTE.js");
 const Document = require("../../../pages/Document.js")
 const WebjetDteJsTree = require("../../../pages/WebjetDteJsTree");
+const { fileSelector } = require("../../../helpers/elfinder");
 
 function attachArchiveFile(fileName) {
     I.attachFile('input.dz-hidden-input.dz-hidden-input-DTE_Field_editorFields-file', 'tests/apps/file-archive/docs/' + fileName);
@@ -217,8 +218,7 @@ module.exports = {
 
     async checkFileContent(fileName, base = 'archive_file_test.png', visualTest = true){
         I.say("Checking file content")
-        I.seeElement(`.elfinder-cwd-filename[title='${fileName}']`)
-        I.waitForElement('.elfinder-cwd', 10);
+        I.waitForVisible(fileSelector(fileName), 10);
 
         if (visualTest){
             within('.elfinder-cwd', () => {

@@ -86,9 +86,11 @@ Používa sa to v prípade, ak máte na úvodnej stránke v hornej časti sekciu
 
 ### Filter
 
-V karte filter môžete definovať pokročilé možnosti zobrazenia noviniek podľa databázových atribútov a podmienok. Medzi jednotlivými podmienkami sa používa `A/AND`, teda musia byť splnené všetky zadané podmienky filtra.
+Na karte **Filter** určíte, ktoré stránky sa majú zobraziť. Každá stránka musí spĺňať všetky zadané podmienky (`AND`).
 
-![](editor-dialog-filter.png)
+Ak chcete vybrať viac stránok podľa ID, zvoľte pole `DOC_ID` a operátor `IN`. Do poľa **Hodnota** zadajte napríklad `12, 34, 56` alebo `12|34|56`. Zobrazia sa stránky s ktorýmkoľvek z týchto ID, ktoré spĺňajú aj ostatné podmienky. Operátor `IN` môžete použiť pri všetkých celočíselných poliach. Pre každé pole zadajte celý zoznam do jedného riadka.
+
+![Filter noviniek s poľom DOC_ID, operátorom IN a hodnotami 12, 34, 56](editor-dialog-filter.png)
 
 ### Novinky
 
@@ -105,9 +107,10 @@ search[fieldName_searchType]=value
 search[title_co]=test
 ```
 
-pričom hodnota `searchType` môže má nasledovné možnosti:
+Pre `searchType` môžete použiť nasledujúce operátory.
 
 - `eq` - presná zhoda
+- `in` - zhoda s ktorýmkoľvek celým číslom v zozname, napríklad `search[docid_in]=12,34,56`. Ak je hodnota parametra prázdna (`search[docid_in]=`), filter sa ignoruje. Ak v zozname chýba položka (`12,,56`) alebo niektorá hodnota nie je platným celým číslom (`12,abc`), vyhľadávanie nevráti žiadne stránky.
 - `gt` - viac ako
 - `ge` - viac ako vrátane
 - `le` - menej ako vrátane

@@ -40,19 +40,21 @@ After saving a codebook type for the first time, the **String Field Types** tab 
 
 ![](editor_stringFieldTypes.png)
 
-Only string fields for which a configuration is created are displayed in the table. When you add a field, only named string fields in the format **String N – name** are available in the **Optional field** field. The field menu, their names, and descriptions are based on the last saved version of the codebook type. Therefore, after naming or renaming a string field, save the codebook type first; the configuration will then be automatically updated. If you delete the field name, the field will be hidden and its mandatory setting will be canceled.
+Only string fields that already have a type set are displayed in the table. When adding a record, only named fields in the format **String N - name** are available in the **Optional field** field. The menu is based on the last saved version of the codebook type. Therefore, after naming or renaming a field, save the codebook type first. If you remove the name, the field will be hidden and the system will no longer require it to be filled in.
 
-For each field you can set:
+You can create one record for each field on this tab. If you already see the field in the table, edit the existing record. You can change the field type, its options, its mandatory fields, and its help text.
 
-- field type and type-specific properties, such as select field options,
-- obligation to fulfill,
-- help text displayed as `tooltip`.
+**Static Options** is the default for a new selection field. To load values from a dial pad, select **Dial Pad** in the **Option Source** field.
 
 ![](editor_stringFieldType.png)
 
 Without specific configuration, a named string field will appear as a regular text field with a maximum length of 1024 characters. Unnamed string fields will not appear in the codebook data or configuration options.
 
-!> **Warning:** The code lists are not yet divided by the selected domain, therefore the settings of optional fields (string field types) are always saved in the main domain. In the [Optional Fields](../../../frontend/datatables/custom-fields-settings.md) section, these settings are displayed only in the main domain. We recommend that you always set and edit them on the **String Field Types** tab.
+!> Code lists are common to all domains. On the **String Field Types** tab, you only modify settings that apply to all installations. Rules for a specific installation are not displayed here.
+
+To set the field for only one installation, open [Optional Fields](../../../frontend/datatables/custom-fields-settings.md#depends-on-tab) in the shared domain. Select the `sk.iway.iwcm.components.enumerations.model.EnumerationDataBean` entity, enter the codebook type ID in the **Entity ID** field, and select the field letter (`A` for **String 1** to `L` for **String 12**). On the **Dependent on** tab, fill in the **Installation Name**.
+
+When duplicating a codebook type, the string field settings for each installation are also copied.
 
 !> **Backward compatibility note:** String field data attributes have changed from `string1` to `string12` to `fieldA` to `fieldL`. In custom or legacy Excel templates to import codebook data, you must manually edit the code names in the header, for example `Mesto|string1` to `Mesto|fieldA`. Use the same names `fieldA` to `fieldL` in REST API integrations that process codebook data. Database columns `string1` to `string12` remain unchanged.
 

@@ -49,6 +49,7 @@ import sk.iway.iwcm.users.UsersDB;
 class AdminDeviceServiceTest {
     private static final long NOW = Instant.parse("2026-10-05T10:00:00Z").toEpochMilli();
     private static final String EVENT_ID = "42";
+    private static final String BASE_HREF = "https://cms.example.test";
     private static final String TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
     private static final String HEADLESS_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36";
     private static final String MAC_HEADED_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -97,7 +98,7 @@ class AdminDeviceServiceTest {
     void releaseMocks() {
         browsers.closeOnDemand();
         users.close();
-        tools.close();
+        tools.closeOnDemand();
         constants.close();
     }
 
@@ -328,7 +329,7 @@ class AdminDeviceServiceTest {
         verify(repository, times(2)).findByTokenHash(7, AdminDeviceService.hashToken(TOKEN));
         verify(repository).findByTokenHash(8, AdminDeviceService.hashToken(TOKEN));
         verifyNoMoreInteractions(repository);
-        verify(service, never()).sendVerificationEmail(any(), any(), any(), any(), any());
+        verify(service, never()).sendVerificationEmail(any(), any(), any(), any(), any(), any());
         assertNull(request.getSession().getAttribute(AdminDeviceService.PENDING_LOGIN));
         assertNull(request.getSession().getAttribute(Constants.USER_KEY));
         assertEquals(0, response.getCookies().length);
@@ -383,7 +384,8 @@ class AdminDeviceServiceTest {
         when(repository.findEvent(7, 42L)).thenReturn(device);
         when(repository.issueUnblockCode(eq(7), eq(42L), anyString(), eq(NOW))).thenReturn(true);
         tools.when(() -> Tools.isNotEmpty(user.getEmail())).thenReturn(true);
-        doReturn(true).when(service).sendVerificationEmail(eq(user), eq(request), eq(device), isNull(), anyString());
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn(BASE_HREF);
+        doReturn(true).when(service).sendVerificationEmail(eq(user), eq(request), eq(device), eq(BASE_HREF), isNull(), anyString());
 
         assertTrue(AdminDeviceService.requireVerification(request));
         assertNull(request.getSession().getAttribute(Constants.USER_KEY));
@@ -391,7 +393,7 @@ class AdminDeviceServiceTest {
         assertNull(SecurityContextHolder.getContext().getAuthentication());
         assertNotNull(service.getPendingLogin(request));
         ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
-        verify(service).sendVerificationEmail(eq(user), eq(request), eq(device), isNull(), code.capture());
+        verify(service).sendVerificationEmail(eq(user), eq(request), eq(device), eq(BASE_HREF), isNull(), code.capture());
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
         verify(repository).issueUnblockCode(eq(7), eq(42L), hash.capture(), eq(NOW));
         assertNotEquals(AdminDeviceService.confirmationHash(7, 42L, code.getValue(), true), hash.getValue());
@@ -452,9 +454,10 @@ class AdminDeviceServiceTest {
         assertNotNull(device.getConfirmedAt());
         verify(service).sendNotification(user, request, device);
         doCallRealMethod().when(service).sendNotification(user, request, device);
-        doReturn(true).when(service).sendVerificationEmail(user, request, device, null, null);
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn(BASE_HREF);
+        doReturn(true).when(service).sendVerificationEmail(user, request, device, BASE_HREF, null, null);
         service.sendNotification(user, request, device);
-        verify(service).sendVerificationEmail(user, request, device, null, null);
+        verify(service).sendVerificationEmail(user, request, device, BASE_HREF, null, null);
         verify(repository, never()).issueConfirmation(anyInt(), anyLong(), anyString(), anyLong(), anyBoolean());
     }
 
@@ -622,18 +625,75 @@ class AdminDeviceServiceTest {
         assertEquals("/admin/v9/", AdminDeviceService.getAfterLoginRedirect(request));
     }
 
-    /** Mail uses password-reset sender resolution, escaped snapshots and a read-only detail link. */
+    private void useUntrustedAdminHost() {
+        tools.close();
+        request.setServerName("portal.example.test");
+        constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example.test");
+    }
+
+    /** A configuration error must not consume the resend interval or replace a previous code. */
     @Test
-    void queuesEscapedEmailWithMatchingPasswordResetSenderAndReadOnlyLink() {
+    void skipsConfirmationCodeWithoutTrustedAdminUrl() {
+        useUntrustedAdminHost();
+        when(repository.findEvent(7, 42L)).thenReturn(event());
+        try (var mail = mockStatic(SendMail.class)) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.requestCode(user, EVENT_ID, request));
+                assertEquals(503, error.getStatusCode().value());
+            }
+            verify(repository, never()).issueConfirmation(anyInt(), anyLong(), anyString(), anyLong(), anyBoolean());
+            mail.verifyNoInteractions();
+        }
+    }
+
+    /** A blocked browser keeps the send error without issuing an undeliverable code. */
+    @Test
+    void skipsUnblockCodeWithoutTrustedAdminUrl() {
+        useUntrustedAdminHost();
+        DeviceEntity device = event();
+        device.setReportedAt(Instant.ofEpochMilli(NOW - 1));
+        when(repository.findEvent(7, 42L)).thenReturn(device);
+        request.setCookies(new Cookie(AdminDeviceService.COOKIE_NAME, TOKEN));
+        var pending = new AdminDeviceService.PendingLogin(user, 42L, AdminDeviceService.hashToken(TOKEN), "nonce", NOW + 1);
+        request.getSession().setAttribute(AdminDeviceService.PENDING_LOGIN, pending);
+        try (var mail = mockStatic(SendMail.class)) {
+            service.requestUnblockCode(request);
+            assertEquals("admin.dashboard.newDevice.codeSendError.js", request.getSession().getAttribute(AdminDeviceService.VERIFICATION_MESSAGE));
+            verify(repository, never()).issueUnblockCode(anyInt(), anyLong(), anyString(), anyLong());
+            mail.verifyNoInteractions();
+        }
+    }
+
+    /** Neither notification variant should queue mail or issue a link without a trusted URL. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void skipsNotificationWithoutTrustedAdminUrl(boolean confirmed) {
+        useUntrustedAdminHost();
+        DeviceEntity device = event();
+        if (confirmed) device.setConfirmedAt(Instant.ofEpochMilli(NOW));
+        doCallRealMethod().when(service).sendNotification(user, request, device);
+        try (var mail = mockStatic(SendMail.class)) {
+            service.sendNotification(user, request, device);
+            verify(repository, never()).issueConfirmation(anyInt(), anyLong(), anyString(), anyLong(), anyBoolean());
+            mail.verifyNoInteractions();
+        }
+    }
+
+    /** Both links and the subject use the configured URL or an allowed administration host. */
+    @ParameterizedTest
+    @CsvSource({
+        "https://cms.example.test:8443/cms, portal.example.test, https://cms.example.test:8443/cms",
+        "'', cms.example.test, https://cms.example.test/cms"
+    })
+    void queuesEscapedEmailWithMatchingPasswordResetSenderAndReadOnlyLink(String server, String host, String expectedBase) {
+        tools.close();
+        request.setServerName(host);
+        request.setContextPath("/cms");
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn(server);
+        constants.when(() -> Constants.getString("multiDomainAdminHost")).thenReturn("cms.example.test");
         doCallRealMethod().when(service).sendNotification(any(), any(), any());
         when(repository.issueConfirmation(eq(7), eq(42L), anyString(), eq(NOW), eq(false))).thenReturn(true);
         when(user.getFirstName()).thenReturn("<script>Autotest</script>");
-        tools.when(() -> Tools.escapeHtml(anyString())).thenCallRealMethod();
-        tools.when(() -> Tools.getBaseHref(request)).thenReturn("https://cms.example.test");
-        tools.when(() -> Tools.getServerName(request)).thenReturn("cms.example.test");
-        tools.when(() -> Tools.getRequestAttribute(request, "sendPasswordFromName", "Autotest Administrator")).thenReturn("Autotest Administrator");
-        tools.when(() -> Tools.getRequestAttribute(request, "sendPasswordFromEmail", "autotest@example.test")).thenReturn("autotest@example.test");
-        tools.when(() -> Tools.formatDateTime(NOW)).thenReturn("05.10.2026 12:00");
         constants.when(() -> Constants.getStringExecuteMacro("dashboardEnvironmentName")).thenReturn("DEV");
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -646,10 +706,13 @@ class AdminDeviceServiceTest {
             service.sendNotification(user, request, event());
             ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
             mail.verify(() -> SendMail.sendLater(eq("Autotest Sender"), eq("sender@example.test"), eq("autotest@example.test"), isNull(), isNull(), isNull(),
-                eq("cms.example.test"), html.capture(), eq("https://cms.example.test"), isNull(), isNull()));
+                eq("cms.example.test"), html.capture(), eq(expectedBase), isNull(), isNull()));
             assertTrue(html.getValue().contains("&lt;script&gt;Autotest&lt;/script&gt;"));
             assertFalse(html.getValue().contains("<script>"));
-            assertTrue(html.getValue().contains("https://cms.example.test/admin/v9/?securityEvent=" + EVENT_ID));
+            String link = expectedBase + "/admin/v9/?securityEvent=" + EVENT_ID;
+            assertTrue(html.getValue().contains("href=\"" + link + "\""));
+            assertTrue(html.getValue().contains("href=\"" + link + "&deviceConfirmation="));
+            assertFalse(html.getValue().contains("portal.example.test"));
             assertFalse(html.getValue().contains("/report"));
             var matcher = java.util.regex.Pattern.compile("deviceConfirmation=([A-Za-z0-9_-]{43})").matcher(html.getValue());
             assertTrue(matcher.find());
@@ -662,17 +725,18 @@ class AdminDeviceServiceTest {
     void sendsCodeOnlyToAccountEmailAndEnforcesCooldown() {
         when(repository.findEvent(7, 42L)).thenReturn(event());
         when(repository.issueConfirmation(eq(7), eq(42L), anyString(), eq(NOW), eq(true))).thenReturn(true);
-        doReturn(true).when(service).sendVerificationEmail(any(), any(), any(), isNull(), anyString());
+        constants.when(() -> Constants.getString("httpServerName")).thenReturn(BASE_HREF);
+        doReturn(true).when(service).sendVerificationEmail(any(), any(), any(), eq(BASE_HREF), isNull(), anyString());
         service.requestCode(user, EVENT_ID, request);
         ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
-        verify(service).sendVerificationEmail(eq(user), eq(request), any(), isNull(), code.capture());
+        verify(service).sendVerificationEmail(eq(user), eq(request), any(), eq(BASE_HREF), isNull(), code.capture());
         assertTrue(code.getValue().matches("[0-9]{6}"));
         verify(repository).issueConfirmation(7, 42L, AdminDeviceService.confirmationHash(7, 42L, code.getValue(), true), NOW, true);
         verify(repository, never()).confirm(anyInt(), anyLong(), anyString(), anyLong(), anyBoolean());
         when(repository.issueConfirmation(eq(7), eq(42L), anyString(), eq(NOW), eq(true))).thenReturn(false);
         var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.requestCode(user, EVENT_ID, request));
         assertEquals(429, error.getStatusCode().value());
-        verify(service, times(1)).sendVerificationEmail(any(), any(), any(), isNull(), anyString());
+        verify(service, times(1)).sendVerificationEmail(any(), any(), any(), eq(BASE_HREF), isNull(), anyString());
     }
 
     /** Missing and malformed proofs cannot reach the persistence service. */

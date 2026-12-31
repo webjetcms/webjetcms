@@ -1,6 +1,7 @@
 package sk.iway.iwcm.components.ai.rest;
 
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.sync.export.SyncExportStorage;
 
 /** Scheduled cleanup of temporary AI files and temporary page import/export data. */
@@ -15,7 +16,7 @@ public class AiTempFileRemover {
     public static void main(String[] args)
 	{
         try {
-            AiTempFileStorage.removeOldTempFiles(REMOVE_OLDER_THAN_HOURS);
+            FilePathTools.runTempFileCleanup(() -> AiTempFileStorage.removeOldTempFiles(REMOVE_OLDER_THAN_HOURS));
         } catch (Exception e) {
             Logger.error(e);
         }

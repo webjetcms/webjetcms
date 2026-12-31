@@ -203,14 +203,24 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		List<NotifyBean> notify = getThreadData().getNotify();
 		boolean isImporting = isImporting();
 		Set<String> importedColumns = getImportedColumns();
+		Integer importedRow = getLastImportedRow();
+		TreeMap<Integer, String> importErrors = getThreadData().getInvalidImportedRowsErrors();
 
-		//toto nam zabezpeci aby sa nam nestratili udaje, ktore nemame v editore
-		T one = getOne(id);
+		// getOne clears the thread state. A failed lookup must still be reported against its spreadsheet row.
+		T one;
+		try {
+			one = getOne(id);
+		} finally {
+			setImporting(isImporting);
+			setImportedColumns(importedColumns);
+			if (isImporting) {
+				setLastImportedRow(importedRow);
+				getThreadData().setInvalidImportedRowsErrors(importErrors);
+			}
+		}
 
 		if (isForceReload()) setForceReload(forceReload);
 		if (notify!=null) addNotify(notify);
-		setImporting(isImporting);
-		setImportedColumns(importedColumns);
 
 		copyEntityIntoOriginal(entity, one);
 
@@ -1083,6 +1093,9 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 					bindingResult.addError(new ObjectError("global", Prop.getInstance(request).getText("datatable.error.fieldErrorMessage")));
 				}
 			}
+		} else if (requestURI.contains("/edit/") && isImporting()) {
+			// A direct edit can reuse the servlet thread of an earlier spreadsheet import.
+			threadData.remove();
 		}
 	}
 
@@ -2379,7 +2392,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
 
 		errExplanation.append(" - ").append(firstViolation.getInvalidValue() == null ? "EMPTY" : firstViolation.getInvalidValue().toString()).append(" - ").append(errCause);
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow) , errExplanation.toString());
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + 1), errExplanation.toString());
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();
@@ -2391,7 +2404,7 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		String errExplanation = ex.getMessage();
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
 
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow) , errExplanation);
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + 1), errExplanation);
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();
@@ -2418,7 +2431,8 @@ public abstract class DatatableRestControllerV2<T, ID extends Serializable>
 		errExplanation.append(" - ").append( err.getDefaultMessage() );
 
 		int lastImportedRow = getLastImportedRow() == null ? 0 : getLastImportedRow().intValue();
-		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + rowNumber + 1) , errExplanation.toString());
+		// The row index within the batch is zero-based and the first spreadsheet row contains the header.
+		String errMsg = Prop.getInstance().getText("datatable.error.importRow", String.valueOf(lastImportedRow + rowNumber + 2), errExplanation.toString());
 
 		TreeMap<Integer, String> rowsErrors = getThreadData().getInvalidImportedRowsErrors();
 		if(rowsErrors == null) rowsErrors = new TreeMap<>();

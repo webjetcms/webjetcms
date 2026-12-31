@@ -1,5 +1,7 @@
 Feature('apps.reservation.my-reservations-app');
 
+const { setDate, clickDate } = require("./shared-logic");
+
 const MY_RESERVATIONS_URL = "/apps/rezervacie/my-reservations.html";
 const TIME_BOOK_URL = "/apps/rezervacie/rezervacia-tenisovych-kurtov.html";
 const DAY_BOOK_URL = "/apps/rezervacie/rezervacia-spa.html";
@@ -221,28 +223,16 @@ async function createAllDayReservation(I, purpose) {
     I.waitForVisible("#reservationObjectId", 10);
     I.selectOption("#reservationObjectId", ALL_DAY_OBJECT);
 
-    await I.executeScript(({ dateFrom, dateTo, purposeText }) => {
-        const setValue = (selector, value) => {
-            const field = document.querySelector(selector);
-            field.removeAttribute("readonly");
-            field.value = value;
-            field.dispatchEvent(new Event("input", { bubbles: true }));
-            field.dispatchEvent(new Event("change", { bubbles: true }));
-        };
-
-        setValue("#dateFrom", `${dateFrom} - 14:00`);
-        setValue("#dateTo", `${dateTo} - 10:30`);
-        setValue("#purpose", purposeText);
-        setValue("#phoneNumber", "0912345678");
-        setValue("#actualDate", "2052-06");
-    }, {
-        dateFrom: ALL_DAY_FROM_TEXT,
-        dateTo: ALL_DAY_TO_TEXT,
-        purposeText: purpose
-    });
-
-    I.wait(1);
-    await submitReservationForm(I);
+    // The occupancy response resets dates entered outside the calendar.
+    I.waitForVisible("#calendar > .vc-controls", 10);
+    await setDate(I, 2052, 6);
+    clickDate(I, 2052, 6, 10);
+    clickDate(I, 2052, 6, 12);
+    I.seeInField("#dateFrom", "10.6.2052 - 14:00");
+    I.seeInField("#dateTo", "12.6.2052 - 10:30");
+    I.fillField("#purpose", purpose);
+    I.fillField("#phoneNumber", "0912345678");
+    I.clickCss("#reservationForm button[name='saveForm']");
     I.waitForText("Vaša rezervácia bola úspešne vytvorená a schválená.", 10);
 }
 

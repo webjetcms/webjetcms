@@ -195,4 +195,4 @@ taglib
 		}
 	}
 	request.setAttribute("jsonNovinky", jsonNovinky);
-%><% Tools.printJSON(out, jsonNovinky); %>
+%><% JsonTools.printJSON(out, jsonNovinky); %>

@@ -374,6 +374,8 @@ Scenario('Enumeration string field type setup', async ({I, DTE, DT}) => {
 
     I.clickCss(stringFieldsWrapper + " button.buttons-create");
     DTE.waitForEditor(stringFieldsTableId);
+    I.dontSeeElement(stringFieldsModal + ' .DTE_Field_Name_templatesGroupId');
+    I.dontSeeElement(stringFieldsModal + ' .DTE_Field_Name_installName');
     const alphabetOptions = await I.executeScript((selector) => {
         return Array.from(document.querySelectorAll(selector)).map(option => option.value);
     }, stringFieldsModal + " #DTE_Field_alphabet option");
@@ -382,6 +384,7 @@ Scenario('Enumeration string field type setup', async ({I, DTE, DT}) => {
     DTE.selectOption("alphabet", "Reťazec 1 – " + stringFieldOriginalName);
     DTE.selectOption("type", "Výberové pole");
     I.waitForVisible(stringFieldsModal + " div.DTE_Field_Name_optionsSource", 10);
+    I.seeCheckboxIsChecked(stringFieldsModal + " .DTE_Field_Name_optionsSource input[value='static']");
     I.waitForVisible(stringFieldsModal + " div.DTE_Field_Name_selectOptions", 10);
     I.dontSeeElement(stringFieldsModal + " div.DTE_Field_Name_enumeration");
 

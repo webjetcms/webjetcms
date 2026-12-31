@@ -29,6 +29,7 @@ import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.SimpleQuery;
 import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
@@ -165,15 +166,29 @@ public class CloudToolsForCore {
      */
     public static int getDomainId()
     {
+        return getDomainId(false);
+    }
+
+    /**
+     * Split accounts belong to the request domain even on fixed URLs such as
+     * /admin/logon/, /RegUserAjax.action and the user import endpoint.
+     */
+    public static int getUserDomainId()
+    {
+        return getDomainId(UserDetailsService.isUsersSplitByDomain());
+    }
+
+    private static int getDomainId(boolean splitUsers)
+    {
         String domain = "";
         int domainId = 1;
-        if(InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir")==true)
+        if (splitUsers || InitServlet.isTypeCloud() || Constants.getBoolean("enableStaticFilesExternalDir"))
         {
             RequestBean rb = SetCharacterEncodingFilter.getCurrentRequestBean();
             if (rb != null)
             {
                 //pre niektore URL musime vratit default domain (napr. nastenku na welcome obrazovke), ak je to len multidomain
-                if(InitServlet.isTypeCloud()==false && Tools.isNotEmpty(Constants.getString("domainIdFixedUrls")))
+                if (!splitUsers && !InitServlet.isTypeCloud() && Tools.isNotEmpty(Constants.getString("domainIdFixedUrls")))
                 {
                     if(DocTools.isXssStrictUrlException(rb.getUrl(), "domainIdFixedUrls") ||
                             ("/admin/importxls.do".equalsIgnoreCase(rb.getUrl()) && "type=sk.iway.iwcm.users.ImportUsersXLS".equals(rb.getQueryString())))

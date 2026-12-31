@@ -278,12 +278,13 @@ async function checkLimitEmail(I, TempMail, usedTokens) {
     await TempMail.login(notificationEmail);
     TempMail.openLatestEmail();
     I.waitForText('AI asistent dosiahol limit tokenov', 20, TempMail.getSubjectSelector());
-    const content = TempMail.getContentSelector();
-    I.see(assistantName, content);
-    I.see('dosiahol alebo prekročil limit tokenov.', content);
-    I.see('Použité tokeny: ' + usedTokens, content);
-    I.see('Limit tokenov: 1', content);
-    I.see('Ďalšie požiadavky sú zablokované.', content);
+    await TempMail.withinContent(content => {
+        I.see(assistantName, content);
+        I.see('dosiahol alebo prekročil limit tokenov.', content);
+        I.see('Použité tokeny: ' + usedTokens, content);
+        I.see('Limit tokenov: 1', content);
+        I.see('Ďalšie požiadavky sú zablokované.', content);
+    });
     TempMail.closeEmail();
     await TempMail.destroyInbox();
 }

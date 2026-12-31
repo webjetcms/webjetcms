@@ -5,6 +5,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -26,7 +27,10 @@ import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.Logger;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.IwcmFile;
+import sk.iway.iwcm.users.UsersDB;
 
 /**
  * Stores completed page exports under individual UUIDs in the installation's private directory.
@@ -37,18 +41,22 @@ public final class SyncExportStorage {
     static final Pattern UUID_PATTERN = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final Pattern ARCHIVE_NAME = Pattern.compile("(?<scope>d[0-9]+-g(?<groupId>[0-9]+))-(?<filename>[a-zA-Z0-9._-]+\\.zip)");
     private static final Pattern CONFIG_MACRO = Pattern.compile("\\{[A-Z_]+\\}");
-    private static final DateTimeFormatter ROLLBACK_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss");
+    static final DateTimeFormatter FILE_TIMESTAMP = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH-mm-ss");
 
     private SyncExportStorage() {}
 
     /**
      * A completed export and its original filename as presented to the administrator.
-     * @param path physical ZIP file under the export's UUID
+     * @param path physical file under the export's UUID
      * @param downloadName attachment filename without the internal domain and folder prefix
      */
-    record Archive(Path path, String downloadName) {}
+    public record Archive(Path path, String downloadName) {
+        public String id() {
+            return path.getParent().getFileName().toString();
+        }
+    }
 
-    private static boolean hasSyncPermission(Identity user) {
+    static boolean hasSyncPermission(Identity user) {
         return user != null && user.isAdmin() && user.isEnabledItem("cmp_sync");
     }
 
@@ -72,25 +80,64 @@ public final class SyncExportStorage {
     /**
      * Resolves the shared export directory for both HTTP requests and the scheduled cleanup.
      * @return absolute path configured by the installation
-     * @throws IOException if the path is relative or uses a macro other than the application root
+     * @throws IOException if the configuration is invalid or the external storage is unavailable
      */
     static Path storageRoot() throws IOException {
         String setting = Constants.getString("syncExportStorageDir");
-        if (Tools.isNotEmpty(setting) && CONFIG_MACRO.matcher(setting.replace("{ROOT_PATH}", "")).find()) {
-            throw new IOException("syncExportStorageDir supports only the {ROOT_PATH} macro");
+        if ("auto".equalsIgnoreCase(setting)) {
+            // The scheduled job has no request domain. All nodes must use the same installation root.
+            String external = Constants.getStringNoDomainAlias("cloudStaticFilesDir");
+            String base = Tools.isEmpty(external) ? Tools.getRealPath("/") : FilePathTools.expandStaticFilesDir(external);
+            Path root = absoluteDirectory(base, "cloudStaticFilesDir");
+            // Do not recreate a missing external mount on the local filesystem.
+            if (Tools.isNotEmpty(external) && !Files.isDirectory(root)) {
+                throw new IOException("cloudStaticFilesDir is not an accessible directory: " + root);
+            }
+            return root.resolve("WEB-INF/tmp/sync-export");
         }
-        String configured = Constants.getStringExecuteMacro("syncExportStorageDir");
-        if (Tools.isEmpty(configured) || !Path.of(configured).isAbsolute()) {
-            throw new IOException("syncExportStorageDir must resolve to an absolute directory");
+        if (setting.contains("{ROOT_PATH}")) {
+            setting = setting.replace("{ROOT_PATH}", Tools.getRealPath("/"));
         }
-        return Path.of(configured);
+        return absoluteDirectory(setting, "syncExportStorageDir");
     }
 
-    /** Identifies the current File Archive domain for both export and import workspaces. */
-    static int fileArchiveDomainId() throws AccessDeniedException {
+    private static Path absoluteDirectory(String value, String key) throws IOException {
+        if (Tools.isEmpty(value) || CONFIG_MACRO.matcher(value).find()) {
+            throw new IOException(key + " must specify a directory without unresolved macros");
+        }
+        try {
+            Path directory = Path.of(value);
+            if (!directory.isAbsolute()) throw new IOException(key + " must resolve to an absolute directory");
+            return directory;
+        } catch (InvalidPathException e) {
+            throw new IOException("Invalid directory in " + key, e);
+        }
+    }
+
+    static boolean isStorageFile(IwcmFile file, Path root) {
+        if (file.isRemote()) return false;
+        String canonical = file.getCanonicalPath();
+        return canonical == null || Path.of(canonical).startsWith(root);
+    }
+
+    /** Check the CMS path before preview, import, backup or restore. Never overwrite the private storage. */
+    public static IwcmFile fileDestination(Identity user, String path) throws IOException {
+        if (!hasSyncPermission(user) || path == null || !path.startsWith("/") || path.startsWith("//") || path.contains("\\")
+                || !UsersDB.isFolderWritable(user.getWritableFolders(), path))
+            throw new AccessDeniedException("File synchronization destination");
+        IwcmFile file = IwcmFile.fromVirtualPath(path);
+        // IWFS treats missing paths without a file extension as directories.
+        if ((file.exists() && file.isDirectory()) || !path.equals(file.getVirtualPath())
+                || isStorageFile(file, storageRoot().toFile().getCanonicalFile().toPath()))
+            throw new IOException("Invalid file synchronization destination");
+        return file;
+    }
+
+    /** Identifies the current domain for File Archive and file synchronization operations. */
+    public static int fileDomainId() throws AccessDeniedException {
         int domainId = Constants.getBoolean("multiDomainEnabled")
                 ? GroupsDB.getDomainId(CloudToolsForCore.getDomainName()) : CloudToolsForCore.getDomainId();
-        if (domainId < 1) throw new AccessDeniedException("Unknown File Archive domain");
+        if (domainId < 1) throw new AccessDeniedException("Unknown file storage domain");
         return domainId;
     }
 
@@ -120,7 +167,7 @@ public final class SyncExportStorage {
     }
 
     /**
-     * Removes expired import workspaces and finished export ZIPs, including empty export directories.
+     * Removes expired import workspaces and finished exports. Rollback history is outside both name patterns.
      * @param hours number of hours to retain archives after their last write
      */
     public static void removeOldExports(int hours) {
@@ -132,7 +179,7 @@ public final class SyncExportStorage {
                     if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) continue;
                     String name = dir.getFileName().toString();
                     if (UUID_PATTERN.matcher(name).matches()) {
-                        removeExpiredZips(dir, cutoff);
+                        removeExpiredArchives(dir, cutoff);
                     } else if (SyncImportStorage.DIRECTORY_NAME.matcher(name).matches()
                             && Files.getLastModifiedTime(dir, LinkOption.NOFOLLOW_LINKS).toInstant().isBefore(cutoff)) {
                         FileSystemUtils.deleteRecursively(dir);
@@ -156,20 +203,21 @@ public final class SyncExportStorage {
      * @param cutoff exclusive last-modified threshold for deletion
      * @throws IOException if the directory cannot be inspected or an expired archive cannot be removed
      */
-    private static void removeExpiredZips(Path directory, Instant cutoff) throws IOException {
-        boolean removedZip = false;
-        try (var files = Files.newDirectoryStream(directory, "*.zip")) {
+    private static void removeExpiredArchives(Path directory, Instant cutoff) throws IOException {
+        boolean removedArchive = false;
+        try (var files = Files.newDirectoryStream(directory)) {
             for (Path file : files) {
                 String name = file.getFileName().toString();
-                if (!ARCHIVE_NAME.matcher(name).matches() && !FileArchiveExport.ARCHIVE_NAME.matcher(name).matches()) continue;
+                if (!ARCHIVE_NAME.matcher(name).matches() && !FileArchiveExport.ARCHIVE_NAME.matcher(name).matches()
+                        && !SyncFileExport.ARCHIVE_NAME.matcher(name).matches()) continue;
                 var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attributes.isRegularFile() && attributes.lastModifiedTime().toInstant().isBefore(cutoff)) {
                     Files.deleteIfExists(file);
-                    removedZip = true;
+                    removedArchive = true;
                 }
             }
         }
-        if (removedZip) {
+        if (removedArchive) {
             try {
                 Files.deleteIfExists(directory);
             } catch (DirectoryNotEmptyException ignored) {
@@ -252,7 +300,7 @@ public final class SyncExportStorage {
      */
     public static void writeRollback(int groupId, String json) throws IOException {
         Path directory = Files.createDirectories(rollbackDirectory());
-        String name = scopePrefix(groupId) + "_" + LocalDateTime.now().format(ROLLBACK_DATE) + "-" + UUID.randomUUID();
+        String name = scopePrefix(groupId) + "_" + LocalDateTime.now().format(FILE_TIMESTAMP) + "-" + UUID.randomUUID();
         Path pending = Files.createTempFile(directory, ".rollback-", ".tmp");
         try {
             Files.writeString(pending, json);

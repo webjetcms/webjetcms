@@ -302,13 +302,9 @@ public class NewsQuery
 				arguments.add(value);
 			}
 		}
-		else if (c.getType()==CriteriaType.IN)
+		else if (c.getType() == CriteriaType.IN || c.getType() == CriteriaType.NOT_IN)
 		{
-			sql.append(DB.getInCondition(c.getProperty().getDbName(), (List<?>)c.getValue(), arguments)).append(" ");
-		}
-		else if (c.getType()==CriteriaType.NOT_IN)
-		{
-			sql.append(DB.getNotInCondition(c.getProperty().getDbName(), (List<?>)c.getValue(), arguments)).append(" ");
+			sql.append(getMembershipCondition(c)).append(" ");
 		}
 		else if (c.getType()==CriteriaType.LIKE)
 		{
@@ -347,6 +343,22 @@ public class NewsQuery
 		}
 
 		return sql;
+	}
+
+	private String getMembershipCondition(DatabaseCriteria criteria)
+	{
+		FieldEnum field = criteria.getProperty();
+		String column = field.getDbName();
+		List<?> values = (List<?>) criteria.getValue();
+		boolean exclude = criteria.getType() == CriteriaType.NOT_IN;
+
+		// Integer lists can exceed the driver's parameter limit even when split across IN clauses.
+		if (field.getFieldType() == Integer.class && values != null && values.stream().allMatch(Integer.class::isInstance))
+		{
+			List<Integer> integers = values.stream().map(Integer.class::cast).toList();
+			return exclude ? DB.getNotInCondition(column, integers) : DB.getInCondition(column, integers);
+		}
+		return exclude ? DB.getNotInCondition(column, values, arguments) : DB.getInCondition(column, values, arguments);
 	}
 
 	/**

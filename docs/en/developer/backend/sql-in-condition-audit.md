@@ -188,7 +188,7 @@ String getInCondition(String columnName, Collection<?> values, List<Object> para
 | Numeric CSV | Existing HistoryDB/EditorDB and many subtree helpers already produce CSV. Preserve the strict integer-ID contract. StringBuilder callers can continue using `toString()`. |
 | Numeric collection | `List<Integer>` in trash recovery and mirroring, root/default-page sets, and other already-typed inputs. Accepting `Collection` also covers sets without extra overloads. Validate integer values without lossy `Number.longValue()` conversion: reject fractional or out-of-range numbers. |
 | `int[]` | `SpecSearch` subtree expansion and configuration parsing already return primitive arrays. This overload boxes IDs and delegates without a CSV round trip. |
-| Collection plus parameter list | NewsQuery uses raw JDBC placeholders and `List<Object>`. Preserve the original value objects and parameter order; do not coerce them to integers. The caller keeps its existing binder. This also accommodates text values in joined attribute filters without parsing SQL string literals. |
+| Collection plus parameter list | NewsQuery uses the numeric collection overload for integer fields when every value is an `Integer`. This keeps long ID lists within the JDBC parameter budget. For other fields and lists containing mixed types or nulls, it binds the original values in order. |
 
 Each overload also has a `getNotInCondition` counterpart. Public overloads adapt their inputs and delegate to **one private membership renderer** responsible for:
 

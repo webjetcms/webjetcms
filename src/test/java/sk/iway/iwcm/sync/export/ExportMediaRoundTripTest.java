@@ -168,7 +168,7 @@ class ExportMediaRoundTripTest extends BaseWebjetTest {
              var audit = mockStatic(Adminlog.class)) {
             spring.getBeanFactory().registerSingleton("mediaRepository", new JpaRepositoryFactory(em).getRepository(MediaRepository.class));
             servletContext.setAttribute("springContext", spring);
-            config.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(storage.toString());
+            config.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(storage.toString());
             domains.when(CloudToolsForCore::getDomainId).thenReturn(sourceDomainId);
             domains.when(CloudToolsForCore::getDomainName).thenReturn("source.example");
             groups.when(() -> GroupsDB.isGroupEditable(admin, folderId)).thenReturn(true);

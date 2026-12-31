@@ -95,9 +95,36 @@ If the download is interrupted, you can try it again using the same link. The sc
 
 The configuration variable `syncExportStorageDir` specifies a common physical directory for all domains. WebJET stores each export in its own directory `<UUID>/` and the restore history in `rollback/`. When importing, it unpacks the ZIP into the directory `import-d<ID domény>-g<ID cieľového priečinka>-<UUID>/`. When comparing and confirming the import, the server finds this directory according to the parameter `importId` in the request.
 
-Specify an absolute path for the `syncExportStorageDir` value or use the `{ROOT_PATH}` macro, as in the default value `{ROOT_PATH}WEB-INF/tmp/sync-export/`. If you want the backups to survive application redeployment, set up a persistent directory outside the deployed application, for example `/var/lib/webjet/sync-export`. WebJET needs to write to it. Place it outside of directories exposed via HTTP. Use the same shared storage on all nodes in the cluster.
+The same storage is also used by [File Sync in Explorer](../files/fbrowser/README.md#export-import-tab). File backups for individual domains are in the `rollback/files-d<ID domény>/` folders. The scheduled task never deletes them.
 
-When upgrading, move existing website exports from `/files/protected/backup/` and from individual domain directories. The move is performed by the administrator during deployment. Before moving, identify the domain and folder to which the export belongs.
+The default value **`syncExportStorageDir=auto`** uses the global setting `cloudStaticFilesDir`. If you already have an external storage configured, you do not need to enter an additional path. WebJET omits the domain name and its possible alias so that the scheduled task cleans the same directory that the administration writes to.
+
+| `syncExportStorageDir` | Global `cloudStaticFilesDir` | Resulting directory |
+| --- | --- | --- |
+| `auto` | empty | `{ROOT_PATH}WEB-INF/tmp/sync-export/` |
+| `auto` | `/mnt/cluster/static-files/` | `/mnt/cluster/static-files/WEB-INF/tmp/sync-export/` |
+| `auto` | `{FILE_ROOT}static-files/` | `{ROOT_PATH}static-files/WEB-INF/tmp/sync-export/` |
+| `/var/lib/webjet/sync-export/` | any | `/var/lib/webjet/sync-export/` |
+
+**Custom path takes precedence.** In `syncExportStorageDir` you can specify an absolute path or use the `{ROOT_PATH}` macro for the application root directory. If you saved the original path `{ROOT_PATH}WEB-INF/tmp/sync-export/` in the configuration and want to switch to automatic selection, change it to `auto`.
+
+When using external storage, the base directory `cloudStaticFilesDir` must exist. WebJET will create subdirectories in it the first time it writes. If the storage is not available or cannot be written to, the write will end with an error without redirection to the web application. In a cluster, use the same storage on all nodes.
+
+#### Secure storage setup
+
+If you are setting a custom value of `syncExportStorageDir`, enter the **physical path to a non-public directory**, not a URL or path to the public CMS files. An absolute path outside the web root is safest, such as `/var/lib/webjet/sync-export/`. Do not use publicly accessible folders like `/components/`, `/apps/`, `/files/` or `/templates/`: the repository also contains unpacked files from uploaded archives, including JSP files. WebJET checks whether the custom path is absolute, but does not check whether the web server or proxy is making it available over HTTP.
+
+For `auto`, the resulting directory `WEB-INF/tmp/sync-export/` must be private even if it is `cloudStaticFilesDir` mapped to static files via a proxy. For `cloudStaticFilesDir={FILE_ROOT}static-files/`, the files will remain in the application directory; verify that the web server's rules do not make it accessible. If you cannot guarantee this, set your own absolute path outside the web root. For a [read-only web application](../../sysadmin/pentests/README.md#read-only-web-application), choose a path outside it.
+
+The account running WebJET must have permission to create, read, and delete files and subdirectories in the repository. Restrict operating system-level access to this account and the accounts needed to manage the repository. In a cluster, mount the same shared directory on all nodes and verify these permissions on each node.
+
+After setting, check the resulting physical path and the rules of Tomcat, web server and reverse proxy. A direct HTTP request for a file in the repository must not return its content; the default path under `WEB-INF/` should be inaccessible for direct access. Then try importing and authorized export download in the administration.
+
+#### Move when updating
+
+If the resulting path changes when moving to `auto`, complete any pending imports and exports. During the outage, transfer the contents of the original directory `sync-export/`, including **`rollback/`**, to the new repository. Preserve the names and subdirectory structure. WebJET does not move files automatically. After deployment, verify the availability of the restore history and download the new export.
+
+When upgrading from older versions, move existing website exports from `/files/protected/backup/` and from individual domain directories. The move is performed by the administrator during deployment. Before moving, identify the domain and folder to which the export belongs.
 
 - Move ZIP files intended for long-term storage to a separate non-public archive. If an older ZIP is to be temporarily accessible via the application, create a directory for it in the storage with its own UUID (in lowercase). Add a prefix with the domain and folder ID to the original ZIP file name, for example `<UUID>/d1-g42-web.zip`. Use a ZIP file name composed of letters without diacritics, numbers, periods, dashes, and underscores. The link has the form `/export.sync?exportId=<UUID>`. The administrator will receive the file under the original name `web.zip`. The cleanup takes into account the last write time even for moved files.
 - Move the recovery files to `rollback/`. For example, rename the snapshot `42_01-01-2024_12-00-00.json` for domain 1 to `d1-g42_01-01-2024_12-00-00.json`. Use the ID belonging to the folder domain. On a single-domain installation without data partitioning, use `1`. In the restore synchronization dialog, verify that WebJET offers the original versions.

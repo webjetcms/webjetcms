@@ -203,39 +203,11 @@ public class BrowserDetector implements Serializable {
 
 		statIpAllowed = isStatIpAllowedImpl(request);
 
-		statUserAgentAllowed = true;
-		String statDisableUserAgent = Constants.getString("statDisableUserAgent");
-		if (Tools.isNotEmpty(statDisableUserAgent)) {
-			StringTokenizer st = new StringTokenizer(statDisableUserAgent.toLowerCase(), ",;+");
-			// potrebujeme full UA
-			String userAgent = request.getHeader("User-Agent");
-			if (Tools.isNotEmpty(userAgent)) {
-				if (userAgent.indexOf('(') == -1) {
-					// je velmi nepravdepodobne, ze normalny UA tam nema nieco v ()
-					statUserAgentAllowed = false;
-				} else {
-					userAgent = userAgent.toLowerCase();
-					while (st.hasMoreTokens()) {
-						String token = st.nextToken().trim();
-						if (userAgent.indexOf(token) != -1) {
-							statUserAgentAllowed = false;
-							break;
-						}
-					}
-				}
-			} else {
-				// ak je UA prazdne, povazujeme to za robota
-				statUserAgentAllowed = false;
-			}
-
-			/**
-			 * ulozi vyhladavaci stroj do tabulky kvoli statistike
-			 */
-			if (!statUserAgentAllowed) {
-				SeoManager.addSearchEngineVisit(getBrowserName());
-				if ("unknown".equals(getBrowserPlatform()))
-					browserPlatform = "Search Bot";
-			}
+		statUserAgentAllowed = isStatUserAgentAllowed(request);
+		if (!statUserAgentAllowed) {
+			SeoManager.addSearchEngineVisit(getBrowserName());
+			if ("unknown".equals(getBrowserPlatform()))
+				browserPlatform = "Search Bot";
 		}
 
 		// nastav idecka
@@ -243,6 +215,22 @@ public class BrowserDetector implements Serializable {
 		platformId = StatDB.getStatKeyId(getBrowserPlatform());
 		subplatformId = StatDB.getStatKeyId(getBrowserSubplatform());
 
+	}
+
+	/** Checks the original User-Agent without creating a detector or recording an SEO visit. */
+	static boolean isStatUserAgentAllowed(HttpServletRequest request) {
+		String disabled = Constants.getString("statDisableUserAgent");
+		if (Tools.isEmpty(disabled)) return true;
+
+		String userAgent = request.getHeader("User-Agent");
+		if (Tools.isEmpty(userAgent) || userAgent.indexOf('(') == -1) return false;
+
+		userAgent = userAgent.toLowerCase();
+		StringTokenizer tokens = new StringTokenizer(disabled.toLowerCase(), ",;+");
+		while (tokens.hasMoreTokens()) {
+			if (userAgent.contains(tokens.nextToken().trim())) return false;
+		}
+		return true;
 	}
 
 	/**

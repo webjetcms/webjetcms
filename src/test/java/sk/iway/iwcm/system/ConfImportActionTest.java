@@ -56,7 +56,7 @@ class ConfImportActionTest
         when(user.getUserId()).thenReturn(41);
         upload = Files.writeString(temp.resolve("upload"), "test contents");
         constants = mockStatic(Constants.class);
-        constants.when(() -> Constants.getStringExecuteMacro("syncExportStorageDir")).thenReturn(temp.resolve("staging").toString());
+        constants.when(() -> Constants.getString("syncExportStorageDir")).thenReturn(temp.resolve("staging").toString());
     }
 
     @AfterEach

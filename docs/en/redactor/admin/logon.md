@@ -140,11 +140,9 @@ Click the logout icon to log out of WebJET CMS. For security reasons, we recomme
 
 !>**Warning:** We recommend setting this to all accounts through which user accounts and rights can be managed.
 
-To use **two-step verification**, you must have the configuration variable `2factorAuthEnabled` set to the value `true`.
+With the default setting of `2factorAuthEnabled=true`, administrators can manage two-factor authentication in their profile. If authentication is managed by an external identity provider, for example via SSO, you can set it to `2factorAuthEnabled=false`. WebJET hides the **Two-factor Authentication** item and also blocks access to the REST interface for device management.
 
-If you are using authentication against the `ActiveDirectory/SSO` server, you can disable the functionality by setting the config variable `2factorAuthEnabled` to the value `false`.
-
-!>**Note:** if you want to force every administrator to use **two-step verification**, simply set the configuration variable `isGoogleAuthRequiredForAdmin` to the value `true`.
+!> **Logging into WebJET does not change.** If you already have a device set up, WebJET will continue to require a code when logging in. With `isGoogleAuthRequiredForAdmin=true`, authentication is mandatory for all administrators. For those who do not yet have a device set up, WebJET will display a QR code when logging in.
 
 An account with two-factor authentication enabled will not log in via HTTP Basic, API key (`x-auth-token`), `doFilterLogon`, or `wjlogontoken`. Use the login form. With mandatory two-factor authentication, this also applies to an administrator who has not yet set up an authentication application.
 
@@ -172,11 +170,19 @@ but you can also use `Microsoft Authenticator` or another application that suppo
 - <a href="https://apps.apple.com/us/app/microsoft-authenticator/id983156458" target="_blank">Microsoft Authenticator for iOS</a>
 - <a href="https://play.google.com/store/search?q=microsoft%20auth&c=apps" target="_blank">Microsoft Authenticator for Android</a>
 
-Then, in the window, check the **Enable two-step verification** option, which will display the `QR` code. Using the mobile application, scan this `QR` code, or add verification by entering the generated key.
+Check **Enable two-step verification**. In the mobile app, scan the QR code displayed on your profile or manually enter the key below it. The QR code and key in the image are for illustrative purposes only.
 
-![](2fa_part_4.png)
+![Setting up two-factor authentication with fields for current password and code from new device](2fa_part_4.png)
 
-!>**Note:** don't forget to press **OK** to save the settings.
+Enter **current password** in WebJET and **six-digit code from new application**. If the administrator has enabled [power on without re-entering password](../../sysadmin/pentests/README.md#password-rules) (`2factorAuthAllowEnrollmentWithoutPassword=true`), the password field will not be displayed. Always enter the code from the application.
+
+Confirm the setting with **OK**. You have 10 minutes from the time the QR code appears to complete the setting. If the time expires, refresh the page and scan a new QR code.
+
+### Replacing the device and disabling authentication
+
+If you're switching to a new phone, keep access to your original app. In the two-step verification settings, click **Change device**. Scan the QR code with your new phone, enter the codes from both your original and new devices, and click **OK**. The original settings remain in effect until you confirm the change.
+
+To turn off two-step verification, uncheck **Enable two-step verification**, enter the code from your current device, and click **OK**. If verification is required, you can change your device, but verification cannot be turned off.
 
 ### Login with code entry
 

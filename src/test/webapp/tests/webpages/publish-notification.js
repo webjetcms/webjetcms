@@ -58,13 +58,15 @@ Scenario('Publicable notification test + audit logs', async ({ I, DT, DTE, TempM
     await TempMail.login('webjetcmsNotif');
     TempMail.openLatestEmail();
     I.see("Publikovaná stránka");
-    I.see("Vaša stránka test_publish_notification (ID: 104831) bola práve publikovaná, podľa nastaveného termínu na " + date.format(format) + ". Pre zobrazenie stránky kliknite na nasledujúci odkaz:");
-    I.waitForElement(locate("a").withText("test_publish_notification"), 10);
+    await TempMail.withinContent(() => {
+        I.see("Vaša stránka test_publish_notification (ID: 104831) bola práve publikovaná, podľa nastaveného termínu na " + date.format(format) + ". Pre zobrazenie stránky kliknite na nasledujúci odkaz:");
+        I.waitForElement(locate("a").withText("test_publish_notification"), 10);
 
-    //
-    I.say("Test link to page");
-    I.click(locate("a").withText("test_publish_notification"));
-    I.wait(2);
+        //
+        I.say("Test link to page");
+        I.click(locate("a").withText("test_publish_notification"));
+    });
+    await Document.waitForTab();
     TempMail.deleteCurrentEmail();
     I.switchToNextTab();
 

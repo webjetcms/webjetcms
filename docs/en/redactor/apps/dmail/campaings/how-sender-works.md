@@ -42,7 +42,9 @@ The following configuration variables affect the upload speed:
 - ```dmailMaxRetryCount``` - ​​maximum number of email resends if an error occurs during sending (default 5).
 - ```dmailSleepTimeAfterException``` - ​​waiting interval in ms after a sending error, e.g. if the SMTP server stops responding (default 20000),
 - ```dmailBadEmailSmtpReplyStatuses``` - ​​a list of comma-separated expressions returned from the SMTP server for which the email will not be retried (default: Invalid Addresses, Recipient address rejected, Bad recipient address, Local address contains control or whitespace, Domain ends with dot in string, Domain contains illegal character in string).
-- ```dmailDisableInlineImages``` - ​​allows you to disable attaching images to emails, which will increase the sending speed and reduce the size of the email. The disadvantage is that the recipient must confirm loading images from the server. If you have a multi-domain installation, you can set exceptions for attaching images to emails via the conf. variable ```dmailWhitelistImageDomains``` (images will be attached for the configured domains).
+- ```dmailDisableInlineImages``` - allows you to disable attaching images to emails, which will increase sending speed and reduce email size. The disadvantage is that the recipient must confirm loading images from the server.
+- ```dmailAllowedImageDownloadDomains``` - a comma-separated list of domains (e.g. ```www.example.sk,cdn.example.sk```) from which WebJET can download images via HTTP or HTTPS and attach them to an email. For ```/thumb/``` the site domain is used. WebJET checks for an exact domain match before translating via ```natUrlTranslate```. By default the list is empty and downloading is disabled.
+- ```dmailWhitelistImageDomains``` - images from these domains will remain external, for example for measuring email opens. This exception takes precedence over allowing downloads.
 
 Other config variables that can be set:
 
@@ -61,7 +63,7 @@ If you need to speed up sending, you can do the following:
 - Change ```dmailWaitTimeout``` to ```50```, which will increase the speed of the email send call, due to blocking (see above). However, this does not mean that the email will be sent every 50ms.
 - If the database contains many invalid emails, reduce ```dmailSleepTimeAfterException```. **Warning:**, if your SMTP server actually goes down, emails will be marked as sent very quickly because the ```dmailMaxRetryCount``` count will be exceeded.
 - Set ```natUrlTranslate``` to directly download the email text from the local application server. If you have a multi-domain installation, there may be a problem with selecting the correct domain. We recommend setting all domains to the IP address 127.0.0.1 in the ```hosts``` file on the server, in which case you only set up port forwarding from 80 to 8080 (or whatever port your local application server is running on).
-- Minimize images and attachments. They increase the load on the server and the volume of the email. Alternatively, set the config variable ```dmailDisableInlineImages``` to ```false``` to disable attaching images directly to the email body.
+- Minimize images and attachments. They increase the load on the server and the volume of the email. Alternatively, set the config variable ```dmailDisableInlineImages``` to ```true``` to disable attaching images directly to the email body.
 - If you have a cluster, you can enable sending from multiple nodes in parallel, but this increases the risk of sending multiple duplicate emails to the recipient. The list of nodes from which the email is sent is set in the config variable ```senderRunOnNode```.
 - Disable traffic statistics (if you don't need them) by setting `statMode=none`.
 - Enable the Cache option on the email body page so that the content does not have to be read from the database each time.

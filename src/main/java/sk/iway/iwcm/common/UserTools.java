@@ -1,19 +1,28 @@
 package sk.iway.iwcm.common;
 
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.StringTokenizer;
+import java.util.regex.Pattern;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.springframework.web.util.UriComponentsBuilder;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
 import sk.iway.iwcm.DBPool;
+import sk.iway.iwcm.InitServlet;
+import sk.iway.iwcm.InitServlet.LicenseDomainMatch;
 import sk.iway.iwcm.LabelValueDetails;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.enumerations.EnumerationDataDB;
@@ -24,6 +33,7 @@ import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.io.IwcmFile;
 import sk.iway.iwcm.users.PermissionGroupBean;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
@@ -34,10 +44,90 @@ public class UserTools {
     public static final String PASS_UNCHANGED = "Unch4ng3d.Pwd";
     private static final String DEPARTMENT_CONF_NAME = "usersFaxList";
     public static final String USE_EMAIL_AS_LOGIN = "useEmailAsLogin";
+    public static final String PROFILE_PHOTO_PREFIX = "profile-";
+    private static final Pattern PROFILE_PHOTO_NAME = Pattern.compile(PROFILE_PHOTO_PREFIX + "[a-zA-Z0-9]{32}\\.jpg");
 
 	private UserTools() {
 
 	}
+
+    public static String getUserPhotoDirectory() {
+        return Constants.getString("imagesRootDir") + "/" + Constants.getString("galleryDirName") + "/user";
+    }
+
+    /**
+     * Returns the normal file name for a profile upload or its gallery variants.
+     * Legacy images, unrelated paths and the configured default photo return null.
+     * Cleanup must recognize the file name even when one variant is already missing.
+     */
+    public static String getUploadedProfilePhotoName(String photo) {
+        String directory = getUserPhotoDirectory() + "/";
+        if (Tools.isEmpty(photo) || !photo.startsWith(directory)) return null;
+        String fileName = GalleryToolsForCore.getImagePathPrefix(null, photo).substring(directory.length());
+        if (!PROFILE_PHOTO_NAME.matcher(fileName).matches()) return null;
+
+        String defaultPhoto = Constants.getString("ntlmDefaultUserPhoto");
+        if ((directory + fileName).equalsIgnoreCase(defaultPhoto) || (directory + "o_" + fileName).equalsIgnoreCase(defaultPhoto)
+                || (directory + "s_" + fileName).equalsIgnoreCase(defaultPhoto)) return null;
+        return fileName;
+    }
+
+    /** Checks the actual photo referenced by the profile, including a stored gallery variant. */
+    public static boolean hasUploadedProfilePhoto(String photo) {
+        return getUploadedProfilePhotoName(photo) != null && IwcmFile.fromVirtualPath(photo).isFile();
+    }
+
+    /**
+     * Returns the trusted base URL for password resets and registration confirmations,
+     * or null if no trusted URL is available. Only admin resets use the admin host list.
+     */
+    public static String getTrustedBaseHref(HttpServletRequest request, boolean admin) {
+        String server = Constants.getString("httpServerName");
+        String host = null;
+        String contextPath = "";
+        if (Tools.isEmpty(server)) {
+            if (request == null) return null;
+            host = Tools.getServerName(request, false);
+            if (Tools.isEmpty(host) || !isAllowedHost(request, host, admin)) return null;
+            server = host;
+            contextPath = request.getContextPath();
+        }
+
+        try {
+            URI base = URI.create(server.contains("://") ? server : "https://" + server);
+            if (base.getHost() == null || base.getUserInfo() != null || base.getQuery() != null || base.getFragment() != null) return null;
+            if (host != null && !host.equalsIgnoreCase(base.getHost())) return null;
+            boolean secure = "https".equalsIgnoreCase(base.getScheme());
+            if (!secure && !"http".equalsIgnoreCase(base.getScheme())) return null;
+            // Explicit and allowlisted hosts use only configured ports.
+            int port = Constants.getInt(secure ? "httpsServerPort" : "httpServerPort");
+            int defaultPort = secure ? 443 : 80;
+            UriComponentsBuilder url = UriComponentsBuilder.fromUri(base);
+            if (base.getPort() < 0 && port > 0 && port != defaultPort) url.port(port);
+            if (!"/".equals(contextPath)) url.path(contextPath);
+            return url.build(true).toUriString();
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static boolean isAllowedHost(HttpServletRequest request, String host, boolean admin) {
+        if (matchesHost(host, Constants.getString("passwordResetAllowedHosts"))) return true;
+        String adminHosts = admin ? Constants.getString("multiDomainAdminHost") : "";
+        if (Tools.isNotEmpty(adminHosts)) return matchesHost(host, adminHosts);
+        if (InitServlet.checkLicenseDomain(host) == LicenseDomainMatch.MATCH) return true;
+        if (!Constants.getBoolean("multiDomainEnabled")) return false;
+
+        // Aliases are trusted only if they resolve to a registered site domain.
+        List<String> domains = GroupsDB.getInstance().getAllDomainsList();
+        if (domains.isEmpty()) return false;
+        String domain = Tools.getServerName(request);
+        return domains.stream().anyMatch(domain::equalsIgnoreCase);
+    }
+
+    private static boolean matchesHost(String host, String hosts) {
+        return Arrays.stream(Tools.getTokens(hosts, ",")).anyMatch(host::equalsIgnoreCase);
+    }
 
     public static String getDepartment(String department, String parentDepartment, int row) {
         EnumerationDataBean departmentEnumeration = null;

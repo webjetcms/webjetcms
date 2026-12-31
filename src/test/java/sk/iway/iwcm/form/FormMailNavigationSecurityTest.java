@@ -70,7 +70,11 @@ class FormMailNavigationSecurityTest {
             case "getString" -> "useSMTPServer".equals(call.getArgument(0)) ? "true" : "";
             case "getInt" -> 0;
             case "getLong" -> 0L;
-            case "getArray" -> "allowedExternalHosts".equals(call.getArgument(0)) ? new String[]{"forms.example.invalid"} : new String[0];
+            case "getArray" -> switch ((String) call.getArgument(0)) {
+                case "allowedExternalHosts" -> new String[]{"forms.example.invalid"};
+                case "formMailAllowedForwardPaths" -> new String[]{"/internal-handler.do"};
+                default -> new String[0];
+            };
             case "getInstallName" -> "f051-dummy";
             default -> throw forbidden(call.getMethod());
         }));
@@ -152,7 +156,7 @@ class FormMailNavigationSecurityTest {
             }
             if (name.equals("getServerName")) return "dummy.invalid";
             if (Set.of("isEmpty", "isNotEmpty", "getTokens", "replace", "getIntValue", "getStringValue",
-                    "addParameterToUrlNoAmp", "addParametersToUrlNoAmp", "URLEncode").contains(name)) return call.callRealMethod();
+                    "addParameterToUrlNoAmp", "addParametersToUrlNoAmp", "URLEncode", "containsOneItem").contains(name)) return call.callRealMethod();
             throw forbidden(call.getMethod());
         }));
         keep(Mockito.mockStatic(DB.class, call -> {
@@ -310,10 +314,14 @@ class FormMailNavigationSecurityTest {
         for (String target : List.of("/thanks?x=1#done", "/showdoc.do?docid=51&x=1", "/internal-handler.do?x=1")) {
             settings.setForward(target);
             MockHttpServletResponse response = servlet(request(false));
-            assertEquals(target.startsWith("/internal") ? "/internal-handler.do?x=1&formsend=true"
-                : "/showdoc.do?docid=51&x=1&formsend=true", response.getForwardedUrl());
+            assertEquals(target.startsWith("/internal") ? "/internal-handler.do?formsend=true&x=1"
+                : "/showdoc.do?docid=51&formsend=true&x=1", response.getForwardedUrl());
             assertNull(response.getRedirectedUrl());
         }
+        settings.setForward("/other-handler.do?x=1");
+        MockHttpServletResponse rejected = servlet(request(false));
+        assertNull(rejected.getForwardedUrl());
+        assertEquals("/ctx/?formsend=true", rejected.getRedirectedUrl());
         settings.setForwardFail("/thanks");
         MockHttpServletResponse response = servlet(request(true));
         assertNull(response.getForwardedUrl());

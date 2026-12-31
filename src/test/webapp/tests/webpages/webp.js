@@ -1,5 +1,6 @@
 Feature('webpages.webp');
 
+const { fileSelector } = require('../../helpers/elfinder');
 var folderName;
 
 Before(({ I, login }) => {
@@ -17,10 +18,7 @@ async function uploadImage(name, I) {
     //from: https://developers.google.com/speed/webp/gallery1 / https://commons.wikimedia.org/wiki/File:Frühling_blühender_Kirschenbaum.jpg
     I.attachFile('input[type=file]', 'tests/webpages/' + name);
     await I.clickIfVisible('.elfinder-confirm-accept');
-    I.waitForText(name, 10, '.elfinder-cwd-wrapper');
-
-    I.say('Verifying webp file is visible in elfinder');
-    I.seeElement('.elfinder-cwd-filename[title="' + name + '"]');
+    I.waitForVisible(fileSelector(name), 10);
 }
 
 async function compareTransparentImage(fileName, compareName, I, Document, tolerance) {
@@ -45,13 +43,13 @@ Scenario('webp/gif/png upload and thumbnail test', async ({ I, Document }) => {
 
     I.say('Creating temporary folder');
     I.click('.elfinder-button-icon.elfinder-button-icon-mkdir');
-    I.fillField({ css: '.elfinder-cwd-filename[title="Nový priečinok"] textarea' }, folderName);
+    I.waitForVisible('.elfinder-cwd-filename textarea', 10);
+    I.fillField('.elfinder-cwd-filename textarea', folderName);
     I.pressKey('Enter');
-    I.waitForVisible('.elfinder-toast', 10);
-    I.waitForText(folderName, 10, '.elfinder-cwd-wrapper');
+    I.waitForVisible(fileSelector(folderName), 10);
 
     I.say('Opening created folder');
-    I.doubleClick(locate('.elfinder-cwd-filename').withText(folderName));
+    I.doubleClick(fileSelector(folderName));
     I.waitForElement(locate('.elfinder-navbar-dir.ui-state-active').withText(folderName), 10);
 
     await uploadImage('tree.webp', I);
@@ -105,15 +103,16 @@ Scenario('webp cleanup', async ({ I, Document }) => {
     I.waitForElement("#iwcm_2_L2ltYWdlcy9wcm9kdWt0b3ZhLXN0cmFua2EvbW9uZXkuanBn", 10); //money.jpg file
 
     //delete all folders starting with autotest-webp- (including leftovers from previous runs)
-    let numVisible = await I.grabNumberOfVisibleElements('.elfinder-cwd-filename[title^="autotest-webp-"]');
+    const folders = '.elfinder-cwd-filename:is([title^="autotest-webp-"], [data-bs-original-title^="autotest-webp-"])';
+    let numVisible = await I.grabNumberOfVisibleElements(folders);
     while (numVisible > 0) {
-        I.click('.elfinder-cwd-filename[title^="autotest-webp-"]');
-        I.rightClick('.elfinder-cwd-filename[title^="autotest-webp-"]');
+        I.click(folders);
+        I.rightClick(folders);
         I.waitForVisible('.elfinder-contextmenu', 10);
         I.clickCss('.elfinder-contextmenu-item .elfinder-button-icon-rm');
         I.clickCss('.elfinder-confirm-accept');
         I.waitForInvisible('.elfinder-confirm-accept', 10);
         I.wait(1);
-        numVisible = await I.grabNumberOfVisibleElements('.elfinder-cwd-filename[title^="autotest-webp-"]');
+        numVisible = await I.grabNumberOfVisibleElements(folders);
     }
 });

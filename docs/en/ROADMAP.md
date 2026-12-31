@@ -20,6 +20,8 @@ Explanation of the pictograms used:
 - [ ] Add the basic API URL setting in the CMS separately for OpenAI, Gemini and OpenRouter.
 - [ ] Add MCP (Model Context Protocol) support to connect WebJET CMS with external artificial intelligence tools.
 - [ ] Login - add a setting that allows the administrator to disable local login in both the administration and customer zones. When enabled, the server should allow only corporate SSO via OAuth2, even in deployments where employees and customers use different identity providers.
+- [ ] [Lucene in Kubernetes](redactor/apps/search/README.md#replacing-pods-in-kubernetes) - create missing language indexes in the background when the node starts, search the database until then, and clean up unused directories of defunct nodes after a grace period.
+- [ ] Forms - add the option to encrypt existing records in the form.
 
 ## SEO and GEO – options
 
@@ -41,6 +43,9 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [ ] Migration to `Spring Boot` project (#58569).
 - [x] Testing - add accessibility testing using the [codeceptjs-a11y-helper](https://github.com/kobenguyent/codeceptjs-a11y-helper) extension (#58389).
 - [ ] Rights - add the option to set read-only rights and optionally set only allowed IDs for editing.
+- [ ] +Security - create a central REST endpoint to re-verify the password before selected operations. Enable re-verification through an identity provider (IdP) for external login. After the endpoint is involved in activating two-factor authentication, remove the configuration variable `2factorAuthAllowEnrollmentWithoutPassword`.
+- [ ] +Explorer - require and verify the CSRF user session token on the server for all elFinder commands except `file`.
+- [ ] +Explorer - for elFinder commands `mkfile`, `put` and `rename` check the extension of the target file and use the same list of prohibited extensions as when uploading files.
 - [x] Forms - add option to set total attachment size for form, now can only be set per file (#58517).
 - [x] Statistics - adjust write to `seo_bots` via `StatWriteBuffer` for fewer conflicts under high load and cluster database (#303).
 - [x] Scripts - add option to set whether the script should also be inserted in the page editor or not (#58349).
@@ -81,8 +86,7 @@ We are considering expanding [Search Engine Tools](redactor/apps/seo/README.md) 
 - [x] +Administration - remove dependency on `Vue.js` and replace internal components with native web components (#58722).
 - [ ] +Modify the loading of the admin section so that only the inside of the page is replaced via a REST service call, not a complete reload of the HTML code.
 - [x] +Improve the administration homepage - dynamic blocks, ability to customize what is displayed, useful information and blocks (#332).
-- [ ] +Filter in the news application does not allow entering DOC ID of multiple pages if they wanted to select multiple pages according to the filter “DOC_ID equals”
-The filter only takes the first value. So add the `IN` option to allow multiple values ​​(#JT-2139).
+- [x] In the News app, multiple pages can be selected by `DOC_ID` using the `IN` operator (#58914).
 - [x] +AI - adjust `chunk` generation so that they start and end at sentence or word boundaries where possible (#58778).
 - [x] +Websites - configurable default view for user without custom setting (`webpagesTreeDefaultSettings`), default to ascending order; ID and order display can be enabled in configuration (#368).
 - [x] +Websites - bulk addition and removal of tags and user groups while preserving other groups via the More Actions menu, to which Import/Export (#368) has also been moved.
@@ -105,7 +109,7 @@ The filter only takes the first value. So add the `IN` option to allow multiple 
 - [ ] Migration of the most used applications to the Spring version using Thymeleaf templates.
 - [x] Discontinue `Apache Struts` framework, replace `logic:present,logic:iterate,bean:write` with either `JSTL` variant, or implement similar functionality into `iwcm:present,iwcm:iterate,iwcm:beanrwite` (#57789).
 - [ ] Moving JSP files, Java classes and JavaScript libraries of the old version 8 to the `obsolete` jar archive, which will not be a standard part of WebJET CMS. It can be used on old projects where all customer applications have not yet been updated to the `Spring` version, but without support and updates from WebJET CMS.
-- [ ] Statistics - click map - functionality restored, responsiveness problem resolved (separate records based on window width).
+- [x] Statistics - click map - functionality restored, merging fixed centered containers and separate recording of exact window widths during smooth layout (#318).
 - [x] Statistics - ability to filter bots for error page statistics (#58053).
 - [ ] Log files - filter by installation name.
 - [ ] `quill` - ​​add the ability to set menu items including colors.
