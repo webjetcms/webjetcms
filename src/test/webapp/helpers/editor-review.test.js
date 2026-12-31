@@ -371,6 +371,111 @@ test('H1 details show guidance before a separate result for zero, one and multip
     }
 });
 
+test('Hidden headings and their descendants never count as H1 or become phrase targets', t => {
+    const f = fixture(t);
+    for (const attr of ['hidden', 'aria-hidden="true"', 'style="display:none"', 'style="visibility:hidden"']) {
+        for (const html of [`<h1 ${attr}>Pokus</h1>`, `<div ${attr}><h1>Pokus</h1></div>`]) {
+            f.preview.querySelector('main').innerHTML = html + '<p>Text článku.</p>';
+            for (const keyphrase of ['', 'pokus']) {
+                const seo = f.analyze({ keyphrase });
+                const headings = seo.issues.filter(i => i.id.startsWith('heading'));
+                assert.deepEqual(Array.from(headings, i => i.id), ['headingMain'], html);
+                assert.equal(headings[0].params[0], 0);
+                assert.equal(headings[0].elements.length, 0);
+                if (!keyphrase) continue;
+                const phrase = seo.issues.find(i => i.id === 'phraseHeading');
+                assert.equal(phrase.status, 'review');
+                assert.equal(phrase.elements.length, 0);
+                assert.equal(seo.overview.phraseCount[0].matches.length, 0);
+                f.review.render(seo, null, new WeakMap());
+                assert.equal(f.review.results.querySelector('[data-rule="headingMainPresent"]'), null);
+                for (const id of ['headingMain', 'phraseHeading']) {
+                    const sheet = openFinding(f, id);
+                    assert.equal(sheet.querySelector('.wj-editor-review__target'), null);
+                    assert.equal(sheet.querySelector('.wj-editor-review__result b').textContent, id === 'headingMain' ? '0' : f.t('of', 0, 1));
+                    f.review.hideDetail();
+                }
+            }
+        }
+    }
+});
+
+test('A hidden ancestor outside main excludes headings and phrase targets without changing page metrics', t => {
+    const f = fixture(t, '<div style="display:none"><main><h1>Pokus</h1><p>Text článku.</p></main></div>');
+    const seo = f.analyze({ keyphrase: 'pokus' });
+    assert.equal(seo.issues.find(i => i.id === 'headingMain').params[0], 0);
+    assert.equal(seo.issues.find(i => i.id === 'phraseHeading').elements.length, 0);
+    assert.equal(seo.overview.phraseCount[0].matches.length, 0);
+    assert.equal(seo.metrics.words, 3);
+});
+
+test('An empty H1 has one actionable finding with the original preview and content lines', t => {
+    const f = fixture(t);
+    for (const content of ['', '&nbsp;<br>', '<span hidden="">Pokus</span>']) {
+        const marked = f.markReviewSource(`<p>Text článku.</p>\n<h1>${content}</h1>`, parser);
+        f.preview.querySelector('main').innerHTML = '\n' + marked.html;
+        const locations = f.reviewLocations(f.preview, f.preview.documentElement.outerHTML, parser);
+        for (const keyphrase of ['', 'pokus']) {
+            const seo = f.analyze({ keyphrase });
+            const headings = seo.issues.filter(i => i.id.startsWith('heading'));
+            assert.deepEqual(Array.from(headings, i => i.id), ['headingEmpty'], content);
+            assert.equal(headings[0].elements[0], f.preview.querySelector('h1'));
+            if (keyphrase) {
+                assert.equal(seo.issues.find(i => i.id === 'phraseHeading').status, 'review');
+                assert.equal(seo.overview.phraseCount[0].matches.length, 0);
+            }
+            f.review.render(seo, null, locations, marked.sources);
+            assert.equal(f.review.results.querySelector('[data-rule^="headingMain"]'), null);
+            // Missing description and canonical URL, one empty heading and optionally four phrase checks.
+            assert.equal(f.review.counts.seo, keyphrase ? 7 : 3);
+            const sheet = openFinding(f, 'headingEmpty');
+            assert.equal(sheet.querySelector('.wj-editor-review__result b').textContent, '1');
+            assert.equal(sheet.querySelector('code').textContent, `<h1>${content}</h1>`);
+            assert.equal(sheet.querySelector('.wj-editor-review__location').textContent, f.t('previewLine', 3));
+            assert.ok(sheet.textContent.includes(f.t('contentLine', 2)));
+            assert.ok(sheet.querySelector('.review-focus-source'));
+            f.review.hideDetail();
+        }
+    }
+});
+
+test('Only readable H1s contribute to the main heading count and phrase detail', t => {
+    const f = fixture(t);
+    const title = '<h1><strong>Pokus</strong></h1>';
+    for (const extra of ['<h1 hidden>Iný</h1>', '<h1></h1>', '<h1>Iný</h1>']) {
+        f.preview.querySelector('main').innerHTML = title + extra + '<p>Text článku.</p>';
+        const seo = f.analyze({ keyphrase: 'pokus' });
+        const multiple = extra === '<h1>Iný</h1>';
+        const main = seo.issues.find(i => i.id.startsWith('headingMain'));
+        assert.equal(main.id, multiple ? 'headingMain' : 'headingMainPresent');
+        assert.equal(main.params[0], multiple ? 2 : 1);
+        assert.equal(seo.issues.some(i => i.id === 'headingEmpty'), extra === '<h1></h1>');
+        assert.equal(seo.overview.phraseCount[0].matches.length, 1);
+        f.review.render(seo, null, new WeakMap());
+        const codes = id => [...openFinding(f, id).querySelectorAll('code')].map(code => code.textContent);
+        assert.deepEqual(codes(main.id), multiple ? [title, extra] : []);
+        assert.deepEqual(codes('phraseHeading'), multiple ? [title, extra] : [title]);
+        assert.equal(f.review.sheet.querySelector('.wj-editor-review__result b').textContent, f.t('of', 1, 1));
+        f.review.hideDetail();
+    }
+});
+
+test('A readable H1 can pass even when only a paragraph contains the visible phrase', t => {
+    const f = fixture(t, '<main><h1>Úvod <span hidden>Pokus</span></h1><p>Pokus</p></main>');
+    const seo = f.analyze({ keyphrase: 'pokus' });
+    assert.equal(seo.issues.find(i => i.id === 'headingMainPresent').status, 'pass');
+    assert.equal(seo.issues.find(i => i.id === 'phraseHeading').status, 'review');
+    assert.deepEqual(Array.from(seo.overview.phraseCount[0].matches, m => m.element), [f.preview.querySelector('p')]);
+});
+
+test('Hidden levels do not bridge heading jumps and visible empty H2 to H6 retain their targets', t => {
+    const f = fixture(t, '<main><h1>Title</h1><h2 hidden>Hidden</h2><h3>Jump</h3>' +
+        '<h2></h2><h3>&nbsp;</h3><h4><br></h4><h5><span hidden>Hidden</span></h5><h6></h6></main>');
+    const { issues } = f.analyze();
+    assert.deepEqual(Array.from(issues.filter(i => i.id === 'headingOrder'), i => i.params.join()), ['H1,H3']);
+    assert.deepEqual(Array.from(issues.filter(i => i.id === 'headingEmpty'), i => i.elements[0].tagName), ['H2', 'H3', 'H4', 'H5', 'H6']);
+});
+
 test('SEO findings keep individual diagnostics below the recommendation and the group total', t => {
     const f = fixture(t, '<main><h1>Title</h1><h3>Section</h3><h5>Subsection</h5><h2></h2><h3></h3>' +
         '<a href="#">First</a><a href="#"></a><a href="#missing">Link</a><p>' + 'word '.repeat(151) + '</p></main>');

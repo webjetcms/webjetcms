@@ -93,6 +93,8 @@ Počet slov a nulové počty výskytov sú iba informatívne.
 
 V hlavnom obsahu stránky odporúčame jeden jasný nadpis **H1**, ktorý vystihuje tému stránky. Ak chýba, overte, či ho vytvára šablóna. Ak ho dopĺňate v editore, vyberte formát **Nadpis 1**. Pre názvy hlavných sekcií použite **Nadpis 2**.
 
+Kontrola počíta iba nadpisy **H1 s čitateľným textom**. Pri počítaní nadpisov aj hľadaní fráz vynechá časti skryté pomocou `hidden`, `aria-hidden="true"` alebo štýlov `display: none` a `visibility: hidden` priamo v HTML. Ak je skrytá len časť nadpisu, zvyšný text sa počíta. Pri náleze **Prázdny nadpis H1** otvorte detail a doplňte text do označeného nadpisu. Ak už máte iný H1 s textom, prázdny nadpis odstráňte.
+
 Kontrola v prehliadači vyhodnocuje HTML, ktoré server vygeneroval zo šablóny, obsahu stránky a vložených aplikácií. Počas kontroly sa JavaScript stránky nespúšťa. Obsah doplnený skriptmi a stavy po interakcii, napríklad otvorené menu, overte samostatne.
 
 Kontrola sa týka iba aktuálnej stránky. Neoveruje dostupnosť cieľov odkazov, súbor `robots.txt`, sitemapu ani výkon stránky. Text stránky sa neposiela externej službe na kontrolu SEO alebo WCAG.

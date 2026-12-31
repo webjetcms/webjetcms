@@ -51,8 +51,20 @@ function occurrences(haystack, needle) {
     return result;
 }
 
+function skipBranch(node) {
+    return node.matches('script,style,noscript,template,[hidden],[aria-hidden="true"]') ||
+        node.style?.display === 'none' || node.style?.visibility === 'hidden';
+}
+
+function hasHiddenAncestor(element) {
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (skipBranch(parent)) return true;
+    }
+    return false;
+}
+
 /** Keep original text offsets across inline formatting and separate sibling blocks. */
-function readableBlocks(root) {
+function readableBlocks(root, headings) {
     const blocks = [];
     const counts = new Map();
     function visit(node, block) {
@@ -67,8 +79,9 @@ function readableBlocks(root) {
             current.text += node.nodeValue;
             return;
         }
-        if (node.nodeType !== 1 || node.matches('script,style,noscript,template,[hidden],[aria-hidden="true"]') ||
-            node.style?.display === 'none' || node.style?.visibility === 'hidden') return;
+        if (node.nodeType !== 1 || skipBranch(node)) return;
+        // Empty headings have no text block but still need an exact repair target.
+        if (headings && node.matches('h1,h2,h3,h4,h5,h6')) headings.push(node);
         if (node.matches('p,div,section,article,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,figcaption,dt,dd,pre,header,footer,aside,nav')) block = node;
         if (node.matches('br') && blocks.at(-1)?.element === block) blocks.at(-1).text += ' ';
         for (const child of node.childNodes) visit(child, block);
@@ -160,10 +173,13 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     const firstSource = doc.querySelector(`[${REVIEW_MARKER}]`);
     const contentSelector = 'article,.ly-content,#content,#doc_data,#wjInline-docdata';
     const main = doc.querySelector('main,[role="main"]') || firstSource?.closest(contentSelector) || doc.querySelector(contentSelector) || doc.body;
-    const blocks = readableBlocks(main);
+    const headings = [];
+    const hiddenMain = hasHiddenAncestor(main);
+    const blocks = readableBlocks(main, hiddenMain ? null : headings);
     const text = clean(blocks.map(block => block.text).join(' '));
-    const headings = [...main.querySelectorAll('h1,h2,h3,h4,h5,h6')];
-    const h1 = headings.filter(node => node.tagName === 'H1');
+    const withText = new Set(blocks.filter(block => /\S/.test(block.text)).map(block => block.element));
+    const mainHeadings = headings.filter(node => node.tagName === 'H1');
+    const h1 = mainHeadings.filter(node => withText.has(node));
     const images = [...main.querySelectorAll('img')];
     const links = [...main.querySelectorAll('a[href]')];
     const canonical = [...doc.querySelectorAll('link[rel~="canonical" i]')];
@@ -179,11 +195,12 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     else add(description.length < 120 || description.length > 160 ? 'descriptionLength' : 'descriptionPresent',
         description.length < 120 || description.length > 160 ? 'review' : 'pass', [description.length], descriptions, 'description');
 
-    if (h1.length !== 1) add('headingMain', 'review', [h1.length], h1);
-    else add('headingMainPresent', 'pass', [h1.length]);
+    // When all visible H1s are empty, point to them instead of suggesting another H1.
+    if (h1.length === 1) add('headingMainPresent', 'pass', [h1.length]);
+    else if (!mainHeadings.length || h1.length > 1) add('headingMain', 'review', [h1.length], h1);
     for (let index = 0; index < headings.length; index++) {
         const heading = headings[index];
-        if (!clean(heading.textContent)) add('headingEmpty', 'review', [heading.tagName], [heading]);
+        if (!withText.has(heading)) add('headingEmpty', 'review', [heading.tagName], [heading]);
         else if (index && Number(heading.tagName[1]) > Number(headings[index - 1].tagName[1]) + 1) {
             add('headingOrder', 'review', [headings[index - 1].tagName, heading.tagName], [heading]);
         }
@@ -249,7 +266,8 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
 
     const { names, invalid } = parseKeyphrases(keyphrase);
     if (names.length && !invalid) {
-        overview.phraseCount = checkPhrases(names, phraseContent(main, blocks, h1), title, titles, description, descriptions, add);
+        const content = phraseContent(main, hiddenMain ? [] : blocks, h1);
+        overview.phraseCount = checkPhrases(names, content, title, titles, description, descriptions, add);
     }
 
     const structured = [...doc.querySelectorAll('script[type="application/ld+json"]')];
