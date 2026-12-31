@@ -26,6 +26,11 @@ import org.junit.jupiter.api.BeforeAll;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class EditorServiceTest extends BaseWebjetTest {
 
+    private static boolean originalMultiDomainEnabled;
+    private static boolean originalLastSlash;
+    private static String originalExtension;
+    private static String originalJpaAddPackages;
+
     private EditorService editorService;
     private DocDBForTest docDBForTest;
 
@@ -34,11 +39,18 @@ public class EditorServiceTest extends BaseWebjetTest {
     @BeforeAll
     public static void initJpa()
     {
+        originalMultiDomainEnabled = Constants.getBoolean("multiDomainEnabled");
+        originalLastSlash = Constants.getBoolean("virtualPathLastSlash");
+        originalExtension = Constants.getString("editorPageExtension");
+        originalJpaAddPackages = Constants.getString("jpaAddPackages");
+
         Constants.setString("jpaAddPackages", "sk.iway.iwcm.components.gdpr.model");
         DBPool.getInstance();
         DBPool.jpaInitialize();
 
-        DocDB.getInstance();
+        // Other domains may also have /test-stavov/. Rebuild the URL cache using domain keys.
+        Constants.setBoolean("multiDomainEnabled", true);
+        DocDB.getInstance(true);
         GroupsDB.getInstance();
     }
 
@@ -105,11 +117,12 @@ public class EditorServiceTest extends BaseWebjetTest {
         doc.setGroupId(rootGroup.getGroupId());
 
         rootGroup.setDefaultDocId(0);
-
-        editorService.setVirtualPath(doc);
-        assertEquals(rootPath, doc.getVirtualPath(), "Virtual path for root folder should be withou page title. Expected: " + rootPath + " but was: " + doc.getVirtualPath());
-
-        rootGroup.setDefaultDocId(defaultDocId);
+        try {
+            editorService.setVirtualPath(doc);
+            assertEquals(rootPath, doc.getVirtualPath(), "The first page should use the folder URL");
+        } finally {
+            rootGroup.setDefaultDocId(defaultDocId);
+        }
 
         //subpage in folder
         doc = new DocDetails();
@@ -135,8 +148,6 @@ public class EditorServiceTest extends BaseWebjetTest {
             testAnotherDoc(doc, rootGroup, expectedPath, 990);
             testAnotherDoc(doc, rootGroup, expectedPath, 991);
         }
-
-        rootGroup.setDefaultDocId(defaultDocId);
     }
 
     /**
@@ -146,6 +157,7 @@ public class EditorServiceTest extends BaseWebjetTest {
     @Test
     @Order(1)
     public void testSetVirtualPath() {
+        Constants.setBoolean("virtualPathLastSlash", true);
         Constants.setString("editorPageExtension", ".html");
         testUrls(true);
 
@@ -191,8 +203,10 @@ public class EditorServiceTest extends BaseWebjetTest {
 
     @AfterAll
     public static void tearDown() {
-        Constants.setString("editorPageExtension", ".html");
-        Constants.setBoolean("virtualPathLastSlash", true);
+        Constants.setBoolean("multiDomainEnabled", originalMultiDomainEnabled);
+        Constants.setString("editorPageExtension", originalExtension);
+        Constants.setBoolean("virtualPathLastSlash", originalLastSlash);
+        Constants.setString("jpaAddPackages", originalJpaAddPackages);
 
         //reload DocDB and GroupsDB because we manipulated with them in the test
         DocDB.getInstance(true);

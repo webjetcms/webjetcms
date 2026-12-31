@@ -58,7 +58,8 @@ ext {
     allureVersion = "2.32.0";
     aspectJVersion = '1.9.25.1';
     eclipselinkVersion = '5.0.0-B13';
-    webjetAiVersion = '2.2.1';
+    jaxbVersion = '4.0.10';
+    webjetAiVersion = '2.2.2';
 }
 
 lombok {
@@ -176,7 +177,7 @@ dependencies {
     implementation("org.apache.commons:commons-fileupload2-jakarta-servlet6:2.0.0-M4")
 
     implementation("commons-io:commons-io:2.18.0")
-    implementation("org.apache.commons:commons-lang3:3.19.0")
+    implementation("org.apache.commons:commons-lang3:3.22.0")
     // https://mvnrepository.com/artifact/org.apache.commons/commons-text
     implementation("org.apache.commons:commons-text:1.14.0")
 
@@ -198,8 +199,8 @@ dependencies {
     implementation("org.apache.httpcomponents:httpclient:4.5.14")
     implementation("org.apache.httpcomponents:fluent-hc:4.5.14")
     implementation("org.apache.httpcomponents:httpmime:4.5.14")
-    implementation platform("com.fasterxml.jackson:jackson-bom:2.22.4")
-    implementation platform("tools.jackson:jackson-bom:3.2.4")
+    implementation platform("com.fasterxml.jackson:jackson-bom:2.23.1")
+    implementation platform("tools.jackson:jackson-bom:3.3.1")
     implementation("com.fasterxml.jackson.core:jackson-annotations")
     implementation("com.fasterxml.jackson.core:jackson-databind")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
@@ -298,9 +299,9 @@ dependencies {
     // https://mvnrepository.com/artifact/com.googlecode.owasp-java-html-sanitizer/owasp-java-html-sanitizer
     implementation group: 'com.googlecode.owasp-java-html-sanitizer', name: 'owasp-java-html-sanitizer', version: '20260102.1'
 
-    //Java 11/17 - JAXB-API - do not update to v3, packages changed from javax.xml.bind to jakarta.xml.bind
-    // https://mvnrepository.com/artifact/com.sun.xml.bind/jaxb-impl
-    implementation 'com.sun.xml.bind:jaxb-impl:4.0.5'
+    // EclipseLink requests XJC 4.0.5, which bundles XSOM. Keep it aligned with the JAXB runtime.
+    implementation "com.sun.xml.bind:jaxb-impl:${jaxbVersion}"
+    implementation "com.sun.xml.bind:jaxb-xjc:${jaxbVersion}"
 
     // https://mvnrepository.com/artifact/org.postgresql/postgresql
     runtimeOnly 'org.postgresql:postgresql:42.7.15'
@@ -334,8 +335,15 @@ dependencies {
 
     //============ UPDATED VERSIONS BECAUSE OF VULNERABILITIES ==========
 
-    // Velocity Tools 3.1 still requests velocity-engine-core 2.3. Keep the security fixes in 2.4.1.
-    implementation 'org.apache.velocity:velocity-engine-core:2.4.1'
+    // MinIO 9.0.4 still requests Bouncy Castle 1.86 and Guava 33.7.2-jre.
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+    implementation 'com.google.guava:guava:33.8.0-jre'
+
+    // swagger-jaxrs2-jakarta 2.2.30 requests ClassGraph 4.8.179 (CVE-2026-145564).
+    implementation 'io.github.classgraph:classgraph:4.8.201'
+
+    // Velocity Tools 3.1 still requests velocity-engine-core 2.3. Version 2.5 fixes CVE-2026-136121.
+    implementation 'org.apache.velocity:velocity-engine-core:2.5'
 
     // Nimbus OAuth2 SDK still requests json-smart 2.6.0, which accepts trailing data during strict validation (CVE-2026-113602).
     implementation 'net.minidev:json-smart:2.6.1'
@@ -383,7 +391,10 @@ war {
     exclude('localconf*.jsp')
     exclude('**/LICENSE')
     exclude('**/*.psd')
-    exclude('**/*.zip')
+    // Keep the elFinder download fixture in the WAR used by the demo tests.
+    exclude { element ->
+        element.name.endsWith('.zip') && element.relativePath.pathString != 'files/test-stavov/autotest-download.zip'
+    }
 
     //pug files
     exclude('**/pug/**')

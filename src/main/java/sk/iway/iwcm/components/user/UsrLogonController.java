@@ -10,6 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +39,8 @@ import sk.iway.iwcm.users.UsersDB;
 public class UsrLogonController extends WebjetComponentAbstract {
 
     private static final Pattern PROTECTED_DIRECTORY = Pattern.compile("/(?:WEB-INF|META-INF)(?:/|;|$)", Pattern.CASE_INSENSITIVE);
+    private static final String GROUP_REDIRECT_PREFIX = "afterLogonRedirectGroup_";
+    private static final org.slf4j.Logger REDIRECT_LOG = LoggerFactory.getLogger(UsrLogonController.class);
 
     @GetMapping("/usrlogon.struts")
     public String usrlogonShowForm(HttpServletRequest request) {
@@ -51,6 +55,7 @@ public class UsrLogonController extends WebjetComponentAbstract {
         String afterLogonRedirect = (String)session.getAttribute("afterLogonRedirect");
         int origDocId = Tools.getIntValue(request.getParameter("origDocId"), -1);
         if (origDocId>0) docId = origDocId;
+        boolean groupParameter = request.getParameterMap().keySet().stream().anyMatch(name -> name.startsWith(GROUP_REDIRECT_PREFIX));
 
         List<String> errors = LogonTools.logonUserWithAllChecks(request, username, password);
         try {
@@ -62,6 +67,7 @@ public class UsrLogonController extends WebjetComponentAbstract {
                 PathFilter.setNginxProxyMode(request, response);
 
                 if (AdminDeviceService.requireVerification(request)) {
+                    logRedirect("deviceVerification", groupParameter, "notChecked");
                     response.sendRedirect(AdminDeviceService.VERIFICATION_URL);
                     return;
                 }
@@ -70,11 +76,7 @@ public class UsrLogonController extends WebjetComponentAbstract {
 
                 if (afterLogonRedirect!=null)
                 {
-                    Logger.println(LogonTools.class, "session ID="+request.getSession().getId());
-
-                    Logger.println(LogonTools.class, "logon redirect url="+afterLogonRedirect);
-
-                    Logger.println(this, "form="+docId);
+                    logRedirect("session", groupParameter, "notChecked");
 
                     if (afterLogonRedirect.startsWith("/files"))
                     {
@@ -102,8 +104,10 @@ public class UsrLogonController extends WebjetComponentAbstract {
                     }
 
                     // Use the page's public URL unless a local login target was supplied.
+                    String source = "document";
                     if (isLocalTarget(succesUrl))
                     {
+                        source = "successUrl";
                         url = new StringBuilder(succesUrl);
                     }
                     else
@@ -113,16 +117,21 @@ public class UsrLogonController extends WebjetComponentAbstract {
                             url = new StringBuilder(docLink);
                     }
 
-                    //skus najst redirect podla user skupiny
+                    // Track the decision without logging group IDs, session IDs or redirect URLs.
+                    String groupResult = "noMatch";
                     StringTokenizer st = new StringTokenizer(user.getUserGroupsIds(), ",");
                     int groupId;
                     String tmpRedir;
                     while (st.hasMoreTokens())
                     {
                         groupId = Tools.getIntValue(st.nextToken(), -1);
-                        tmpRedir = request.getParameter("afterLogonRedirectGroup_"+groupId);
-                        if (groupId > 0 && isLocalTarget(tmpRedir))
+                        tmpRedir = request.getParameter(GROUP_REDIRECT_PREFIX + groupId);
+                        if (groupId <= 0 || tmpRedir == null) continue;
+                        groupResult = "rejected";
+                        if (isLocalTarget(tmpRedir))
                         {
+                            source = "group";
+                            groupResult = tmpRedir.startsWith("/files/") ? "acceptedFile" : "accepted";
                             url = new StringBuilder(tmpRedir);
                             break;
                         }
@@ -140,7 +149,7 @@ public class UsrLogonController extends WebjetComponentAbstract {
                             "newPassword".equals(name) || "retypeNewPassword".equals(name) ||
                             "wjcaptcha".equals(name) || "g-recaptcha-response".equals(name) ||
                             "org.apache.struts.taglib.html.TOKEN".equals(name) ||
-                            name.startsWith("afterLogonRedirectGroup_")
+                            name.startsWith(GROUP_REDIRECT_PREFIX)
                         ) continue;
 
                         String[] values = request.getParameterValues(name);
@@ -151,6 +160,7 @@ public class UsrLogonController extends WebjetComponentAbstract {
                         }
                     }
 
+                    logRedirect(source, groupParameter, groupResult);
                     redirectAfterLogon(url.toString(), false, request, response);
                 } else {
                     // Keep the request attributes with login errors for the form.
@@ -164,9 +174,23 @@ public class UsrLogonController extends WebjetComponentAbstract {
                 request.getRequestDispatcher(SpringUrlMapping.getCustomPath("/components/user/logon", request)+".jsp").forward(request, response);
                 return;
             }
+            logRedirect("originalPath", groupParameter, "notChecked");
             response.sendRedirect(PathFilter.getOrigPath(request));
         } catch (Exception ex) {
             Logger.error(getClass(), ex);
+        }
+    }
+
+    private static void logRedirect(String source, boolean groupParameter, String groupResult) {
+        if (!REDIRECT_LOG.isInfoEnabled()) return;
+
+        // WebJET's request MDC includes the session ID, login and URI, even in the in-memory log.
+        var context = MDC.getCopyOfContextMap();
+        try {
+            MDC.clear();
+            REDIRECT_LOG.info("Login redirect source={} groupParameter={} groupResult={}", source, groupParameter, groupResult);
+        } finally {
+            if (context != null) MDC.setContextMap(context);
         }
     }
 

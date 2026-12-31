@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import sk.iway.iwcm.components.gdpr.GdprModule;
 import sk.iway.iwcm.database.ActiveRecord;
 import sk.iway.iwcm.i18n.Prop;
+import sk.iway.iwcm.qa.QADB;
 
 @Entity
 @Table(name = "questions_answers")
@@ -41,7 +42,7 @@ public class QuestionsAnswersBean extends ActiveRecord implements GdprModel {
 
     @Override
     public String getLink() {
-        return "/components/qa/admin_answer.jsp?id=" + id + "&hash=" + hash;
+        return QADB.getAdminLink(id);
     }
 
     @Override

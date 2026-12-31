@@ -8,8 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.common.LogonTools;
 import sk.iway.iwcm.system.ConstantsV9;
 import sk.iway.iwcm.test.BaseWebjetTest;
 
@@ -257,24 +260,70 @@ class OAuth2LoginHelperTest extends BaseWebjetTest {
         verify(session).setAttribute("oauth2_is_admin_section", true);
     }
 
-    /**
-     * Test getLogonUrls for user sets afterLogonRedirect
-     */
+    /** Only OAuth2 login consumes the page URL, and only once. */
     @Test
-    void testGetLogonUrlsForUserSetsAfterLogonRedirect() {
+    void userLoginPageRemembersReturnPathOnlyForOAuth2() {
         Constants.setString("oauth2_clients", "google");
-        Constants.setString("oauth2_clientsIncludeUser", "*");
+        var page = new MockHttpServletRequest("GET", "/sk/produkty/");
+        page.setAttribute("path_filter_orig_path", page.getRequestURI());
+        OAuth2LoginHelper.setAdminLogin(page);
+        var user = new Identity();
 
-        try (MockedStatic<PathFilter> pathFilterMock = mockStatic(PathFilter.class)) {
-            pathFilterMock.when(() -> PathFilter.getOrigPath(request)).thenReturn("/sk/produkty/");
+        OAuth2LoginHelper.getLogonUrls(false, page);
 
-            // getLogonUrls will fail because clientRegistrationRepository is not available
-            // but we can verify that afterLogonRedirect is set
-            OAuth2LoginHelper.getLogonUrls(false, request);
+        assertFalse(OAuth2LoginHelper.isAdminLogin(page));
+        assertNull(page.getSession().getAttribute("afterLogonRedirect"));
+        assertEquals("/sk/produkty/", OAuth2LoginHelper.getUserAfterLoginRedirect(page, user, null));
+        assertEquals("/", OAuth2LoginHelper.getUserAfterLoginRedirect(page, user, null));
+    }
 
-            verify(session).setAttribute("afterLogonRedirect", "/sk/produkty/");
-            verify(session).removeAttribute("oauth2_is_admin_section");
-        }
+    /** A user can still choose OAuth2 when the password form is displayed again after a POST. */
+    @Test
+    void oauth2ReturnPathSurvivesFirstFormPost() {
+        Constants.setString("oauth2_clients", "google");
+        var page = new MockHttpServletRequest("GET", "/members/");
+        page.setAttribute("path_filter_orig_path", page.getRequestURI());
+        OAuth2LoginHelper.getLogonUrls(false, page);
+
+        var post = new MockHttpServletRequest("POST", "/usrlogon.do");
+        post.setSession(page.getSession());
+        post.setAttribute("path_filter_orig_path", post.getRequestURI());
+        LogonTools.invalidateSessionOnFirstPost(post);
+        OAuth2LoginHelper.getLogonUrls(false, post);
+
+        assertNull(post.getSession().getAttribute("afterLogonRedirect"));
+        assertEquals("/members/", OAuth2LoginHelper.getUserAfterLoginRedirect(post, new Identity(), null));
+    }
+
+    /** Neither login method should return to the registration confirmation page. */
+    @Test
+    void confirmationClearsBothUserRedirects() {
+        Constants.setString("oauth2_clients", "google");
+        var page = new MockHttpServletRequest("GET", "/confirm/");
+        page.setAttribute("path_filter_orig_path", page.getRequestURI());
+        page.setAttribute("authorizeOK", "true");
+        page.getSession().setAttribute("afterLogonRedirect", "/members/");
+
+        OAuth2LoginHelper.getLogonUrls(false, page);
+
+        assertNull(page.getSession().getAttribute("afterLogonRedirect"));
+        assertEquals("/", OAuth2LoginHelper.getUserAfterLoginRedirect(page, new Identity(), null));
+    }
+
+    /** Rendering the login form must preserve the original file and its query parameters. */
+    @Test
+    void explicitFileTargetTakesPrecedenceOverOAuth2LoginPage() {
+        Constants.setString("oauth2_clients", "google");
+        var page = new MockHttpServletRequest("GET", "/login/");
+        page.setAttribute("path_filter_orig_path", page.getRequestURI());
+        String file = "/files/protected/report.zip?view=receipt";
+        page.getSession().setAttribute("afterLogonRedirect", file);
+
+        OAuth2LoginHelper.getLogonUrls(false, page);
+
+        String target = (String) page.getSession().getAttribute("afterLogonRedirect");
+        assertEquals(file, target);
+        assertEquals(file, OAuth2LoginHelper.getUserAfterLoginRedirect(page, new Identity(), target));
     }
 
     /**

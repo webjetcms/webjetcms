@@ -12,7 +12,7 @@ if (userId > 0 && Tools.isNotEmpty(hash))
 {
 	String message = RegUserAction.confirmRegistrationEmail(userId, hash, request);
 	if ("user.authorize.success".equals(message)) request.setAttribute("authorizeOK", "true");
-	request.getSession().removeAttribute("afterLogonRedirect");
+	sk.iway.iwcm.system.spring.oauth2.OAuth2LoginHelper.clearUserRedirects(session);
 	%><iwcm:text key="<%=message%>"/><%
 	return;
 }

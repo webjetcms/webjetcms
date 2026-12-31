@@ -2,6 +2,7 @@ package sk.iway.iwcm.components.calendar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -245,20 +246,31 @@ class CalendarActionBeanSecurityTest extends BaseWebjetTest {
         calendar.verify(() -> CalendarDB.setSuggestEvents(1, "17,18"));
     }
 
-    @Test
-    void publicSubmissionStillUsesSpamProtectionAndWaitsForApproval() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void publicSubmissionStillUsesSpamProtectionAndReportsSaveResult(boolean saved) throws Exception {
         request.addParameter("event.title", "Meeting");
+        request.addParameter("event.typeId", "7");
         request.addParameter("event.approve", "1");
+        request.addParameter("domain", "https://form.example.invalid");
+        request.addParameter("approverMail", "form@example.invalid");
         bind("pridajAkciuVerejnost");
+        assertNull(action.getDomain());
+        assertNull(action.getApproverMail());
         var form = action.getContext().getRequest();
         try (var spam = mockStatic(SpamProtection.class)) {
             spam.when(() -> SpamProtection.canPost("form", null, form)).thenReturn(true);
-            calendar.when(() -> CalendarDB.saveEventPublicToDB(action.getEvent(), null, null, messages)).thenReturn(true);
+            calendar.when(() -> CalendarDB.saveEventPublicToDB(action.getEvent(), form, messages)).thenReturn(saved);
+            when(messages.getText("components.calendar.akciaSaved")).thenReturn("Saved");
+            when(messages.getText("editor.perex_group.chyba_pri_ukladani")).thenReturn("Save failed");
             assertInstanceOf(ForwardResolution.class, action.pridajAkciuVerejnost());
             spam.verify(() -> SpamProtection.canPost("form", null, form));
-            calendar.verify(() -> CalendarDB.saveEventPublicToDB(action.getEvent(), null, null, messages));
+            calendar.verify(() -> CalendarDB.saveEventPublicToDB(action.getEvent(), form, messages));
             assertEquals("Meeting", action.getEvent().getTitle());
+            assertEquals(7, action.getEvent().getTypeId());
             assertEquals(-1, action.getEvent().getApprove());
+            assertEquals(saved ? "Saved" : null, form.getAttribute("saveOk"));
+            assertEquals(saved ? null : "Save failed", form.getAttribute("errorText"));
         }
     }
 

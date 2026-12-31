@@ -80,6 +80,20 @@ class ConfDBTest {
         assertEquals(expectedValue, catalogEntries.get(0).getValue());
     }
 
+    /** Direct calls require exact paths and the retired Q&A and calendar links have no exceptions. */
+    @Test
+    void directCallDefaultsUseExactPathsAndExcludeRetiredLinks() {
+        for (String rule : Constants.getArray("componentsDirectCallExceptionsSystem")) {
+            assertTrue(rule.startsWith("/") && rule.endsWith("!"), rule);
+        }
+
+        String exceptions = "componentsDirectCallExceptions";
+        String question = "/components/qa/admin_answer.jsp";
+        assertFalse(DocTools.isXssStrictUrlException(question, exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/cloud/calendar/potvrd_akciu_verejnost.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException(question, "xsrfUrlException"));
+    }
+
     @Test
     void directComponentCallsMatchThePublicReservationAndForumEntryPoints() {
         String exceptions = "componentsDirectCallExceptions";
@@ -95,6 +109,80 @@ class ConfDBTest {
         assertTrue(DocTools.isXssStrictUrlException("/components/forum/forum_mb_open.jsp", exceptions));
         assertFalse(DocTools.isXssStrictUrlException("/components/forum/forum_mb_view_user_profile.jsp", exceptions));
         assertTrue(DocTools.isXssStrictUrlException("/components/user/change_password.jsp", exceptions));
+    }
+
+    /** The default direct-call exception covers only the basket script at its standard path. */
+    @Test
+    void directScriptCallsRequireTheExactBasketPath() {
+        String exceptions = "componentsDirectCallExceptions";
+        assertTrue(DocTools.isXssStrictUrlException("/components/basket/jscript.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/basket/jscript.jsp.other.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/example/jscript.jsp", exceptions));
+        assertFalse(DocTools.isXssStrictUrlException("/components/example/jscripts.jsp", exceptions));
+    }
+
+    /** Each public script has its own exact rule. */
+    @Test
+    void directScriptCallsUseExactPathsForPublicJavaScriptJsps() {
+        String exceptions = "componentsDirectCallExceptions";
+        List<String> rules = List.of(Constants.getArray("componentsDirectCallExceptionsSystem"));
+        for (String script : List.of("page_functions.js.jsp", "ajax_form_send.js.jsp", "password_strenght.js.jsp")) {
+            String path = "/components/_common/javascript/" + script;
+            assertTrue(rules.contains(path + "!"), path);
+            assertTrue(DocTools.isXssStrictUrlException(path, exceptions), path);
+        }
+        for (String script : List.of("_common/cleditor/jquery.cleditor.js.jsp", "_common/javascript/jquery.jeditable.js.jsp",
+                "grideditor/cloud.grideditor.js.jsp", "grideditor/editor.grideditor.js.jsp",
+                "inquiry/inquiry_functions.js.jsp", "example/page_functions.js.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/" + script, exceptions), script);
+        }
+    }
+
+    /** Direct AJAX calls require an exact entry for the component's JSP. */
+    @Test
+    void directAjaxCallsRequireExactComponentPaths() {
+        String exceptions = "componentsDirectCallExceptions";
+        List<String> rules = List.of(Constants.getArray("componentsDirectCallExceptionsSystem"));
+        assertFalse(rules.contains("%ajax"));
+        for (String page : List.of("basket/basket_ajax.jsp", "form/catpcha_ajax.jsp",
+                "form/re_captcha_ajax.jsp", "form/set_re_catpcha_ajax.jsp", "gallery/ajax/getimagedata.jsp",
+                "gdpr/cookie_bar_ajax.jsp", "gdpr/cookie_save_ajax.jsp", "grideditor/phantom/phantom_sablona_ajax.jsp",
+                "inquiry/ajax_vote.jsp", "news-calendar/news_calendar-ajax_utf-8.jsp", "rating/ajax-star-rating.jsp",
+                "reservation/get_reservation_objects_ajax.jsp", "reservation/reservation-ajax_utf-8.jsp",
+                "stat/stat_async_ajax.jsp")) {
+            String path = "/components/" + page;
+            assertTrue(rules.contains(path + "!"), path);
+            assertTrue(DocTools.isXssStrictUrlException(path, exceptions), path);
+        }
+        for (String page : List.of("example/basket_ajax.jsp", "gallery/ajax/other.jsp",
+                "form/re_captcha_ajax.jsp.other.jsp", "form/invisible_captcha_ajax.jsp", "news/ajax_docstable.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/" + page, exceptions), page);
+        }
+    }
+
+    /** The JSON feed exception is limited to the standard news JSP. */
+    @Test
+    void directJsonCallsRequireTheExactNewsPath() {
+        String exceptions = "componentsDirectCallExceptions";
+        assertTrue(DocTools.isXssStrictUrlException("/components/news/news-json.jsp", exceptions));
+        for (String page : List.of("export/json.jsp", "json_editor/editor.jsp", "json_editor/listing.jsp",
+                "example/news-json.jsp", "news/news-json.jsp.other.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/" + page, exceptions), page);
+        }
+    }
+
+    /** Direct calls match the standard JSP paths, excluding retired components. */
+    @Test
+    void directComponentCallsMatchStandardPathsAndExcludeRetiredPages() {
+        String exceptions = "componentsDirectCallExceptions";
+        for (String page : List.of("_common/wysiwyg/empty.jsp", "_common/wysiwyg/wysiwyg.jsp",
+                "iframe_blank.jsp", "iframe_blank_transparent.jsp", "_common/combine.jsp", "forum/new.jsp")) {
+            assertTrue(DocTools.isXssStrictUrlException("/components/" + page, exceptions), page);
+        }
+        for (String page : List.of("_common/wysiwyg/other.jsp", "iframe_blank_other.jsp",
+                "_common/combine.jsp.other.jsp", "example/new.jsp", "adresar/detail.jsp", "gallery/send_card.jsp")) {
+            assertFalse(DocTools.isXssStrictUrlException("/components/" + page, exceptions), page);
+        }
     }
 
     /** Personalized JSPs, including installation-specific copies, bypass the component output cache. */

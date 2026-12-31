@@ -172,3 +172,11 @@ public class AbTestingRestController extends WebpagesDatatable {
     }
 }
 ```
+
+## Novinky vo formáte JSON
+
+`/components/news/news-json.jsp` vracia pole noviniek s typom obsahu `application/json`. Parameter `callback` sa ignoruje. Ak ste novinky načítavali cez JSONP, odstráňte tento parameter a odpoveď spracujte ako JSON, napríklad pomocou `response.json()` pri volaní `fetch()`.
+
+Vo vlastných JSP používajte `JsonTools.printJSON(out, json)`. Pôvodné volania `Tools.printJSON` zostávajú funkčné a volajú príslušnú metódu v `JsonTools`.
+
+V oboch triedach je verzia s parametrom `callback` označená ako `@Deprecated`. Pre JSONP prijíma názov funkcie s dĺžkou 1 až 128 znakov. Prvým znakom musí byť písmeno `A–Z` alebo `a–z`, za ním môžu nasledovať aj číslice `0–9` a podčiarkovníky. Pri chýbajúcom alebo neplatnom názve, rezervovanom slove JavaScriptu alebo názvoch `eval` a `arguments` vráti čistý JSON.

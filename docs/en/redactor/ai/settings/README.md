@@ -358,7 +358,7 @@ Model packages in ZIP format must be prepared and approved in advance for WebJET
 ```gradle
 dependencies {
 	....
-	implementation "com.webjetcms:webjet-ai-local:2.2.1"
+	implementation "com.webjetcms:webjet-ai-local:2.2.2"
 }
 
 def localAiModelsDirectory = file('src/main/webapp/WEB-INF/local-ai-models')
