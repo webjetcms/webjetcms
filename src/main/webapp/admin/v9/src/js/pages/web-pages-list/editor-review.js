@@ -1,7 +1,7 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
 import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
 import { reviewResults, reviewText as t } from './review-results';
-import { reviewRegions, signature, visualEditor, bindSources, liveSource, bindApplications, componentEdit } from './review-targets';
+import { reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit } from './review-targets';
 import { reviewActions, reviewField } from './review-fields';
 
 const part = (name, tag = 'div', text) => node(tag, 'wj-editor-review__' + name, text);
@@ -79,6 +79,7 @@ export function reviewSnapshot(editor) {
 function reviewLocations(root, html, parser, injectedBase = null) {
     const locations = new WeakMap();
     if (!parser || !html) return locations;
+    const starts = new Map();
     const options = { sourceCodeLocationInfo: true, scriptingEnabled: false };
     const tree = root.documentElement ? parser.parse(html, options) : parser.parseFragment(html, options);
     function match(parent, parsed) {
@@ -90,7 +91,14 @@ function reviewLocations(root, html, parser, injectedBase = null) {
             const element = elements[index];
             if (element.localName !== child.tagName) return;
             const tag = child.sourceCodeLocation?.startTag;
-            if (tag) locations.set(element, tag);
+            if (tag && html[tag.startOffset] === '<' && html[tag.endOffset - 1] === '>') {
+                // Reconstructed formatting elements can share a single source tag.
+                if (starts.has(tag.startOffset)) locations.delete(starts.get(tag.startOffset));
+                else {
+                    starts.set(tag.startOffset, element);
+                    locations.set(element, tag);
+                }
+            }
             if (element.childElementCount) match(element, child);
         });
     }
@@ -100,13 +108,28 @@ function reviewLocations(root, html, parser, injectedBase = null) {
 
 function markElements(root, locations) {
     const sources = new Map(), occurrences = new Map();
+    const lines = new Map();
     root.querySelectorAll('*').forEach((element, index) => {
         const key = signature(element), occurrence = occurrences.get(key) || 0;
         occurrences.set(key, occurrence + 1);
         const id = String(index);
-        sources.set(id, { tag: element.tagName.toLowerCase(), signature: key, text: element.textContent, occurrence, line: locations.get(element)?.startLine });
+        const source = { tag: element.tagName.toLowerCase(), signature: key, text: element.textContent, occurrence };
+        const location = locations.get(element);
+        if (location) {
+            const { startLine, endLine, startOffset, endOffset } = location;
+            Object.assign(source, { line: startLine, endLine, startOffset, endOffset });
+            const group = startLine + ':' + source.tag;
+            if (!lines.has(group)) lines.set(group, []);
+            lines.get(group).push(source);
+        }
+        sources.set(id, source);
         element.setAttribute(REVIEW_MARKER, id);
     });
+    for (const group of lines.values()) {
+        if (group.length < 2) continue;
+        group.sort((a, b) => a.startOffset - b.startOffset);
+        group.forEach((source, i) => { source.order = i + 1; });
+    }
     return sources;
 }
 
@@ -114,7 +137,7 @@ function markElements(root, locations) {
  * Adds source markers to a detached preview, retaining full documents and fragment styles/scripts.
  * @param {string} html - Unsaved editor HTML, never modified in the live editor.
  * @param {Object} [parser] - HTML parser providing positions in the original editor source.
- * @returns {{html: string, sources: Map<string, {tag: string, signature: string, occurrence: number, line?: number}>}} Preview HTML and source lookup.
+ * @returns {{html: string, sources: Map<string, Object>}} Preview and opening tag positions in the original HTML.
  */
 export function markReviewSource(html, parser) {
     if (/^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s|(?:html|head|body)[\s>])/i.test(html)) {
@@ -253,7 +276,12 @@ export class EditorReview {
         this.toggleButton.setAttribute('aria-expanded', 'false');
         dialogButtons.prepend(this.toggleButton);
         this.timer = window.setInterval(() => {
-            if (!this.panel.hidden && this.lastSnapshot && !this.busy && !this.matchesSnapshot()) this.markStale();
+            if (this.panel.hidden || !this.lastSnapshot || this.busy || this.stale) return;
+            if (!this.matchesSnapshot()) this.markStale();
+            else if (this.snapshot?.htmlEditor) {
+                const disabled = !this.canEdit() || !this.htmlAvailable();
+                this.panel.querySelectorAll('.review-focus-source').forEach(button => button.disabled = disabled);
+            }
         }, 2000);
     }
 
@@ -392,13 +420,15 @@ export class EditorReview {
     }
 
     matchesSnapshot() {
-        try { return JSON.stringify(reviewSnapshot(this.editor)) === this.lastSnapshot; }
-        catch (error) { return false; }
+        try {
+            return JSON.stringify(reviewSnapshot(this.editor)) === this.lastSnapshot &&
+                (!this.snapshot?.htmlEditor || this.snapshot.htmlEditor.matches());
+        } catch (error) { return false; }
     }
 
     markStale() {
         if ((!this.lastSnapshot && !this.busy) || (this.stale && !this.busy)) return;
-        this.clearPhraseHighlight?.();
+        this.cancelFocus();
         this.stale = true;
         if (this.empty) this.empty.hidden = true;
         this.setStatus('stale', 'alert-triangle');
@@ -516,6 +546,7 @@ export class EditorReview {
             const view = visualEditor(options.wjeditor);
             const current = this.editor.currentJson;
             if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
+            const htmlEditor = bindHtmlEditor(options.wjeditor, this.body, snapshot.data);
             const serialized = JSON.stringify(snapshot);
             const parser = await import(/* webpackChunkName: "editor-review-parser" */ 'parse5').catch(() => null);
             if (generation !== this.generation) return;
@@ -559,13 +590,14 @@ export class EditorReview {
             } catch (error) { console.warn('Editor accessibility review failed', error); }
             if (generation !== this.generation) return;
             if (!seo && !accessibility) throw new Error('Review engines unavailable');
-            if (current !== this.editor.currentJson || mode !== options.wjeditor?.editingMode || this.phrase.value !== phrase || JSON.stringify(reviewSnapshot(this.editor)) !== serialized) {
+            if (current !== this.editor.currentJson || mode !== options.wjeditor?.editingMode || this.phrase.value !== phrase ||
+                JSON.stringify(reviewSnapshot(this.editor)) !== serialized || (htmlEditor && !htmlEditor.matches())) {
                 this.markStale();
                 return;
             }
             this.previewSource = previewSource;
             const { docId, tempId, title, fieldQ, fieldR, fieldS, htmlData } = snapshot;
-            this.snapshot = { current, docId, tempId, title, fieldQ, fieldR, fieldS, htmlData, checkedFields, mode, applications };
+            this.snapshot = { current, docId, tempId, title, fieldQ, fieldR, fieldS, htmlData, checkedFields, mode, applications, htmlEditor };
             this.snippet = seo?.snippet;
             this.lastSnapshot = serialized;
             this.stale = false;
@@ -791,7 +823,7 @@ export class EditorReview {
 
     entryActions(entry) {
         const actions = part('actions');
-        if (entry.location) actions.append(this.locationButton(entry.location, true));
+        if (entry.location) actions.append(this.locationButton(entry, true));
         const action = this.targetAction(null, entry, true);
         actions.append(action || node('span', '', entry.source && this.snapshot.mode === 'html' ? t('visualMode') : this.place(entry)));
         return actions;
@@ -919,9 +951,30 @@ export class EditorReview {
         return style.display === 'none' || style.visibility === 'hidden' ? null : tab;
     }
 
+    htmlAvailable() {
+        const tab = this.contentTab();
+        return tab && this.snapshot.htmlEditor.available(this.editor.field('data').s.opts.wjeditor, tab.classList.contains('active'));
+    }
+
+    tagLabel(source) {
+        return source.order ? t('tagOrder', source.tag, source.order) : '<' + source.tag + '>';
+    }
+
     targetAction(item, entry, keepDetail = false) {
         if (!entry.source && entry.region?.kind !== 'social') return null;
         if (!this.canEdit() || !this.contentTab()) return null;
+        if (this.snapshot.mode === 'html') {
+            const { htmlEditor } = this.snapshot;
+            const { source } = entry;
+            if (!source?.line || !htmlEditor) return null;
+            const valid = () => this.snapshot.htmlEditor === htmlEditor && this.htmlAvailable();
+            if (!valid()) return null;
+            const label = t(entry.range || entry.sentence ? 'blockLine' : 'editorLine', source.line);
+            const jump = button(label + ' · ' + this.tagLabel(source),
+                () => this.goToContent(jump, valid, () => htmlEditor.select(source), keepDetail),
+                'focus-2', 'review-action review-focus-source');
+            return jump;
+        }
         const view = this.visualEditor();
         if (entry.source && liveSource(view, entry.source)) return this.sourceButton(entry.source, keepDetail);
         if (entry.region?.kind !== 'social' || !['linkEmpty', 'linkFragment'].includes(item?.id)) return null;
@@ -941,9 +994,9 @@ export class EditorReview {
         const action = this.targetAction(item, entry);
         container.append(part('place', 'span', this.place(entry)));
         if (action) {
-            if (item.targets.length > 1) action.append(node('span', 'visually-hidden', ' · ' + label));
+            if (item.targets.length > 1 && this.snapshot.mode !== 'html') action.append(node('span', 'visually-hidden', ' · ' + label));
             container.append(action);
-            return;
+            return action;
         }
         let hint;
         if (entry.region?.kind === 'video' && item.id === 'frame-title') hint = t('video.admin');
@@ -974,7 +1027,7 @@ export class EditorReview {
             actions.append(choose);
         } else {
             const target = item.targets[0];
-            if (target?.location) actions.append(this.locationButton(target.location, true));
+            if (target?.location) actions.append(this.locationButton(target, true));
             if (edit) actions.append(this.editButton(item.field, edit));
             else if (target) {
                 actions.append(node('span', '', this.place(target)));
@@ -1039,10 +1092,10 @@ export class EditorReview {
             if (entry.message && ['headingEmpty', 'headingOrder', 'linkEmpty', 'linkFragment'].includes(item.id)) {
                 target.append(node('p', '', entry.message));
             }
-            this.appendPlace(target, item, entry, (index + 1) + '. ' + entry.message);
-            if (entry.location) target.append(this.locationButton(entry.location));
+            const action = this.appendPlace(target, item, entry, (index + 1) + '. ' + entry.message);
+            if (entry.location) target.append(this.locationButton(entry));
             if (entry.code) target.append(node('code', '', entry.code));
-            if (entry.source?.line) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
+            if (entry.source?.line && !(action && this.snapshot.mode === 'html')) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
             content.append(target);
         }
     }
@@ -1059,20 +1112,20 @@ export class EditorReview {
             const label = (multiple ? (index + 1) + '. ' : '') + (entry.label || t(fallback));
             const element = part('element');
             element.append(node('strong', '', label));
-            this.appendPlace(element, item, entry, label);
+            const action = this.appendPlace(element, item, entry, label);
             if (entry.expected) element.append(part('expected', 'span', entry.expected));
             elements.append(element);
 
             const target = part('target');
             if (multiple) target.append(node('strong', '', label));
             if (entry.location) {
-                const open = this.locationButton(entry.location);
+                const open = this.locationButton(entry);
                 if (multiple) open.append(node('span', 'visually-hidden', ' · ' + label));
                 target.append(open);
             }
             if (entry.code) target.append(node('code', '', entry.code));
             if (entry.aria) target.append(node('code', '', entry.aria));
-            if (entry.source?.line) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
+            if (entry.source?.line && !(action && this.snapshot.mode === 'html')) target.append(part('hint', 'p', t('contentLine', entry.source.line)));
             if (entry.message) target.append(node('p', '', entry.message));
             if (entry.failure) target.append(node('p', '', entry.failure));
             details.append(target);
@@ -1088,11 +1141,15 @@ export class EditorReview {
         content.append(details);
     }
 
-    locationButton(location, short = false) {
+    locationButton({ location, source }, compact = false) {
+        const short = compact && this.snapshot?.mode !== 'html';
         const label = t('previewLine', location.startLine);
         const open = button(short ? t('line', location.startLine) : label,
             () => this.showPreviewSource(location, open), 'code', 'wj-editor-review__location');
         if (short) open.title = label;
+        if (this.snapshot?.mode === 'html' && source?.order) {
+            open.append(node('span', 'visually-hidden', ' · ' + this.tagLabel(source)));
+        }
         open.setAttribute('aria-haspopup', 'dialog');
         return open;
     }
@@ -1123,7 +1180,14 @@ export class EditorReview {
         const unavailable = () => this.unavailableTarget(trigger, 'elementUnavailable');
         if (!valid()) return unavailable();
         this.onTab(tab, () => {
-            if (!valid() || !tab.classList.contains('active') || !activate()) return unavailable();
+            if (!trigger.isConnected) return;
+            if (!valid() || !tab.classList.contains('active')) {
+                // A cancelled HTML jump must not redirect focus to a fallback message.
+                if (this.snapshot?.mode !== 'html') return unavailable();
+                trigger.disabled = true;
+                return;
+            }
+            if (!activate()) return unavailable();
             if (!keepDetail && !this.sheet.hidden) this.hideDetail(false);
         });
     }

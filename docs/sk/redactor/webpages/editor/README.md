@@ -49,7 +49,7 @@ V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo ove
 
 V detaile nálezu si prečítajte odporúčanie a vyberte konkrétny výskyt. Aj dva rovnaké odkazy môžu pochádzať z rôznych miest. Ak je na prvej karte viac výskytov, kliknite na **Vybrať výskyt**.
 
-- **Obsah stránky** – v Page Builderi a štandardnom editore kliknite na **Ukázať v obsahu**. Editor krátko zvýrazní vybraný prvok. V HTML editore ho vyhľadajte podľa ukážky kódu. Ak ho chcete zvýrazniť, prepnite do vizuálneho režimu a zopakujte kontrolu.
+- **Obsah stránky** – v Page Builderi a štandardnom editore kliknite na **Ukázať v obsahu**. Editor krátko zvýrazní vybraný prvok. V HTML editore kliknite napríklad na **Prejsť na riadok 8 v editore**. Otvorí sa karta **Obsah** a editor označí celú otváraciu značku vrátane atribútov aj na viacerých riadkoch. Ak sú na riadku dva rovnaké odkazy, pri tlačidle vidíte aj ich poradie. Pri nejednoznačnom umiestnení použite ukážku kódu.
 - **Pole editora** – pri akcii vidíte názov karty a poľa. Napríklad **Upraviť anotáciu** vás presunie na **Perex → Anotácia**. Ak chcete pôvodnú anotáciu zachovať a pre vyhľadávače použiť iný text, vyberte **Vytvoriť samostatný SEO popis**.
 - **Vložená aplikácia** – ak pri odkaze vidíte **Upraviť vlastnosti aplikácie**, otvoríte nastavenia konkrétnej aplikácie. Napríklad v aplikácii **Odkazy na sociálne siete** môžete opraviť adresu pre Facebook.
 - **Šablóna stránky** – pri náleze v hlavičke alebo päte pošlite správcovi názov stránky, nález a technické podrobnosti. Rovnako postupujte, ak miesto úpravy nie je známe alebo úprava nie je dostupná.
@@ -109,10 +109,12 @@ V spodnej časti výsledkov nájdete štatistiky posledného náhľadu. Kliknut�
 
 - **Interné odkazy** a **Externé odkazy** zobrazia text a cieľovú adresu každého odkazu. Aj opakovaný odkaz má vlastný riadok. Interné odkazy smerujú na rovnakú doménu ako kontrolovaná stránka bez ohľadu na protokol (HTTP alebo HTTPS) a port. Odkazy na inú subdoménu sú externé. Kontrola neoveruje dostupnosť cieľov.
 - **Obrázky s atribútom alt** zobrazia miniatúry, názvy súborov a alternatívne texty všetkých obrázkov. Panel rozlíši chýbajúci atribút od prázdneho `alt=""`, ktorý sa používa pri dekoratívnych obrázkoch. Prázdny atribút sa započíta ako prítomný.
-- **Kľúčové frázy** uvádzajú počet rôznych zadaných fráz. Otvorte ich a pri každej uvidíte, či sa našla v titulku, meta popise, H1 a úvode. **Výskyty v hlavnom obsahu** počítajú každé použitie v článku. Nadpis a úvod sú už v tomto počte zahrnuté. Ak je napríklad fráza `čítačka obrazovky` dvakrát v meta popise a nikde inde, pri meta popise uvidíte **áno** a v hlavnom obsahu **0**. Frázu s výskytmi rozbaľte kliknutím alebo klávesom **Enter**. Pri druhom úryvku zvoľte **Ukázať v obsahu** a editor dočasne zvýrazní len druhú zhodu, aj keď sú obe v jednom odseku.
+- **Kľúčové frázy** uvádzajú počet rôznych zadaných fráz. Otvorte ich a pri každej uvidíte, či sa našla v titulku, meta popise, H1 a úvode. **Výskyty v hlavnom obsahu** počítajú každé použitie v článku. Nadpis a úvod sú už v tomto počte zahrnuté. Ak je napríklad fráza `čítačka obrazovky` dvakrát v meta popise a nikde inde, pri meta popise uvidíte **áno** a v hlavnom obsahu **0**. Frázu s výskytmi rozbaľte kliknutím alebo klávesom **Enter**. Vo vizuálnom editore pri druhom úryvku zvoľte **Ukázať v obsahu** a editor dočasne zvýrazní len druhú zhodu, aj keď sú obe v jednom odseku.
 - **Vety nad 25 slov** zobrazia celé vety s počtom slov. Kontrola posudzuje každý odsek, nadpis a položku zoznamu samostatne. Počet je orientačný.
 
-Číslom riadka otvoríte HTML náhľadu. Ak je prvok priamo v editore, tlačidlo **Ukázať v obsahu** zvýrazní odkaz, obrázok alebo blok s danou vetou. Zoznam zostane otvorený, takže môžete pokračovať ďalším výskytom. Pri prvkoch zo šablóny alebo aplikácie panel uvedie ich pôvod.
+Kliknutím na číslo riadka náhľadu otvoríte zdrojový kód celej stránky. V HTML editore môžete prejsť priamo na značku odkazu alebo obrázka v neuloženom článku. Pri fráze alebo dlhej vete tlačidlo **Značka bloku v editore** označí začiatok bloku, napríklad značku `<p>`. Samotný text v ňom ostane neoznačený.
+
+Vo vizuálnych editoroch tlačidlo **Ukázať v obsahu** zvýrazní odkaz, obrázok alebo blok s danou vetou. Zoznam zostane otvorený, takže môžete pokračovať ďalším výskytom. Pri prvkoch zo šablóny alebo aplikácie panel uvedie ich pôvod.
 
 Počet slov a nulové počty výskytov sú iba informatívne.
 

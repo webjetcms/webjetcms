@@ -102,6 +102,94 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     Document.resetPageBuilderMode();
 });
 
+Scenario('HTML editor selects the exact opening tag in the current draft', async ({ I, DTE, Document }) => {
+    Document.setEditorMode('html');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    I.waitForVisible('.DTE_Field_Name_data .CodeMirror-code pre.CodeMirror-line', 15);
+    const html = '<section>\n  <h1>Kontrola V06</h1>\n  <p>Úvod článku.</p>\n  <!-- <a href="#">V06</a> -->\n' +
+        '  <img\n    src="/admin/v9/dist/images/favicon-cms.ico"\n    width="24" height="24">\n' +
+        '  <p>Žltý 🟠 <a href="#">V06</a> a <a href="#">V06</a></p>\n</section>';
+    const setDraft = value => I.executeScript(text => window['codemirror_' + window.ckEditorInstance.id].setValue(text), value);
+    const state = () => I.executeScript(() => {
+        const ck = window.ckEditorInstance;
+        const cm = window['codemirror_' + ck.id];
+        const from = cm.getCursor('from'), to = cm.getCursor('to');
+        const rect = cm.getWrapperElement().getBoundingClientRect();
+        const start = cm.charCoords(from, 'window'), end = cm.charCoords(to, 'window');
+        return {
+            selection: [from.line, from.ch, to.line, to.ch], focused: cm.hasFocus(), scroll: cm.getScrollInfo().top,
+            visible: start.top >= rect.top && end.bottom <= rect.bottom && start.left >= rect.left && end.left <= rect.right,
+            draft: [cm.getValue(), cm.historySize(), ck.checkDirty(), ck.mode]
+        };
+    });
+    const checkSelection = async (positions, draft) => {
+        I.waitForVisible('.DTE_Field_Name_data .CodeMirror-focused', 5);
+        const current = await state();
+        I.assertDeepEqual(current.selection, positions);
+        I.assertTrue(current.focused && current.visible, 'The entire tag must be visible in the focused editor');
+        I.assertDeepEqual(current.draft, draft);
+        I.dontSeeElement('.wj-editor-review.is-stale');
+    };
+    const links = 'button[data-rule="linkEmpty"]';
+    const target = locate('.wj-editor-review__target').withText('V06').find('.review-focus-source');
+    const refresh = () => {
+        I.clickCss('.review-refresh');
+        I.waitForVisible('.wj-editor-review:not(.is-stale) .wj-editor-review__results:not([aria-busy]) ' + links, 45);
+    };
+    await setDraft(html);
+    const { draft } = await state();
+    I.assertEqual(draft[0], html);
+    I.clickCss('.wj-editor-review-toggle');
+    I.waitForVisible(links, 45);
+    I.click('Obrázok nemá textovú alternatívu', '.wj-editor-review__results');
+    I.seeElement('.wj-editor-review__technical:not([open])');
+    I.clickCss('.wj-editor-review__element .review-focus-source');
+    await checkSelection([4, 2, 6, 27], draft);
+    for (const second of [true, false]) {
+        I.clickCss(links);
+        I.seeNumberOfElements(target, 2);
+        I.click(second ? target.last() : target.first());
+        await checkSelection(second ? [7, 35, 7, 47] : [7, 13, 7, 25], draft);
+    }
+    I.pressKey('Backspace');
+    I.assertEqual((await state()).draft[0], html.replace('🟠 <a href="#">', '🟠 '));
+    I.pressKey([process.platform === 'darwin' ? 'Meta' : 'Control', 'z']);
+    I.assertEqual((await state()).draft[0], html);
+    refresh();
+    I.clickCss(links);
+    await I.executeScript(() => {
+        const cm = window['codemirror_' + window.ckEditorInstance.id];
+        cm.focus();
+        cm.setCursor(7, 0);
+    });
+    I.pressKey('Enter');
+    I.waitForVisible('.wj-editor-review.is-stale', 5);
+    I.seeNumberOfElements(locate('.wj-editor-review__target').withText('V06').find('.review-focus-source[disabled]'), 2);
+    I.clickCss('.wj-editor-review__sheet .review-square');
+    refresh();
+    I.clickCss(links);
+    I.see('Prejsť na riadok 9 v editore', target.first());
+    I.see('Prejsť na riadok 9 v editore', target.last());
+    const shifted = await state();
+    I.click(target.last());
+    await checkSelection([8, 35, 8, 47], shifted.draft);
+
+    await setDraft('\n'.repeat(140) + html);
+    refresh();
+    const distant = await state();
+    I.clickCss('#pills-dt-datatableInit-basic-tab');
+    I.clickCss(links);
+    I.click(target.first());
+    await checkSelection([147, 13, 147, 25], distant.draft);
+    I.assertAbove((await state()).scroll, distant.scroll);
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
+});
+
 Scenario('SEO page analysis counts punctuation literally and accepts an empty list', async ({ I, Apps, DTE, Document }) => {
     Document.setEditorMode('standard');
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));

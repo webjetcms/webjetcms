@@ -45,6 +45,41 @@ export function visualEditor(editor) {
     return { root, pb, ck };
 }
 
+/** Bind the CodeMirror document checked in HTML mode, even when another tab covers it. */
+export function bindHtmlEditor(editor, body, html) {
+    if (editor?.editingMode !== 'html') return null;
+    const ck = editor.ckEditorInstance;
+    if (!ck?.id || ck.mode !== 'source') return null;
+    const cm = editor.myWindow?.['codemirror_' + ck.id];
+    const wrapper = cm?.getWrapperElement?.();
+    const doc = cm?.getDoc?.();
+    if (!wrapper || !doc || !cm.getOption || !cm.getValue || !cm.setSelection || !cm.focus || !cm.scrollIntoView) return null;
+
+    const checked = html.replace(/\r\n?/g, '\n');
+    const matches = () => cm.getValue('\n') === checked;
+    const available = (current, visible) => current === editor && editor.editingMode === 'html' &&
+        editor.ckEditorInstance === ck && ck.mode === 'source' && !ck.readOnly &&
+        editor.myWindow?.['codemirror_' + ck.id] === cm && cm.getDoc() === doc && !cm.getOption('readOnly') &&
+        cm.getWrapperElement() === wrapper && wrapper.isConnected && body.contains(wrapper) && ck.container?.$?.contains(wrapper) &&
+        !wrapper.closest(':disabled,[readonly],[inert],[hidden],.disabled,.noperms,[aria-disabled="true"]') &&
+        (!visible || (wrapper.clientWidth > 0 && wrapper.clientHeight > 0 && window.getComputedStyle(wrapper).visibility === 'visible'));
+
+    // parse5 offsets count UTF-16 units in the original source. Line-relative columns
+    // survive CRLF normalization and include both units of a supplementary character.
+    const position = (line, offset) => ({
+        line: line - 1,
+        ch: offset - 1 - Math.max(html.lastIndexOf('\n', offset - 1), html.lastIndexOf('\r', offset - 1))
+    });
+    const select = ({ line, endLine, startOffset, endOffset }) => {
+        const from = position(line, startOffset), to = position(endLine, endOffset);
+        cm.focus();
+        cm.setSelection(from, to, { scroll: false });
+        cm.scrollIntoView({ from, to }, 24);
+        return true;
+    };
+    return available(editor, false) && matches() ? { available, matches, select } : null;
+}
+
 /** Bind the original DOM objects at scan time. A replacement with identical HTML is a different target. */
 export function bindSources(view, sources) {
     if (!view) return;

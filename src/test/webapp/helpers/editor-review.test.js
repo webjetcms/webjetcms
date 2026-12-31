@@ -21,7 +21,7 @@ const until = async predicate => {
 };
 
 /** Executes the production analyzer and sidebar against DOM fixtures, with HTTP and axe at their boundaries. */
-function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
+function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>', withParser = true) {
     const dom = new JSDOM('<div id="pages_modal"><div class="dialog-buttons"></div><div class="DTE_Body"></div></div>', { url: 'https://cms.test/admin/' });
     const preview = new JSDOM(`<!doctype html><html lang="en"><head><title>Page title</title></head><body>${html}</body></html>`, { url: 'https://public.test/page/' });
     const { window } = dom;
@@ -42,7 +42,11 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const context = vm.createContext({ window, document: window.document, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer,
         URL, TextDecoder, Event: window.Event, AbortController: window.AbortController, $, console: { warn() {} }, setTimeout, clearTimeout,
         clearInterval: window.clearInterval, ResizeObserver: class { observe() {} disconnect() {} },
-        loadParserForTest: async () => { root.innerHTML = editor.get('data'); return parser; },
+        loadParserForTest: async () => {
+            if (!withParser) throw new Error('Parser unavailable');
+            if (editor.field('data').s.opts.wjeditor?.editingMode !== 'html') root.innerHTML = editor.get('data');
+            return parser;
+        },
         loadAxeForTest: async () => ({ default: frameWindow => frameWindow.axe }),
         loadAxeLocaleForTest: async language => ({ default: require(path.join(sourceRoot, `pages/web-pages-list/review-locales/${language}.json`)) }),
         WJ: { hasPermission: () => true, translate: (key, ...params) => `${key} ${params.join(', ')}`.trim(), urlAddPath: (url, suffix) => url + suffix }
@@ -52,7 +56,7 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>') {
     const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
     vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, t: reviewText}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
-    vm.runInContext(`{ ${moduleSource('review-targets')}; Object.assign(this, {reviewRegions, signature, visualEditor, bindSources, liveSource, bindApplications, componentEdit}); }`, context);
+    vm.runInContext(`{ ${moduleSource('review-targets')}; Object.assign(this, {reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit}); }`, context);
     const source = moduleSource('editor-review')
         .replace(/import\(\/\* webpackChunkName: "editor-review-parser" \*\/ 'parse5'\)/, 'loadParserForTest()')
         .replace(/import\(\/\* webpackChunkName: "editor-review-axe" \*\/ 'axe-core\/axe.min.js\?review-engine'\)/, 'loadAxeForTest()')
@@ -307,6 +311,10 @@ test('Content lines refer to the original source before normalization, including
         const elements = [...sources.values()];
         assert.deepEqual(elements.filter(item => item.tag === 'a').map(item => item.line), [4 + prefix.length, 6 + prefix.length]);
         assert.equal(elements.find(item => item.tag === 'tbody').line, undefined);
+        for (const item of elements.filter(item => item.tag === 'a')) {
+            assert.equal(html.slice(item.startOffset, item.endOffset), '<a href="#">');
+        }
+        assert.equal(elements.find(item => item.tag === 'tbody').startOffset, undefined);
     }
 });
 
@@ -2308,6 +2316,192 @@ test('Repeated links bind only their original live elements and reject replaceme
     f.review.table.hasPermission = () => false;
     assert.equal(openFinding(f, 'linkEmpty').querySelector('.review-focus-source'), null);
     assert.ok(sheet.querySelector('.wj-editor-review__location'));
+});
+
+const htmlSample = [
+    '<section>', '  <h1>Kontrola V06</h1>', '  <p>Úvod článku.</p>', '  <!-- <a href="#">V06</a> -->',
+    '  <img', '    src="/admin/v9/dist/images/favicon-cms.ico"', '    width="24" height="24">',
+    '  <p>Žltý 🟠 <a href="#">V06</a> a <a href="#">V06</a></p>', '</section>'
+];
+
+function htmlFixture(t, html = htmlSample.join('\n'), withParser = true) {
+    const f = fixture(t, html, withParser);
+    const field = f.editor.field('data');
+    field.get = () => html;
+    const owner = field.s.opts.wjeditor;
+    const ck = { id: 'article', mode: 'source', container: { $: f.root } };
+    Object.assign(owner, { editingMode: 'html', myWindow: f.window, ckEditorInstance: ck });
+    const wrapper = f.document.createElement('div');
+    wrapper.tabIndex = 0;
+    Object.defineProperties(wrapper, { clientWidth: { value: 500 }, clientHeight: { value: 250, configurable: true } });
+    f.root.append(wrapper);
+    const cm = {
+        doc: {}, text: html.replace(/\r\n?/g, '\n'), getValue() { return this.text; },
+        getWrapperElement: () => wrapper, getDoc() { return this.doc; }, getOption: key => cm[key],
+        focus: () => wrapper.focus(),
+        setSelection(from, to) { this.positions = [from.line, from.ch, to.line, to.ch]; },
+        scrollIntoView(range) { this.scrolled = [range.from.line, range.from.ch, range.to.line, range.to.ch]; }
+    };
+    f.window.codemirror_article = cm;
+    f.preview.body.innerHTML = f.markReviewSource(html).html;
+    return { ...f, owner, ck, wrapper, cm };
+}
+
+for (const newline of ['\n', '\r\n']) {
+    test('HTML navigation selects original UTF-16 ranges with ' + (newline.length === 2 ? 'CRLF' : 'LF'), async t => {
+        const f = htmlFixture(t, htmlSample.join(newline));
+        const image = f.preview.querySelector('img');
+        f.engine.run = async () => ({ violations: [{ id: 'image-alt', nodes: [{ element: image }] }], incomplete: [] });
+        await check(f);
+        const select = (button, positions) => {
+            button.click();
+            assert.deepEqual(f.cm.positions, positions);
+            assert.deepEqual(f.cm.scrolled, positions);
+            assert.equal(f.document.activeElement, f.wrapper);
+            assert.equal(f.review.matchesSnapshot(), true);
+            assert.equal(f.cm.text, htmlSample.join('\n'));
+            assert.equal(f.requests.length, 2);
+        };
+        for (const index of [1, 0]) {
+            const sheet = openFinding(f, 'linkEmpty');
+            const actions = sheet.querySelectorAll('.review-focus-source');
+            assert.equal(actions.length, 2);
+            assert.notEqual(actions[0].textContent, actions[1].textContent);
+            assert.match(actions[index].textContent, /editorLine\.js 8/);
+            assert.doesNotMatch(sheet.textContent, /contentLine|visualMode/);
+            assert.match(sheet.querySelector('.wj-editor-review__location').textContent, /previewLine/);
+            select(actions[index], index ? [7, 35, 7, 47] : [7, 13, 7, 25]);
+            assert.ok(sheet.hidden);
+        }
+        const sheet = openFinding(f, 'image-alt');
+        assert.equal(sheet.querySelector('details').open, false);
+        select(sheet.querySelector('.wj-editor-review__element .review-focus-source'), [4, 2, 6, 27]);
+        select(f.review.results.querySelector('.wj-editor-review__feature .review-focus-source'), [4, 2, 6, 27]);
+        f.review.results.querySelector('[data-metric="imagesCount"]').click();
+        select(sheet.querySelector('.review-focus-source'), [4, 2, 6, 27]);
+        assert.equal(sheet.hidden, false);
+    });
+}
+
+test('Preview and editor buttons distinguish identical links in all three languages and use separate positions', async t => {
+    for (const language of ['', '_cz', '_en']) {
+        const f = htmlFixture(t);
+        useReviewTranslations(f, language);
+        f.window.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
+        f.window.HTMLDialogElement.prototype.close = function() { this.dispatchEvent(new f.window.Event('close')); };
+        f.window.HTMLElement.prototype.scrollIntoView = () => {};
+        // The serialized preview flattens the three-line image tag to a single line.
+        f.preview.body.prepend(f.preview.createTextNode('\n'.repeat(4)));
+        await check(f);
+        const sheet = openFinding(f, 'linkEmpty');
+        const [first, second] = sheet.querySelectorAll('.wj-editor-review__location');
+        const [a, b] = sheet.querySelectorAll('.review-focus-source');
+        assert.equal(new Set([first, second, a, b].map(button => button.textContent)).size, 4);
+        assert.doesNotMatch(sheet.textContent, /editor\.review\./);
+        assert.ok(b.textContent.startsWith(f.t('editorLine', 8)));
+        assert.ok(second.textContent.startsWith(f.t('previewLine', 10)));
+        second.click();
+        const mark = f.review.panel.querySelector('dialog mark');
+        assert.equal(mark.parentElement.dataset.line, '10');
+        assert.equal(mark.previousSibling.textContent, htmlSample[7].slice(0, 35));
+        assert.equal(f.cm.positions, undefined);
+        f.review.panel.querySelector('dialog button').click();
+        assert.equal(f.document.activeElement, second);
+        b.click();
+        assert.deepEqual(f.cm.positions, [7, 35, 7, 47]);
+    }
+});
+
+test('HTML jumps distinguish an empty H1 from an absent, generated or duplicated heading', async t => {
+    const f = htmlFixture(t, '<h1></h1>');
+    const marked = f.preview.body.innerHTML;
+    await check(f);
+    openFinding(f, 'headingEmpty').querySelector('.review-focus-source').click();
+    assert.deepEqual(f.cm.positions, [0, 0, 0, 4]);
+    for (const body of [marked.repeat(2), region('app-1', marked), region('doc_header', marked), '<p>Missing</p>']) {
+        f.preview.body.innerHTML = body;
+        await check(f);
+        const sheet = openFinding(f, body.includes('<h1') ? 'headingEmpty' : 'headingMain');
+        assert.equal(sheet.querySelector('.review-focus-source'), null);
+        f.review.hideDetail();
+    }
+});
+
+test('Unavailable parser, read-only or inaccessible HTML editor leaves only diagnostics', async t => {
+    const noParser = htmlFixture(t, '<h1></h1>', false);
+    await check(noParser);
+    assert.equal(openFinding(noParser, 'headingEmpty').querySelector('.review-focus-source'), null);
+    assert.ok(noParser.review.sheet.querySelector('code'));
+    const f = htmlFixture(t);
+    await check(f);
+    for (const invalidate of [() => f.ck.readOnly = true, () => f.cm.readOnly = true, () => f.owner.editingMode = 'pageBuilder',
+        () => f.wrapper.hidden = true, () => f.ck.mode = 'wysiwyg', () => f.wrapper.remove()]) {
+        invalidate();
+        const sheet = openFinding(f, 'linkEmpty');
+        assert.equal(sheet.querySelector('.review-focus-source'), null);
+        assert.ok(sheet.querySelector('.wj-editor-review__location'));
+        f.review.hideDetail();
+        f.ck.readOnly = f.cm.readOnly = f.wrapper.hidden = false;
+        f.owner.editingMode = 'html';
+        f.ck.mode = 'source';
+    }
+});
+
+test('A changed CodeMirror value blocks the old action before the snapshot timer runs', async t => {
+    const f = htmlFixture(t);
+    await check(f);
+    const jump = openFinding(f, 'linkEmpty').querySelector('.review-focus-source');
+    f.cm.text = '\n' + f.cm.text;
+    jump.click();
+    assert.equal(f.cm.positions, undefined);
+    assert.ok(jump.disabled && f.review.stale);
+});
+
+test('A delayed content tab cannot redirect a jump to a new editor, document or disallowed target', async t => {
+    for (const change of [
+        f => f.window.codemirror_article = { ...f.cm },
+        f => f.cm.doc = {},
+        f => f.owner.ckEditorInstance = { ...f.ck },
+        f => f.editor.currentJson = { ...f.editor.currentJson },
+        f => f.owner.editingMode = 'pageBuilder',
+        f => f.WJ.hasPermission = () => false,
+        f => f.review.table.hasPermission = () => false,
+        f => f.cm.text += ' ',
+        f => Object.defineProperty(f.wrapper, 'clientHeight', { value: 0 }),
+        f => f.review.hideDetail(),
+        f => f.review.dispose()
+    ]) {
+        const f = htmlFixture(t);
+        await check(f);
+        const tab = f.review.contentTab();
+        tab.classList.remove('active');
+        let frame;
+        f.window.requestAnimationFrame = callback => { frame = callback; return 1; };
+        f.window.cancelAnimationFrame = () => { frame = null; };
+        openFinding(f, 'linkEmpty').querySelector('.review-focus-source').click();
+        tab.classList.add('active');
+        f.$(tab).trigger('shown.bs.tab');
+        assert.ok(frame);
+        change(f);
+        const focus = f.document.activeElement;
+        frame?.();
+        assert.equal(f.cm.positions, undefined, String(change));
+        assert.equal(f.document.activeElement, focus, String(change));
+    }
+});
+
+test('HTML phrases and long sentences label the block tag and never use plain text offsets', async t => {
+    const f = htmlFixture(t, '<p class="intro">Žltý &amp; <strong>oranžový</strong> ' + 'word '.repeat(27) + 'end.</p>');
+    f.review.phrase.value = 'oranžový';
+    await check(f);
+    for (const id of ['longSentences', 'phraseCount']) {
+        f.review.results.querySelector('[data-metric="' + id + '"]').click();
+        const action = f.review.sheet.querySelector('.review-focus-source');
+        assert.match(action.textContent, /blockLine/);
+        action.click();
+        assert.deepEqual(f.cm.positions, [0, 0, 0, 17]);
+        f.review.hideDetail();
+    }
 });
 
 test('HTML mode explains the visual editor before activation and duplicated content markers lose their targets', async t => {
