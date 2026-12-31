@@ -45,6 +45,14 @@ function manualReasons(node) {
     return [node.any, node.all, node.none].flat().map(check => check?.message).filter(Boolean).join('\n');
 }
 
+function canonicalHint(edit, fragment) {
+    const labels = edit ? [edit.tab.textContent.trim(), edit.label] : [];
+    if (!fragment) return t(edit ? 'hint.canonicalField' : 'hint.canonicalInvalid', ...labels);
+    // Insert the literal URL after translation so that e.g. $& or {1} cannot be interpreted as placeholders.
+    return t(edit ? 'hint.canonicalFieldFragment' : 'hint.canonicalFragment', ...labels, '#…')
+        .replace('#…', () => fragment);
+}
+
 /** Keep the guidance separate from the measured value, including for checks shared with the search preview. */
 function seoDetail(id, status, message, params, elementCount) {
     // Robots directives can be intentional. Only the editor can confirm the desired setting.
@@ -90,7 +98,7 @@ function seoDetail(id, status, message, params, elementCount) {
 }
 
 /** Keep only display data and exact locations. No event handler should retain the preview document. */
-export function reviewResults(seo, axe, locations, sources, canEdit) {
+export function reviewResults(seo, axe, locations, sources, primaryAction) {
     const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
     let headerWarning;
     function position(element) {
@@ -169,7 +177,8 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
             continue;
         }
         const key = id === 'linkEmptyUnnamed' ? 'linkEmpty' : id;
-        const message = t('seo.' + id, ...params);
+        const fragment = id === 'canonicalInvalid' && params[0];
+        const message = fragment ? t('seo.canonicalFragment') : t('seo.' + id, ...params);
         const targets = elements.map(element => target(element));
         let item = grouped.get(key);
         if (!item) {
@@ -185,6 +194,12 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
             item.field = field;
             item.seo = true;
             item.detail = seoDetail(key, status, message, params, elements.length);
+            if (id === 'canonicalInvalid') {
+                const edit = field === 'canonical' && primaryAction(field);
+                item.detail.recommendation = canonicalHint(edit, fragment);
+                if (edit) item.hint = item.detail.recommendation;
+                else item.field = 'template';
+            }
             if (item.wcag) item.detail.label = 'WCAG 2.2 · SEO · ' + message;
             if (id.startsWith('title') || id.startsWith('description')) metadata.push(item);
             if (id === 'headingMain') {
@@ -213,14 +228,14 @@ export function reviewResults(seo, axe, locations, sources, canEdit) {
         return item.seo ? 2 : 3;
     };
     for (const item of error) {
-        item.editable = item.targets.some(n => n.source) || (item.field === 'title' && canEdit('title'));
+        item.editable = item.targets.some(n => n.source) || item.field === 'canonical' || (item.field === 'title' && !!primaryAction('title'));
         item.offset = item.targets.reduce((first, n) => Math.min(first, n.location?.startOffset ?? Infinity), Infinity);
     }
     error.sort((a, b) => rank(a) - rank(b) || Number(b.editable) - Number(a.editable) || a.offset - b.offset);
     const first = error[0];
     if (first && !first.hint) {
         const id = first.id === 'titleMissing' ? 'document-title' : first.id;
-        first.hint = first.wcag ? first.detail.recommendation : translatedOr('hint.' + id, t('findingHint'));
+        first.hint = first.wcag || id === 'canonicalInvalid' ? first.detail.recommendation : translatedOr('hint.' + id, t('findingHint'));
     }
     const count = items => items.reduce((total, item) => total + item.count, 0);
     return {

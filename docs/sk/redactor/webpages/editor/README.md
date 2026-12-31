@@ -50,6 +50,10 @@ V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odpor
 
 Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú kartu editora. Kurzor sa presunie do pôvodného poľa, ktoré sa krátko zvýrazní modrou farbou. Panel ostane otvorený. Dostupné polia závisia od šablóny a vašich oprávnení.
 
+Ak chybná kanonická adresa pochádza z poľa **Kanonická URL adresa**, kliknite v detaile nálezu na **Upraviť kanonickú adresu**. Na karte **Voliteľné polia** sa zvýrazní pole s pôvodnou hodnotou. Napríklad v adrese `/clovek/#uvod` odstráňte `#uvod` vrátane znaku `#` a kliknite na **Skontrolovať znova**. Ak chcete použiť adresu samotnej stránky, môžete pole nechať prázdne.
+
+Ak pole nemôžete upraviť alebo nie je jasné, odkiaľ adresa pochádza, tlačidlo sa nezobrazí. V detaile nálezu nájdete ukážku z **HTML náhľadu**, ktorú môžete poslať správcovi stránky.
+
 ### Kľúčové frázy
 
 V spodnej časti panela otvorte **Kľúčové frázy** a zadajte výrazy oddelené čiarkou, napríklad `nevidiaci, internet pre nevidiacich, digitálna prístupnosť`. Každá fráza môže mať najviac 100 znakov a musí obsahovať aspoň jedno písmeno alebo číslicu. Prázdne položky, nadbytočné medzery a opakovania sa vynechajú. Ak pole necháte prázdne, ostatné kontroly prebehnú ako zvyčajne.

@@ -664,6 +664,200 @@ test('Canonical URLs reject blank, non-web and fragmented values', t => {
     assert.ok(f.analyze().issues.some(x => x.id === 'canonicalDuplicate'));
 });
 
+test('Canonical attribution compares the entire Ninja override on the public destination domain', t => {
+    const f = fixture(t);
+    const link = f.preview.createElement('link');
+    link.rel = 'canonical';
+    f.preview.head.append(link);
+    const pageUrl = 'https://moved.test:8443/new/';
+    const path = '/clovek/?a=1&b=2#úvod';
+    link.href = 'https://moved.test:8443' + path;
+    const issue = fieldQ => f.analyze({ pageUrl, fieldQ }).issues.find(i => i.id === 'canonicalInvalid');
+    for (const value of [path, link.getAttribute('href')]) {
+        assert.equal(issue(value).field, 'canonical');
+        assert.equal(issue(value).params[0], '#úvod');
+    }
+    for (const value of [undefined, '', '#úvod', 42, 'https://public.test' + path, 'https://moved.test' + path,
+        'http://moved.test:8443' + path, '/other/?a=1&b=2#úvod', '/clovek/?a=1#úvod', path + '2', '/clovek/#úvod']) {
+        assert.equal(issue(value).field, 'template', String(value));
+    }
+    link.href = '#úvod';
+    assert.equal(issue('#úvod').field, 'template');
+});
+
+function canonicalFixture(t, value = 'https://public.test/clovek/#uvod') {
+    const f = fixture(t);
+    f.editor.add({ name: 'fieldQ' });
+    const q = addField(f, 'fieldQ', 'Kanonická URL adresa', 'link');
+    q.tab.textContent = 'Voliteľné polia';
+    const picker = f.document.createElement('button');
+    picker.type = 'button';
+    q.control.after(picker);
+    picker.onclick = () => assert.fail('Unexpected file picker');
+    f.editor.set('fieldQ', value);
+    const link = f.preview.createElement('link');
+    link.rel = 'canonical';
+    link.href = value.startsWith('/') ? 'https://public.test' + value : value;
+    f.preview.head.append(link);
+    f.window.requestAnimationFrame = callback => callback();
+    q.field.scrollIntoView = () => {};
+    q.control.getClientRects = () => [{}];
+    q.tab.onclick = () => {
+        q.pane.classList.add('active');
+        f.$(q.tab).trigger('shown.bs.tab');
+    };
+    return { ...f, q, link };
+}
+
+test('The priority card and detail focus the unchanged canonical input, then a correction removes one error', async t => {
+    const f = canonicalFixture(t);
+    await check(f);
+    const card = f.review.results.querySelector('.wj-editor-review__feature[data-rule=canonicalInvalid]');
+    assert.equal(f.review.counts.error, 1);
+    assert.match(card.textContent, /#uvod/);
+    assert.doesNotMatch(card.textContent, /generated|template/);
+    const edit = card.querySelector('button[data-field=fieldQ]');
+    assert.equal(edit.textContent, f.t('editCanonical'));
+    assert.match(edit.getAttribute('aria-label'), /editCanonical.*Kanonická URL adresa.*Voliteľné polia/);
+    edit.click();
+    assert.equal(f.document.activeElement, f.q.control);
+    assert.ok(f.q.field.classList.contains('wj-review-highlight'));
+    f.q.pane.classList.remove('active');
+    const sheet = openFinding(f, 'canonicalInvalid');
+    assert.equal(sheet.querySelector('code').textContent, f.link.outerHTML);
+    assert.ok(sheet.querySelector('.wj-editor-review__location'));
+    assert.doesNotMatch(sheet.textContent, /template|recommend.canonical.js/);
+    sheet.querySelector('[data-field=fieldQ]').click();
+    assert.equal(f.document.activeElement, f.q.control);
+    assert.equal(f.q.control.value, 'https://public.test/clovek/#uvod');
+    for (const value of ['https://public.test/clovek/', '']) {
+        f.editor.set('fieldQ', value);
+        f.link.href = value || previewResponse.virtualPath;
+        await check(f);
+        assert.equal(f.review.counts.error, 0);
+        assert.ok(f.review.results.querySelector('[data-rule=canonicalPresent]'));
+        assert.equal(f.review.results.querySelector('[data-field=fieldQ]'), null);
+    }
+});
+
+test('A regular canonical row explains the actual fragment as text and preserves a relative override', async t => {
+    const value = '/clovek/#úvod<b>text</b>$&{1}';
+    const f = canonicalFixture(t, value);
+    const messages = new Map(Array.from(read('../../../../WEB-INF/classes/text-webjet9.properties')
+        .matchAll(/^(editor\.review\..+?\.js)=(.+)$/gm), ([, key, text]) => [key, text]));
+    // WJ.translate uses replacement strings and then clears unused parameters.
+    f.WJ.translate = (key, ...params) => params.reduce((text, param, index) =>
+        text.replaceAll('{' + (index + 1) + '}', param), messages.get(key) || key).replace(/\{\d+\}/g, '');
+    f.engine.run = async () => ({ incomplete: [], violations: [{ id: 'frame-title', impact: 'serious', nodes: [] }] });
+    await check(f);
+    const row = f.review.results.querySelector('button[data-rule=canonicalInvalid]');
+    const sheet = openFinding(f, 'canonicalInvalid');
+    for (const element of [row, sheet]) {
+        assert.match(element.textContent, /Kanonická adresa obsahuje/);
+        assert.match(element.textContent, /Voliteľné polia.*Kanonická URL adresa.*odstráňte/);
+        assert.ok(element.textContent.includes(value.slice(value.indexOf('#'))));
+        assert.doesNotMatch(element.textContent, /šablón|vývojár/i);
+        assert.equal(element.querySelector('b'), null);
+    }
+    sheet.querySelector('[data-field=fieldQ]').click();
+    assert.equal(f.document.activeElement, f.q.control);
+    assert.equal(f.q.control.value, value);
+});
+
+test('Unavailable, repurposed or unrelated Q fields keep the template fallback and preview location', async t => {
+    const f = canonicalFixture(t);
+    const definition = f.editor.currentJson.editorFields.fieldsDefinition[0];
+    const label = f.q.field.querySelector('label');
+    for (const [object, key, value] of [[f.q.control, 'readOnly', true], [f.q.control, 'disabled', true],
+        [f.q.tab, 'hidden', true], [f.q.tab, 'disabled', true], [definition, 'disabled', true],
+        [definition, 'type', 'image'], [f.q.field, 'hidden', true], [f.link, 'href', 'https://other.test/clovek/#uvod']]) {
+        const original = object[key];
+        object[key] = value;
+        await check(f);
+        assert.equal(f.review.results.querySelector('[data-field=fieldQ]'), null, key);
+        const sheet = openFinding(f, 'canonicalInvalid');
+        assert.equal(sheet.querySelector('[data-field]'), null, key);
+        assert.match(sheet.textContent, /template/);
+        assert.ok(sheet.querySelector('.wj-editor-review__location'));
+        f.review.hideDetail();
+        object[key] = original;
+    }
+    definition.label = label.textContent = 'Product URL';
+    await check(f);
+    assert.equal(f.review.results.querySelector('[data-field=fieldQ]'), null);
+    f.editor.currentJson.fieldQ = f.editor.get('fieldQ');
+    f.editor.clear('fieldQ');
+    await check(f);
+    assert.equal(openFinding(f, 'canonicalInvalid').querySelector('[data-field]'), null);
+});
+
+test('A stale canonical detail asks for a recheck without claiming the input is inaccessible', async t => {
+    const f = canonicalFixture(t);
+    await check(f);
+    f.editor.set('fieldQ', '/corrected/');
+    f.review.markStale();
+    assert.ok(f.review.results.querySelector('[data-field=fieldQ]').disabled);
+    const sheet = openFinding(f, 'canonicalInvalid');
+    assert.equal(sheet.querySelector('[data-field]'), null);
+    assert.match(sheet.textContent, /stale/);
+    assert.doesNotMatch(sheet.textContent, /unavailable/);
+});
+
+test('Old canonical actions reject changes, revoked access and replaced controls even during tab activation', async t => {
+    const f = canonicalFixture(t);
+    await check(f);
+    const action = f.review.results.querySelector('[data-field=fieldQ]');
+    const original = f.q.control.value;
+    f.editor.set('fieldQ', '/other/');
+    action.click();
+    assert.ok(!f.q.pane.classList.contains('active'));
+    f.editor.set('fieldQ', original);
+    await check(f);
+    const edit = openFinding(f, 'canonicalInvalid').querySelector('[data-field=fieldQ]');
+    f.q.control.readOnly = true;
+    edit.click();
+    assert.ok(!f.q.pane.classList.contains('active'));
+    f.q.control.readOnly = false;
+    const activate = f.q.tab.onclick;
+    f.q.tab.onclick = () => {
+        const clone = f.q.control.cloneNode();
+        clone.getClientRects = () => [{}];
+        f.q.control.replaceWith(clone);
+        activate();
+    };
+    f.review.results.querySelector('[data-field=fieldQ]').click();
+    assert.ok(!f.q.field.classList.contains('wj-review-highlight'));
+    assert.match(f.review.status.textContent, /unavailable/);
+});
+
+test('Missing, duplicate, empty and malformed canonical links keep distinct diagnostics', async t => {
+    const f = canonicalFixture(t);
+    f.link.remove();
+    await check(f);
+    assert.ok(f.review.results.querySelector('[data-section=seo] [data-rule=canonicalMissing]'));
+    assert.equal(openFinding(f, 'canonicalMissing').querySelector('[data-field]'), null);
+    f.review.hideDetail();
+    const copy = f.link.cloneNode();
+    f.preview.head.append(f.link, copy);
+    await check(f);
+    const duplicate = openFinding(f, 'canonicalDuplicate');
+    assert.equal(f.review.counts.error, 1);
+    assert.equal(duplicate.querySelectorAll('.wj-editor-review__location').length, 2);
+    assert.equal(duplicate.querySelector('[data-field]'), null);
+    f.review.hideDetail();
+    copy.remove();
+    for (const href of ['', 'mailto:team@example.org', 'https://[bad/']) {
+        f.link.href = href;
+        f.editor.set('fieldQ', href);
+        await check(f);
+        assert.equal(f.review.counts.error, 1);
+        const sheet = openFinding(f, 'canonicalInvalid');
+        assert.doesNotMatch(sheet.textContent, /canonicalFragment|#/);
+        assert.equal(!!sheet.querySelector('[data-field=fieldQ]'), href.startsWith('https'));
+        f.review.hideDetail();
+    }
+});
+
 test('SEO analyzes the page article rather than navigation, footer or an empty perex-image paragraph', t => {
     const f = fixture(t, '<header><p>Navigation</p><a href="#">Menu</a></header><article><h1>Webové stránky</h1><p><img alt="" src="photo.png"></p><p data-wj-review-node="0">Webové stránky pomáhajú.</p></article><footer><h5>Footer</h5><p>Footer text</p></footer>');
     const result = f.analyze({ keyphrase: 'webové stránky' });
@@ -1165,7 +1359,7 @@ function addField(f, name, label, type = 'text') {
     pane.style.display = 'none';
     const field = f.editor.field(name).node();
     field.querySelector('label').textContent = label;
-    if (name === 'fieldR' || name === 'fieldS') {
+    if (['fieldQ', 'fieldR', 'fieldS'].includes(name)) {
         (f.editor.currentJson.editorFields.fieldsDefinition ??= []).push({ key: name.at(-1), label, type });
     }
     pane.append(field);

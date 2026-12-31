@@ -20,16 +20,21 @@ export function reviewField(editor, modal, name) {
     if (!available(tab, modal)) return null;
     const label = field.querySelector('label')?.firstChild?.textContent.trim();
     if (!label) return null;
-    if (name === 'fieldR' || name === 'fieldS') {
-        // Ninja defaults declare the semantic role in the configured label. R/S alone are arbitrary.
+    if (['fieldQ', 'fieldR', 'fieldS'].includes(name)) {
+        // Ninja defaults declare the semantic role in the configured label. The field key alone is arbitrary.
         const definition = editor.currentJson?.editorFields?.fieldsDefinition?.find(item =>
             (item.customPrefix || 'field') + String(item.key).toUpperCase() === name);
-        const role = name === 'fieldR' ? /\bog:title\b/i : /\bog:description\b/i;
-        if (!definition || definition.disabled || !['text', 'textarea'].includes(definition.type) ||
-            definition.label?.trim() !== label || !role.test(label)) return null;
+        if (!definition || definition.disabled || definition.label?.trim() !== label) return null;
+        if (name === 'fieldQ') {
+            if (definition.type !== 'link' || !/^(Kanonická URL adresa|Canonical URL)$/i.test(label)) return null;
+        } else {
+            const role = name === 'fieldR' ? /\bog:title\b/i : /\bog:description\b/i;
+            if (!['text', 'textarea'].includes(definition.type) || !role.test(label)) return null;
+        }
     }
     const input = field.querySelector('input:checked') || field.querySelector('input:not([type=hidden]),textarea,select');
     if (!input || input.matches(':disabled,[readonly],[aria-disabled="true"]')) return null;
+    if (name === 'fieldQ' && !input.matches('input[type=text],input:not([type])')) return null;
     if (['fieldR', 'fieldS'].includes(name) && !input.matches('input[type=text],input:not([type]),textarea')) return null;
     const control = input.closest('.bootstrap-select')?.querySelector('button.dropdown-toggle') || input;
     if (!available(control, modal, pane)) return null;
@@ -82,6 +87,11 @@ export function reviewActions(editor, modal, field, snapshot, snippet) {
             if (matchesAnnotation(snapshot.htmlData, description)) add(get('htmlData'), t('editPerex'));
             // Creating an override is never a shortcut for editing the rendered text.
             if (!hasSeo) add(seo, t('createDescription'), true);
+        }
+    } else if (field === 'canonical') {
+        const target = get('fieldQ');
+        if (target && target.control === snapshot.canonicalControl && target.control.value === snapshot.fieldQ) {
+            add(target, t('editCanonical'));
         }
     } else if (field === 'searchable' || field === 'followLinks') add(get(field), t('settings'));
     return actions;

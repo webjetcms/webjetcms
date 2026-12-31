@@ -1,7 +1,7 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
 import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
 import { reviewResults, reviewText as t } from './review-results';
-import { reviewActions } from './review-fields';
+import { reviewActions, reviewField } from './review-fields';
 
 const part = (name, tag = 'div', text) => node(tag, 'wj-editor-review__' + name, text);
 // Keep the supported WCAG levels aligned with src/test/webapp/helpers/a11yhelper.js.
@@ -252,10 +252,7 @@ export class EditorReview {
         this.toggleButton.setAttribute('aria-expanded', 'false');
         dialogButtons.prepend(this.toggleButton);
         this.timer = window.setInterval(() => {
-            if (!this.panel.hidden && this.lastSnapshot && !this.busy) {
-                try { if (JSON.stringify(reviewSnapshot(this.editor)) !== this.lastSnapshot) this.markStale(); }
-                catch (error) { this.markStale(); }
-            }
+            if (!this.panel.hidden && this.lastSnapshot && !this.busy && !this.matchesSnapshot()) this.markStale();
         }, 2000);
     }
 
@@ -382,13 +379,18 @@ export class EditorReview {
         }
     }
 
+    matchesSnapshot() {
+        try { return JSON.stringify(reviewSnapshot(this.editor)) === this.lastSnapshot; }
+        catch (error) { return false; }
+    }
+
     markStale() {
         if ((!this.lastSnapshot && !this.busy) || (this.stale && !this.busy)) return;
         this.clearPhraseHighlight?.();
         this.stale = true;
         if (this.empty) this.empty.hidden = true;
         this.setStatus('stale', 'alert-triangle');
-        this.panel.querySelectorAll('.review-focus-source, .wj-editor-review__match .wj-editor-review__location').forEach(button => button.disabled = true);
+        this.panel.querySelectorAll('.review-focus-source, [data-field="fieldQ"], .wj-editor-review__match .wj-editor-review__location').forEach(button => button.disabled = true);
         this.panel.classList.add('is-stale');
     }
 
@@ -484,6 +486,7 @@ export class EditorReview {
             if (options.wjeditor?.editingMode === 'pageBuilder') await this.waitForPageBuilder(options.wjeditor);
             if (generation !== this.generation) return;
             const snapshot = reviewSnapshot(this.editor);
+            const canonicalControl = snapshot.fieldQ && reviewField(this.editor, this.modal, 'fieldQ')?.control;
             if (typeof snapshot.data !== 'string') throw new Error('Editor content could not be read');
             const serialized = JSON.stringify(snapshot);
             const phrase = this.phrase.value;
@@ -511,7 +514,7 @@ export class EditorReview {
             const locations = reviewLocations(doc, previewSource, parser, injectedBase);
             let seo = null;
             try {
-                seo = analyzeSeo(doc, { pageUrl, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '',
+                seo = analyzeSeo(doc, { pageUrl, fieldQ: snapshot.fieldQ, keyphrase: phrase, robotsHeader: headers?.['X-Robots-Tag'] || '',
                     headersChecked: !!headers && typeof headers === 'object' && !headers.error && !headers.Location });
             } catch (error) { console.warn('Editor SEO review failed', error); }
             let accessibility = null;
@@ -533,8 +536,8 @@ export class EditorReview {
                 return;
             }
             this.previewSource = previewSource;
-            const { docId, tempId, title, fieldR, fieldS, htmlData } = snapshot;
-            this.snapshot = { docId, tempId, title, fieldR, fieldS, htmlData };
+            const { docId, tempId, title, fieldQ, fieldR, fieldS, htmlData } = snapshot;
+            this.snapshot = { docId, tempId, title, fieldQ, canonicalControl, fieldR, fieldS, htmlData };
             this.snippet = seo?.snippet;
             this.lastSnapshot = serialized;
             this.stale = false;
@@ -659,7 +662,7 @@ export class EditorReview {
     }
 
     render(seo, accessibility, locations, sources = new Map()) {
-        const result = reviewResults(seo, accessibility, locations, sources, field => this.actions(field).length > 0);
+        const result = reviewResults(seo, accessibility, locations, sources, field => this.primaryAction(field));
         const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headerWarning } = result;
         this.counts = counts;
         this.partial = wcagFailed || seoFailed || !!headerWarning;
@@ -881,6 +884,7 @@ export class EditorReview {
             help.href = url.href; help.target = '_blank'; help.rel = 'noopener noreferrer';
             content.append(help);
         }
+        if (item.field === 'canonical' && this.stale) return;
         if (item.field && item.field !== 'template') {
             const actions = this.actions(item.field);
             if (!actions.length) content.append(part('hint', 'p', t('unavailable')));
@@ -961,6 +965,7 @@ export class EditorReview {
     }
 
     actions(field) {
+        if (field === 'canonical' && this.stale) return [];
         return reviewActions(this.editor, this.modal, field, this.snapshot || {}, this.snippet || {});
     }
 
@@ -979,6 +984,7 @@ export class EditorReview {
     focusField(field, name, trigger) {
         this.cancelFocus();
         const resolve = () => {
+            if (field === 'canonical' && (this.busy || !trigger.isConnected || !this.matchesSnapshot())) return null;
             if (this.snapshot?.docId !== this.editor.currentJson?.docId ||
                 (this.editor.fields().includes('tempId') && this.snapshot.tempId !== this.editor.get('tempId'))) return null;
             return this.actions(field).find(target => target.name === name);

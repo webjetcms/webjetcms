@@ -153,17 +153,28 @@ function readableText(element) {
     return clean(readableBlocks(element).map(block => block.text).join(' '));
 }
 
+// Ninja keeps HTTP overrides and prefixes root paths with the destination domain.
+// Compare the actual attribute, including the query and fragment, before URL normalization.
+function matchesCanonical(fieldQ, href, pageUrl) {
+    if (typeof fieldQ !== 'string' || !fieldQ.includes('/')) return false;
+    if (/^http/i.test(fieldQ)) return href === fieldQ;
+    if (!fieldQ.startsWith('/') || fieldQ.startsWith('//')) return false;
+    const page = httpUrl(pageUrl);
+    return href === fieldQ || (page && href === page.origin + fieldQ);
+}
+
 /**
  * Checks rendered metadata and main content without crawling URLs or changing the document.
  * @param {Document} doc - Rendered unsaved preview.
  * @param {Object} [options={}] - Public page context; length ranges are editorial guidance.
  * @param {string} [options.pageUrl] - Public page URL used to resolve links and the search snippet.
+ * @param {string} [options.fieldQ] - Canonical override from the same unsaved preview.
  * @param {string} [options.keyphrase=''] - Optional comma-separated phrases, matched by whole words.
  * @param {string} [options.robotsHeader=''] - X-Robots-Tag for the public page, not the preview route.
  * @param {boolean} [options.headersChecked=false] - Whether response-header directives were checked successfully.
  * @returns {{issues: Object[], snippet: Object, metrics: Object}} Translation keys, source elements and descriptive metrics.
  */
-export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', headersChecked = false } = {}) {
+export function analyzeSeo(doc, { pageUrl, fieldQ, keyphrase = '', robotsHeader = '', headersChecked = false } = {}) {
     const issues = [];
     const add = (id, status, params = [], elements = [], field = null) => issues.push({ id, status, params, elements, field });
     const titles = [...doc.querySelectorAll('head > title')];
@@ -209,10 +220,14 @@ export function analyzeSeo(doc, { pageUrl, keyphrase = '', robotsHeader = '', he
     if (!canonical.length) add('canonicalMissing', 'review', [], canonical, 'template');
     else if (canonical.length > 1) add('canonicalDuplicate', 'error', [canonical.length], canonical, 'template');
     else {
-        const raw = clean(canonical[0].getAttribute('href'));
+        const href = canonical[0].getAttribute('href') || '';
+        const raw = clean(href);
         const url = raw && httpUrl(raw, base);
-        if (!url || url.hash) add('canonicalInvalid', 'error', [], canonical, 'template');
-        else add('canonicalPresent', 'pass', [url.href]);
+        if (!url || url.hash) {
+            const field = matchesCanonical(fieldQ, href, pageUrl) ? 'canonical' : 'template';
+            const fragment = url?.hash ? href.slice(href.indexOf('#')) : '';
+            add('canonicalInvalid', 'error', [fragment], canonical, field);
+        } else add('canonicalPresent', 'pass', [url.href]);
     }
 
     const robots = [...doc.querySelectorAll('meta[name="robots" i],meta[name="googlebot" i]')];
