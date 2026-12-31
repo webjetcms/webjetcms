@@ -34,6 +34,7 @@ import sk.iway.iwcm.stat.SessionDetails;
 import sk.iway.iwcm.stat.SessionHolder;
 import sk.iway.iwcm.system.ntlm.AuthenticationFilter;
 import sk.iway.iwcm.system.spring.events.WebjetEvent;
+import sk.iway.iwcm.users.UserChangePasswordService;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UsersDB;
 
@@ -169,6 +170,9 @@ public class DashboardListener {
                 String message = prop.getText("overview.useAmazonSES.deprecated");
                 model.addAttribute("amazonSesWarningText", message);
             }
+
+            model.addAttribute("showPasswordResetWarning", user.isEnabledItem("menuConfig")
+                    && !UserChangePasswordService.isAdminPasswordResetAvailable(request));
 
             boolean show2FARecommendation = false;
             if (Constants.getBoolean("2factorAuthEnabled")) {

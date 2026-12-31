@@ -150,16 +150,15 @@ public class AdminLogonController {
 
             Adminlog.add(Adminlog.TYPE_USER_CHANGE_PASSWORD, user.getUserId(), "UsrLogonAction - user (" + user.getLogin() + ") successfully changed password", -1, -1);
 
-            //During password change action, user is obtained via login, not via session
+            // Only a forced password change continues the pending login.
             if(Tools.isEmpty(changePasswordAuth) == true) {
                 session.removeAttribute(Constants.USER_KEY+"_changepassword");
+                String twoFaRedirect = set2FaAuthForm(user, request);
+                if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
                 LogonTools.setUserToSession(session, user);
             }
 
-            this.determineLanguage(session, request, response);
-            this.determineDefaultWebPagesDirectory(user, session);
-            this.checkForNewHelp(session, user);
-            determineRootWebPageDirectory(session, user);
+            initializeAdminContext(user, request, response);
 
             if (Tools.isNotEmpty(changePasswordAuth)) {
                 // Delete admin log - so change password action will no longer be available
@@ -259,7 +258,7 @@ public class AdminLogonController {
 
         Prop prop = Prop.getInstance(request.getServletContext(), request);
 
-        String twoFaRedirect = verify2FaKey(request);
+        String twoFaRedirect = verify2FaKey(request, response);
         if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
 
         if (Tools.isEmpty(userForm.getUsername()) || Tools.isEmpty(userForm.getPassword())) {
@@ -278,12 +277,8 @@ public class AdminLogonController {
             return LOGON_FORM;
         }
 
-        // Save our logged-in userForm in the session
         user.setLoginName(userForm.getUsername());
         user.setValid(true);
-
-        // pouzivatel je prihlaseny
-        LogonTools.setUserToSession(session, user);
 
         if (!(Password.checkPassword(true, userForm.getPassword(), user.isAdmin(), user.getUserId(), session, null))) {
             // ma slabe heslo
@@ -295,16 +290,18 @@ public class AdminLogonController {
             return CHANGE_PASSWORD_FORM;
         }
 
-		twoFaRedirect = set2FaAuthForm(user, request);
+        twoFaRedirect = set2FaAuthForm(user, request);
         if (Tools.isNotEmpty(twoFaRedirect)) return twoFaRedirect;
 
-
-        this.determineLanguage(session, request, response);
-        this.determineDefaultWebPagesDirectory(user, session);
-        this.checkForNewHelp(session, user);
-        determineRootWebPageDirectory(session, user);
+        // Publish the identity to the session and Spring only after all required checks.
+        LogonTools.setUserToSession(session, user);
+        initializeAdminContext(user, request, response);
         StatDB.addAdmin(request);
 
+        return getAfterLogonRedirect(session);
+    }
+
+    private static String getAfterLogonRedirect(HttpSession session) {
         String adminAfterLogonRedirect = (String)session.getAttribute("adminAfterLogonRedirect");
         if (Tools.isNotEmpty(adminAfterLogonRedirect)) {
             if (adminAfterLogonRedirect.startsWith("/admin/v9/") || adminAfterLogonRedirect.startsWith("/admin/approve") ||
@@ -317,10 +314,17 @@ public class AdminLogonController {
         return "redirect:/admin/v9/";
     }
 
-
+    private void initializeAdminContext(Identity user, HttpServletRequest request, HttpServletResponse response) {
+        HttpSession session = request.getSession();
+        determineLanguage(session, request, response);
+        determineDefaultWebPagesDirectory(user, session);
+        checkForNewHelp(session, user);
+        determineRootWebPageDirectory(session, user);
+    }
 
     private void determineLanguage(HttpSession session, HttpServletRequest request, HttpServletResponse response) {
         String lng = ResponseUtils.filter(request.getParameter("language"));
+        if (Tools.isEmpty(lng)) lng = ResponseUtils.filter((String) session.getAttribute(Prop.SESSION_I18N_PROP_LNG));
         if (Tools.isEmpty(lng)) lng = Constants.getString("defaultLanguage");
         PageLng.setUserLng(request, response, lng);
         session.setAttribute(Prop.SESSION_I18N_PROP_LNG, lng);
@@ -447,9 +451,10 @@ public class AdminLogonController {
      * Overi odoslanu hodnotu 2FA cisla, ak je nespravna vrati linku na formular, inak presmerovanie do administracie
      * Vrati NULL ak 2FA nie je aktivovana
      * @param request
+     * @param response
      * @return
      */
-    private static String verify2FaKey(HttpServletRequest request) {
+    private String verify2FaKey(HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
         //ocakava sa token
         String generatedToken = (String)session.getAttribute("token");
@@ -492,6 +497,8 @@ public class AdminLogonController {
                     new SimpleQuery().execute("UPDATE users SET mobile_device = ? WHERE user_id = ?", token, sessionUserAfterToken.getUserId());
                     sessionUserAfterToken.setMobileDevice(currentCode);
                 }
+                initializeAdminContext(sessionUserAfterToken, request, response);
+                return getAfterLogonRedirect(session);
             }
 
             return "redirect:/admin/v9/";

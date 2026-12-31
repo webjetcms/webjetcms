@@ -1,6 +1,7 @@
 package sk.iway.iwcm.users;
 
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,13 +23,13 @@ import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SpamProtection;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
+import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsEntity;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsRepository;
 import sk.iway.iwcm.components.users.userdetail.UserDetailsService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
-import sk.iway.iwcm.doc.DocDB;
 import sk.iway.iwcm.helpers.MailHelper;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.logon.UserForm;
@@ -83,6 +84,13 @@ public class UserChangePasswordService {
 			}
 		}
 
+        String baseHref = getPasswordResetBaseHref(request);
+        if (baseHref == null) {
+            Logger.error(UserChangePasswordService.class, "Invalid password reset URL or domain. Check httpServerName, multiDomainAdminHost, root domains, license domains and passwordResetAllowedHosts.");
+            if (request != null) request.setAttribute("passResultEmail", "@");
+            return false;
+        }
+
         List<UserDetailsEntity> suitableUsers = getAllSuitableLogins(login, isAdminSection(request));
 
         //Is there suitable user?
@@ -101,13 +109,22 @@ public class UserChangePasswordService {
         } else {
             //Its ok send email
             try{
-                sendPasswordEmail(request, suitableUsers);
+                sendPasswordEmail(request, suitableUsers, baseHref);
                 return true;
             } catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
         }
 
         return false;
 	}
+
+    static String getPasswordResetBaseHref(HttpServletRequest request) {
+        return UserTools.getTrustedBaseHref(request, isAdminSection(request));
+    }
+
+    /** The dashboard request does not carry the login form's admin-section attribute. */
+    public static boolean isAdminPasswordResetAvailable(HttpServletRequest request) {
+        return Tools.isNotEmpty(Constants.getString("sendPasswordMethod")) || UserTools.getTrustedBaseHref(request, true) != null;
+    }
 
     private static boolean isAdminSection(HttpServletRequest request) {
         if(request == null) return false;
@@ -176,14 +193,15 @@ public class UserChangePasswordService {
      *
      * @param request
      * @param users
+     * @param baseHref trusted base URL for all links in this message
      * @throws Exception
      */
-    private static void sendPasswordEmail(HttpServletRequest request, List<UserDetailsEntity> users) throws Exception {
+    private static void sendPasswordEmail(HttpServletRequest request, List<UserDetailsEntity> users, String baseHref) throws Exception {
         UserDetailsEntity newestUser = users.get(0);
 
 		Prop prop = Prop.getInstance(Constants.getServletContext(), request);
 		//if we are able to decrypt his/her original password
-		String subject = prop.getText("logon.mail.lost_password") + " " + Tools.getBaseHref(request);
+		String subject = prop.getText("logon.mail.lost_password") + " " + baseHref;
 		if (!Constants.getBoolean("passwordUseHash"))
 		{
 			String text;
@@ -211,7 +229,7 @@ public class UserChangePasswordService {
 
             String currentLng = (request != null) ? Prop.getLng(request, false) : Constants.getString("defaultLanguage");
 
-			pageUrl = Tools.getBaseHref(request) + pageUrl + "?language=" + currentLng + "&login="+loginHash+"&auth="+auth;
+			pageUrl = baseHref + pageUrl + "?language=" + currentLng + "&login="+loginHash+"&auth="+auth;
 
             String cancelActionLink = pageUrl + "&act=" + CANCEL_ACTION;
 
@@ -219,7 +237,7 @@ public class UserChangePasswordService {
 			String subjectKey = Tools.getRequestAttribute(request,  "sendPasswordSubjectKey", null);
 			if (subjectKey != null)
 			{
-				subject = prop.getText(subjectKey, Tools.getBaseHref(request), DocDB.getDomain(request));
+				subject = prop.getText(subjectKey, baseHref, URI.create(baseHref).getHost());
 			}
 
 			String fromName = SendMail.getDefaultSenderName("passwordReset", Tools.getRequestAttribute(request, "sendPasswordFromName", newestUser.getFullName()));
@@ -231,6 +249,7 @@ public class UserChangePasswordService {
 				setFromEmail(fromEmail).
 				setFromName(fromName).
 				addRecipient(newestUser.getEmail()).
+				setBaseHref(baseHref).
 				setSubject(subject).
 				setMessage(text).
 				send();
