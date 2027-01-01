@@ -54,7 +54,7 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>', withParse
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, parseKeyphrases, phraseRange}); }`, context);
     const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, t: reviewText}); }`, context);
+    vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, updatedFinding, t: reviewText}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-targets')}; Object.assign(this, {reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit}); }`, context);
     const source = moduleSource('editor-review')
@@ -633,9 +633,20 @@ test('A matching introduction moves from SEO to passed with a single new verdict
     review.filters.querySelector('[data-filter=seo]').click();
     const count = review.counts.seo;
     openRow(f, 'phraseIntro', 'unmet', 'review');
-    review.hideDetail();
-    review.phrase.value = 'úvod';
+    const old = review.detailTrigger;
+    review.results.scrollTop = 137;
+    review.collapsed.add('manual');
+    f.preview.querySelector('p').textContent = 'Pokus v článku.';
     await check(f);
+    assert.equal(review.sheet.hidden, false);
+    assert.ok(review.header.inert && review.results.inert && review.footer.inert);
+    assert.match(review.sheet.querySelector('[role=status]').textContent, /resolved.*phraseIntro/);
+    assert.ok(review.sheet.querySelector('.wj-editor-review__result.is-pass'));
+    assert.equal(review.results.scrollTop, 137);
+    assert.ok(review.collapsed.has('manual'));
+    assert.equal(old.isConnected, false);
+    review.hideDetail();
+    assert.equal(f.document.activeElement, review.filters.lastChild);
     assert.equal(review.counts.seo, count - 1);
     assert.equal(review.filter, 'seo');
     assert.equal(review.results.querySelectorAll('[data-rule=phraseIntro]').length, 1);
@@ -1183,9 +1194,12 @@ test('Counts without occurrences have no button, chevron or empty sheet, includi
         assert.equal(row.querySelector('i'), null);
     }
     assert.equal(metrics.querySelectorAll('button.review-metric').length, 2);
+    metrics.querySelector('button[data-metric=internal]').click();
     f.review.phrase.value = '';
     f.preview.querySelector('a').remove();
     await check(f);
+    assert.match(f.review.status.textContent, /noOccurrences.*internal/);
+    assert.equal(f.document.activeElement, f.review.results.querySelector('[data-section=metrics] .review-fold'));
     assert.equal(f.review.results.querySelector('button.review-metric'), null);
     assert.equal(f.review.sheet.hidden, true);
 });
@@ -2077,7 +2091,15 @@ test('Zero matches still open a list and only matching phrases expand into highl
     f.review.sheet.querySelector('summary').click();
     assert.equal(f.review.sheet.querySelectorAll('mark').length, 3);
     assert.equal(f.review.sheet.querySelector('div.wj-editor-review__phrase-title .wj-editor-review__occurrences b').textContent, '0');
+    await check(f);
+    assert.equal(f.review.sheet.querySelectorAll('details[open] mark').length, 3);
+    f.preview.querySelector('p').textContent = 'Replacement';
+    await check(f);
+    assert.equal(f.review.sheet.querySelectorAll('.wj-editor-review__places > span').length, 8);
+    assert.equal(f.review.sheet.querySelector('mark,summary,.wj-editor-review__location'), null);
+    assert.doesNotMatch(f.review.sheet.textContent, /resolved/);
     f.review.hideDetail();
+    assert.equal(f.document.activeElement, f.review.results.querySelector('button[data-metric=phraseCount]'));
     f.review.phrase.value = 'absent';
     await check(f);
     f.review.results.querySelector('button[data-metric=phraseCount]').click();
@@ -2275,6 +2297,12 @@ test('Two identical embeds, a hand-written frame and template controls keep sepa
     assert.doesNotMatch(f.review.previewSource, /wj-review/);
     f.review.hideDetail();
     assert.equal(f.document.activeElement, choose);
+    choose.click();
+    await check(f);
+    f.review.hideDetail();
+    const updated = f.review.results.querySelector('.wj-editor-review__feature .wj-editor-review__actions button');
+    assert.notEqual(updated, choose);
+    assert.equal(f.document.activeElement, updated);
     const menu = openFinding(f, 'aria-valid-attr-value');
     assert.equal(menu.querySelectorAll('.wj-editor-review__element .wj-editor-review__place').length, 2);
     assert.match(menu.textContent, /template.*menu.search.*template.*menu.search/);
@@ -2599,4 +2627,171 @@ test('Only an existing, permitted social link editor with the matching URL setti
     f.window.getCkEditorInstance = () => ck;
     bindings[1].frame.replaceWith(bindings[1].frame.cloneNode());
     assert.equal(resolve(), null);
+});
+
+test('Detail rechecks prevent duplicate requests and stale navigation, then retry after failure', async t => {
+    const f = htmlFixture(t, '<a href="#">First</a> <a href="#">Second</a>');
+    const { review, requests, cm } = f;
+    await check(f);
+    const sheet = openFinding(f, 'linkEmpty');
+    const retry = sheet.querySelector('.review-recheck');
+    const oldJump = sheet.querySelector('.review-focus-source');
+    const oldPreview = sheet.querySelector('.wj-editor-review__location');
+    retry.focus();
+    retry.click();
+    retry.click();
+    const enter = new f.window.KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+    retry.dispatchEvent(enter);
+    assert.ok(enter.defaultPrevented);
+    assert.match(sheet.querySelector('[role=status]').textContent, /running/);
+    assert.ok(oldJump.disabled && oldPreview.disabled);
+    await until(() => requests.length === 3);
+    requests[2].deferred.reject(new Error('Preview unavailable'));
+    await until(() => !review.busy);
+    assert.equal(requests.length, 3);
+    assert.match(sheet.querySelector('[role=status]').textContent, /failed/);
+    assert.equal(f.document.activeElement, retry);
+    assert.ok(review.stale && review.results.inert);
+    cm.text = '\n\n\n\n<a href="/fixed">First</a> <a href="#">Second</a>';
+    f.editor.field('data').get = () => cm.text;
+    f.preview.body.innerHTML = f.markReviewSource(cm.text).html;
+    retry.click();
+    await until(() => requests.length === 4);
+    requests[3].deferred.resolve(previewResponse);
+    await until(() => requests.length === 5);
+    requests[4].deferred.resolve({});
+    await until(() => !review.busy);
+    assert.equal(requests.length, 5);
+    assert.equal(f.document.activeElement, retry);
+    assert.equal(sheet.querySelectorAll('code').length, 1);
+    assert.doesNotMatch(sheet.textContent, /First|resolved/);
+    assert.match(sheet.textContent, /Second/);
+    oldPreview.disabled = oldJump.disabled = false;
+    oldJump.click();
+    oldPreview.click();
+    assert.equal(cm.positions, undefined);
+    assert.equal(review.panel.querySelector('dialog'), null);
+    sheet.querySelector('.review-focus-source').click();
+    assert.deepEqual(cm.positions, [4, 27, 4, 39]);
+});
+
+for (const action of ['back', 'escape', 'panel', 'editor', 'typing']) {
+    test('A delayed detail response cannot steal focus after ' + action, async t => {
+        const f = fixture(t);
+        const { review, requests, document, editor } = f;
+        review.panel.hidden = false;
+        await check(f);
+        const sheet = openFinding(f, 'canonicalMissing');
+        const trigger = review.detailTrigger;
+        const run = review.run();
+        await until(() => requests.length === 3);
+        if (action === 'back') sheet.querySelector('.review-square').click();
+        if (action === 'escape') sheet.dispatchEvent(new f.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        if (action === 'panel') review.toggle(false);
+        if (action === 'editor') { review.dispose(); review.mount(); }
+        if (action === 'typing') {
+            editor.set('title', 'Still typing');
+            review.body.querySelector('button').focus();
+            requests[2].deferred.resolve(previewResponse);
+            await until(() => requests.length === 4);
+            requests[3].deferred.resolve({});
+        } else requests[2].deferred.resolve(previewResponse);
+        await run;
+        assert.equal(review.busy, false);
+        assert.equal(review.sheet.hidden, action !== 'typing');
+        assert.equal(review.results.inert === true, action === 'typing');
+        if (action === 'typing') {
+            assert.equal(document.activeElement, review.body.querySelector('button'));
+            assert.match(sheet.querySelector('[role=status]').textContent, /stale/);
+        } else if (action === 'panel') assert.equal(document.activeElement, review.toggleButton);
+        else if (action !== 'editor') assert.equal(document.activeElement, trigger);
+        assert.doesNotMatch(review.panel.textContent, /resolved/);
+    });
+}
+
+test('Invalid phrases leave detail for the exact invalid input without starting a review', async t => {
+    const f = fixture(t);
+    await check(f);
+    f.review.panel.hidden = false;
+    openFinding(f, 'canonicalMissing');
+    f.review.phrase.value = 'word, !!!';
+    f.review.sheet.querySelector('.review-recheck').click();
+    assert.equal(f.document.activeElement, f.review.phrase);
+    assert.equal(f.review.sheet.hidden, true);
+    assert.deepEqual([f.review.phrase.selectionStart, f.review.phrase.selectionEnd], [6, 9]);
+    assert.equal(f.requests.length, 2);
+    f.review.info.click();
+    assert.equal(f.review.sheet.querySelector('.review-recheck'), null);
+});
+
+test('A WCAG pass must cover the old finding and coexist with no failures or manual checks', async t => {
+    const f = fixture(t, '<img src="a"><img src="b">');
+    const { review, engine, preview } = f;
+    const [a, b] = preview.querySelectorAll('img');
+    const rule = element => ({ id: 'image-alt', help: 'Alternative', nodes: [{ element }] });
+    const checkImage = async (violations, incomplete, passes) => {
+        engine.run = async () => ({ violations, incomplete, passes });
+        await check(f);
+    };
+    await checkImage([rule(a)], [], [rule(b)]);
+    const sheet = openFinding(f, 'image-alt');
+    sheet.querySelector('summary').click();
+    await checkImage([rule(a)], [], [rule(b)]);
+    assert.ok(sheet.querySelector('details[open]'));
+    await checkImage([], [rule(a)], [rule(b)]);
+    assert.ok(sheet.querySelector('.is-review'));
+    assert.doesNotMatch(sheet.textContent, /resolved/);
+    await checkImage([rule(a)], [], [rule(b)]);
+    await checkImage([], [], [rule(b)]);
+    assert.ok(sheet.hidden);
+    assert.match(review.status.textContent, /notReported/);
+    await checkImage([rule(a)], [], [rule(b)]);
+    openFinding(f, 'image-alt');
+    engine.run = async () => { throw new Error('Unavailable'); };
+    await check(f);
+    assert.match(sheet.textContent, /wcagFailed/);
+    assert.ok(review.results.querySelector('.review-site'));
+    assert.equal(sheet.querySelector('code,.review-focus-source,.wj-editor-review__location'), null);
+    assert.ok(sheet.querySelector('.review-recheck'));
+    a.alt = 'Icon';
+    await checkImage([], [], [rule(a)]);
+    assert.ok(sheet.hidden);
+    assert.match(review.status.textContent, /resolved/);
+    assert.equal(f.document.activeElement, review.filters.firstChild);
+});
+
+test('H1 variants, metadata and partial headers update the same detail without premature confirmation', async t => {
+    const f = fixture(t, '<main><p>Text</p></main>');
+    const { review, preview } = f;
+    await check(f);
+    const sheet = openFinding(f, 'headingMain');
+    const main = preview.querySelector('main');
+    main.insertAdjacentHTML('afterbegin', '<h1></h1>');
+    await check(f);
+    assert.match(sheet.textContent, /headingEmpty/);
+    assert.doesNotMatch(sheet.textContent, /resolved/);
+    main.querySelector('h1').textContent = 'Title';
+    preview.head.insertAdjacentHTML('beforeend', '<meta name="robots" content="noindex">');
+    await check(f, null);
+    assert.ok(review.results.querySelector('[data-rule=noindex]'));
+    assert.match(sheet.textContent, /indexUnknown/);
+    assert.doesNotMatch(sheet.textContent, /resolved/);
+    review.hideDetail();
+    preview.querySelector('title').remove();
+    const titleRule = { id: 'document-title', help: 'Title', nodes: [{ element: preview.documentElement }] };
+    f.engine.run = async () => ({ violations: [titleRule], incomplete: [] });
+    await check(f);
+    openFinding(f, 'document-title');
+    preview.title = 'New title';
+    f.engine.run = async () => ({ violations: [], incomplete: [], passes: [titleRule] });
+    await check(f);
+    assert.match(sheet.textContent, /resolved/);
+    assert.ok(sheet.querySelector('.is-pass'));
+    review.hideDetail();
+    assert.equal(f.document.activeElement, review.results.querySelector('[data-rule=titlePresent]'));
+    review.results.querySelector('.review-site').click();
+    preview.title = 'x'.repeat(65);
+    await check(f);
+    assert.equal(sheet.querySelector('.wj-editor-review__result b').textContent, '65');
+    assert.doesNotMatch(sheet.textContent, /resolved/);
 });

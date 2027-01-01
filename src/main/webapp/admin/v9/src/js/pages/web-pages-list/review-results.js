@@ -170,11 +170,18 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
         const targets = nodes.map(n => {
             const entry = target(n.element, n.html, diagnostic(id, n, needsReview, description));
             entry.label = targetLabel(n.element);
+            entry.checkKey = checkKey(n.element);
             // A long opening tag can push the relevant attributes past the HTML excerpt.
             entry.aria = Array.from(n.element?.attributes || []).filter(attr => attr.name.startsWith('aria-'))
                 .map(attr => attr.name + '="' + attr.value + '"').filter(attr => !entry.code.includes(attr)).join(' ');
             return entry;
         });
+        // Previously passing duplicates must not stand in for a now absent target.
+        const passed = axe.passes?.find(rule => rule.id === id)?.nodes || [];
+        const existing = new Set(passed.map(node => checkKey(node.element)));
+        for (const target of targets) {
+            if (existing.has(target.checkKey)) target.checkKey = null;
+        }
         const name = translatedOr('axe.' + id, help);
         const topic = translatedOr('topic.' + id, name);
         const detail = {
@@ -245,6 +252,7 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
         const fragment = id === 'canonicalInvalid' && params[0];
         const message = fragment ? t('seo.canonicalFragment') : t('seo.' + id, ...params);
         const targets = elements.map(element => target(element));
+        if (id === 'headingEmpty') targets[0].heading = params[0];
         let item = grouped.get(key);
         if (!item) {
             // A missing document title is a single task, even when both engines found it.
@@ -320,4 +328,60 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
         snippet: seo?.snippet,
         wcagFailed: !axe, seoFailed: !seo, headerWarning
     };
+}
+
+// A pass elsewhere on the page is not evidence that the affected element was checked.
+function checkKey(element) {
+    if (!element) return null;
+    return JSON.stringify([element.localName, element.id, element.getAttribute('src'), element.getAttribute('href'),
+        element.matches('html,body') ? '' : element.textContent.trim()]);
+}
+
+const relatedRules = [
+    ['titleMissing', 'titleDuplicate', 'titleLong', 'titlePresent'],
+    ['descriptionMissing', 'descriptionDuplicate', 'descriptionLength', 'descriptionPresent'],
+    ['canonicalMissing', 'canonicalInvalid', 'canonicalDuplicate', 'canonicalPresent'],
+    ['noindex', 'indexUnknown', 'indexAllowed']
+];
+
+function isMainHeading(item) {
+    return ['headingMain', 'headingMainPresent'].includes(item.id) ||
+        (item.id === 'headingEmpty' && item.targets.every(target => target.heading === 'H1'));
+}
+
+/** Match the whole rule before filtering. Absence, a lower count and a manual check are not passes. */
+export function updatedFinding(previous, result, axe) {
+    const findings = [...result.error, ...result.manual, ...result.tips, ...result.passed, ...result.metadata];
+    if (result.headerWarning) findings.push(result.headerWarning);
+    const failed = ['error', 'unmet'].includes(previous.detail.status);
+    const title = previous.id === 'document-title' || previous.id === 'titleMissing';
+    if (previous.wcag || title) {
+        const id = title ? 'document-title' : previous.id;
+        const remaining = findings.filter(item => item.wcag && item.id === id);
+        if (remaining.length) {
+            return { item: remaining.find(item => item.detail.status === previous.detail.status) || remaining[0] };
+        }
+        const passes = axe?.passes?.find(rule => rule.id === id)?.nodes || [];
+        const keys = passes.map(node => checkKey(node.element));
+        const verified = title ? passes.length > 0 : previous.targets.length > 0 && previous.targets.every(target => {
+            const index = keys.indexOf(target.checkKey);
+            if (!target.checkKey || index < 0) return false;
+            keys.splice(index, 1);
+            return true;
+        });
+        if (!title) return { resolved: failed && verified };
+        const item = result.metadata.find(entry => entry.id.startsWith('title'));
+        return { item, resolved: failed && verified && item?.detail.status === 'pass' };
+    }
+
+    const family = relatedRules.find(ids => ids.includes(previous.id));
+    const seo = findings.filter(item => item.seo || item === result.headerWarning);
+    let item = seo.find(entry => entry.id === previous.id);
+    if (isMainHeading(previous)) {
+        const empty = seo.find(entry => entry.id === 'headingEmpty' && entry.targets.some(target => target.heading === 'H1'));
+        item = empty || seo.find(entry => entry.id.startsWith('headingMain'));
+    } else if (family) {
+        item = seo.find(entry => family.includes(entry.id) || (entry.id === 'document-title' && family.includes('titleMissing')));
+    }
+    return { item, resolved: failed && item?.detail.status === 'pass' };
 }

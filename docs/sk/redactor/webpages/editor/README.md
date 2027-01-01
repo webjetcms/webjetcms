@@ -54,7 +54,11 @@ V detaile nálezu si prečítajte odporúčanie a vyberte konkrétny výskyt. Aj
 - **Vložená aplikácia** – ak pri odkaze vidíte **Upraviť vlastnosti aplikácie**, otvoríte nastavenia konkrétnej aplikácie. Napríklad v aplikácii **Odkazy na sociálne siete** môžete opraviť adresu pre Facebook.
 - **Šablóna stránky** – pri náleze v hlavičke alebo päte pošlite správcovi názov stránky, nález a technické podrobnosti. Rovnako postupujte, ak miesto úpravy nie je známe alebo úprava nie je dostupná.
 
-Po oprave sa vráťte k výsledkom a kliknite na **Skontrolovať znova**. Ak ste medzitým zmenili obsah alebo režim editora, zopakujte kontrolu pred ďalším prechodom.
+Po úprave článku kliknite v hlavičke otvoreného detailu na **Skontrolovať znova**. Tlačidlo zostane dostupné aj pri posúvaní dlhého zoznamu. Kontrola preverí celý neuložený náhľad vrátane kľúčových fráz. Stránku ani frázy neuloží.
+
+V detaile uvidíte nový stav a zostávajúce výskyty. Ak napríklad opravíte jeden z dvoch odkazov bez adresy, zostane druhý odkaz s aktuálnym číslom riadka. Oznam **Problém bol odstránený.** sa vzťahuje iba na uvedený nález. Ak už nemá detail, oznam nájdete nad výsledkami. Nulový počet výskytov frázy v **Prehľade obsahu** znamená, že kontrola frázu v článku nenašla.
+
+Ak sa počas kontroly zmení obsah alebo sa kontrola nepodarí, spustite ju znova. Pri čiastočnom výsledku môžete pracovať s overenou časťou. Tlačidlom **Späť na výsledky** alebo klávesom Escape sa vrátite do zoznamu s pôvodným filtrom a zbalenými sekciami.
 
 Pri kontrole prístupnosti sa riaďte návodom pre daný prvok.
 

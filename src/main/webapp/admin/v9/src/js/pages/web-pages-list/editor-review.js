@@ -1,6 +1,6 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
 import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
-import { reviewResults, reviewText as t } from './review-results';
+import { updatedFinding, reviewResults, reviewText as t } from './review-results';
 import { reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit } from './review-targets';
 import { reviewActions, reviewField } from './review-fields';
 
@@ -357,39 +357,158 @@ export class EditorReview {
     }
 
     setStatus(key, symbol, ...params) {
+        if (this.detail && ['stale', 'failed', 'running'].includes(key)) {
+            this.detailMessage(t(key === 'stale' ? 'staleDetail' : key), key);
+        }
+        this.status.classList.toggle('is-resolved', key === 'resolved');
         this.status.replaceChildren(icon('ti-' + symbol), t(key, ...params));
         this.status.classList.toggle('is-warning', ['failed', 'stale', 'partial', 'unavailable'].includes(key));
     }
 
-    showDetail(trigger, title, content) {
+    detailMessage(text, state) {
+        const { notice, heading } = this.detail;
+        notice.textContent = text;
+        heading.dataset.state = state;
+        this.sheet.style.setProperty('--review-heading-height', heading.offsetHeight + 'px');
+    }
+
+    showDetail(trigger, title, content, item) {
         this.detailTrigger = trigger;
         const back = button('', () => this.hideDetail(), 'arrow-left', 'review-square');
         back.setAttribute('aria-label', t('back'));
         const heading = part('heading');
         heading.append(back, node('h3', '', title));
-        if (trigger !== this.info) {
-            const stale = part('outdated', 'p', t('stale'));
-            stale.setAttribute('role', 'status');
-            heading.append(stale);
+        if (item) {
+            const notice = part('outdated', 'p');
+            notice.setAttribute('role', 'status');
+            notice.setAttribute('aria-atomic', 'true');
+            const retry = button('', event => {
+                if (!this.busy && retry.isConnected && event.detail < 2) this.run();
+            }, 'refresh', 'review-recheck');
+            retry.append(node('span', '', t('run')));
+            retry.title = t('run');
+            retry.setAttribute('aria-label', t('run'));
+            retry.addEventListener('keydown', event => {
+                if (event.repeat && event.key === 'Enter') event.preventDefault();
+            });
+            heading.append(notice, retry);
+            this.detail = { item, notice, retry, heading, section: trigger.closest('[data-section]')?.dataset.section };
         }
         this.sheet.replaceChildren(heading, content);
         this.sheet.hidden = false;
         this.header.inert = this.results.inert = this.footer.inert = true;
         this.sheet.scrollTop = 0;
+        if (item) {
+            if (this.stale) this.detailMessage(t('staleDetail'), 'stale');
+            else if (this.partial) this.detailMessage(this.partialReason, 'partial');
+            else this.detailMessage('', 'current');
+        }
         back.focus({ preventScroll: true });
+    }
+
+    returnTarget() {
+        const trigger = this.detailTrigger;
+        if (trigger?.isConnected && !trigger.closest('[data-section][hidden], .wj-editor-review__bucket[hidden]') && !trigger.disabled) return trigger;
+        const active = this.filters.querySelector('[aria-pressed="true"]');
+        if (active && trigger?.closest('[data-section][hidden]')) return active;
+        const section = trigger?.closest('[data-section]')?.dataset.section || this.detail?.section;
+        const fold = this.results.querySelector('[data-section="' + section + '"]:not([hidden]) .review-fold');
+        return fold || active || this.filters.querySelector('[data-filter="' + section + '"]') || this.results;
     }
 
     hideDetail(restoreFocus = true) {
         this.cancelFocus();
+        if (this.busy && this.detail) {
+            if (this.stale || !this.matchesSnapshot()) this.markStale();
+            else if (this.partial) this.setStatus('partial', 'alert-triangle');
+            else this.setStatus('updated', 'clock');
+            this.cancelRun();
+        }
         this.sheet.hidden = true;
         this.sheet.replaceChildren();
         this.header.inert = this.results.inert = this.footer.inert = false;
-        // A resize while reading a list may have moved its trigger outside the visible results.
         if (restoreFocus) {
-            this.detailTrigger?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-            this.detailTrigger?.focus({ preventScroll: true });
+            const target = this.returnTarget();
+            target.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            target.focus({ preventScroll: true });
         }
-        this.detailTrigger = null;
+        this.detailTrigger = this.detail = null;
+    }
+
+    refreshDetail(result, axe, restore) {
+        const { item: previous, heading, retry } = this.detail;
+        const focused = this.sheet.contains(document.activeElement);
+        let item, resolved = false;
+        if (previous.entries) item = result.metrics.find(metric => metric.id === previous.id);
+        else if (previous.id === 'snippet') item = result.snippetDetail;
+        else ({ item, resolved } = updatedFinding(previous, result, axe));
+        const trigger = this.openers.get(item);
+        const title = previous.title;
+        const choose = this.detailTrigger?.classList.contains('review-choose') &&
+            trigger?.closest('.wj-editor-review__feature')?.querySelector('.review-choose');
+        this.detailTrigger = choose || trigger;
+        if (!trigger && this.partial) {
+            // The new preview may belong to a different source. Keep only the retry controls.
+            this.sheet.lastElementChild.replaceChildren();
+            this.detailMessage(this.partialReason, 'partial');
+            return;
+        }
+        if (!trigger) {
+            this.hideDetail(focused);
+            if (resolved) this.setStatus('resolved', 'circle-check', title);
+            else if (previous.entries) this.setStatus('noOccurrences', 'info-circle', title);
+            else this.setStatus('notReported', 'info-circle', title);
+            return;
+        }
+
+        const content = this.detailContent(item);
+        this.detail.item = item;
+        heading.querySelector('h3').textContent = this.detailTitle(item);
+        this.sheet.lastElementChild.replaceWith(content);
+        if (this.partial) this.detailMessage(this.partialReason, 'partial');
+        else if (resolved) this.detailMessage(t('resolved', title), 'resolved');
+        else {
+            let summary = item.detail ? verdictText(item.detail.status) : t('updated');
+            if (['linkEmpty', 'linkFragment'].includes(item.id)) summary += ' · ' + this.countLabel('link', item.count);
+            else if (item.detail?.value != null) summary += ' · ' + item.detail.label + ' ' + item.detail.value;
+            else if (item.id === 'phraseCount' && item.entries.length === 1) {
+                const phrase = item.entries[0];
+                summary = t('phraseOccurrences') + ' · ' + phrase.matches.length;
+            }
+            this.detailMessage(summary, 'updated');
+        }
+        restore();
+        if (focused && !this.sheet.contains(document.activeElement)) retry.focus({ preventScroll: true });
+    }
+
+    /** Restore disclosures by identity and keep a unique visible occurrence at its previous height. */
+    detailPosition() {
+        const sheet = this.sheet;
+        const open = new Set([...sheet.querySelectorAll('details[open]')].map(el => el.dataset.key));
+        const top = this.detail.heading.getBoundingClientRect().bottom;
+        const rows = () => [...sheet.querySelectorAll('[data-occurrence]')];
+        const before = rows();
+        const center = (top + sheet.getBoundingClientRect().bottom) / 2;
+        const index = before.findIndex(el => el.getBoundingClientRect().bottom > center);
+        const anchor = before[index];
+        const offset = anchor?.getBoundingClientRect().top;
+        const scroll = sheet.scrollTop;
+        const atEnd = scroll > 0 && sheet.scrollHeight - sheet.clientHeight - scroll <= 10;
+        return () => {
+            for (const el of sheet.querySelectorAll('details')) el.open = open.has(el.dataset.key);
+            if (atEnd) {
+                sheet.scrollTop = sheet.scrollHeight;
+                return;
+            }
+            sheet.scrollTop = scroll;
+            if (!scroll || !anchor) return;
+            const after = rows();
+            const same = el => el.dataset.occurrence === anchor.dataset.occurrence;
+            const matches = after.filter(same);
+            const target = matches.length === 1 && before.filter(same).length === 1 ? matches[0] :
+                after[Math.min(index, after.length - 1)];
+            if (target) sheet.scrollTop += target.getBoundingClientRect().top - offset;
+        };
     }
 
     showInfo() {
@@ -520,11 +639,22 @@ export class EditorReview {
             if (focusInvalid) this.showInvalidPhrase(invalid);
             return;
         }
-        if (this.busy) { this.recheck = true; return; }
+        if (this.busy) {
+            // Enter on a changed phrase can request the next check while the first preview loads.
+            if (!this.detail && this.phrase.value !== this.pendingPhrase) this.recheck = true;
+            return;
+        }
         const phrase = this.phrase.value;
+        this.pendingPhrase = phrase;
         this.cancelFocus();
         const generation = ++this.generation;
+        const restore = this.detail && this.detailPosition();
         this.busy = true;
+        if (this.detail) {
+            this.detail.retry.setAttribute('aria-disabled', 'true');
+            this.sheet.lastElementChild.inert = true;
+            this.sheet.lastElementChild.querySelectorAll('button').forEach(button => button.disabled = true);
+        }
         this.refresh.setAttribute('aria-disabled', 'true');
         this.results.setAttribute('aria-busy', 'true');
         this.setStatus('running', 'loader-2');
@@ -609,9 +739,11 @@ export class EditorReview {
                 if (seen.has(id)) marked.sources.delete(id);
                 seen.add(id);
             }
-            this.render(seo, accessibility, locations, marked.sources, regions);
+            const result = this.render(seo, accessibility, locations, marked.sources, regions);
+            this.busy = false;
             if (this.partial) this.setStatus('partial', 'alert-triangle');
             else this.setStatus('checked', 'clock', new Date().toLocaleTimeString(window.userLng === 'sk' ? 'sk' : undefined, { hour: '2-digit', minute: '2-digit' }));
+            if (this.detail) this.refreshDetail(result, accessibility, restore);
         } catch (error) {
             if (generation === this.generation) {
                 this.markStale();
@@ -620,16 +752,32 @@ export class EditorReview {
             console.warn('Editor review failed', error);
         } finally {
             if (generation === this.generation) {
-                this.busy = false;
-                this.refresh.removeAttribute('aria-disabled');
-                this.results.inert = false;
-                this.info.disabled = false;
-                this.results.removeAttribute('aria-busy');
-                this.frame?.remove();
-                this.frame = null;
+                this.finishRun();
                 if (this.recheck) { this.recheck = false; this.run({ focusInvalid: false }); }
             }
         }
+    }
+
+    finishRun() {
+        this.busy = false;
+        this.refresh.removeAttribute('aria-disabled');
+        if (this.detail) {
+            this.detail.retry.removeAttribute('aria-disabled');
+            this.sheet.lastElementChild.inert = false;
+        }
+        this.results.inert = !this.sheet.hidden;
+        this.info.disabled = false;
+        this.results.removeAttribute('aria-busy');
+        this.frame?.remove();
+        this.frame = null;
+    }
+
+    cancelRun() {
+        this.generation++;
+        this.cancelFrame?.(); this.cancelFrame = null;
+        this.requests.forEach(request => request.abort());
+        this.requests.clear();
+        this.finishRun();
     }
 
     async withTimeout(promise, milliseconds) {
@@ -680,7 +828,7 @@ export class EditorReview {
         target.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
 
-    applyFilter(key) {
+    applyFilter(key, scroll = 0) {
         this.filter = key;
         for (const tile of this.filters.children) {
             tile.setAttribute('aria-pressed', String(tile.dataset.filter === key));
@@ -692,7 +840,7 @@ export class EditorReview {
         }
         this.empty.hidden = this.stale || this.partial || (key ? this.counts[key] > 0 : Object.values(this.counts).some(count => count > 0));
         this.empty.textContent = t(key ? 'empty' : 'success');
-        this.results.scrollTop = 0;
+        this.results.scrollTop = scroll;
     }
 
     unit(key, count) {
@@ -732,6 +880,9 @@ export class EditorReview {
         const { error, manual, tips, passed, metrics, counts, snippet, wcagFailed, seoFailed, headerWarning } = result;
         this.counts = counts;
         this.partial = wcagFailed || seoFailed || !!headerWarning;
+        this.partialReason = wcagFailed ? t('wcagFailed') : seoFailed ? t('seoFailed') : headerWarning?.title;
+        this.openers = new Map();
+        const scroll = this.results.scrollTop;
         this.plurals = new Intl.PluralRules(window.userLng === 'cz' ? 'cs' : window.userLng || 'sk');
         for (const tile of this.filters.children) {
             const key = tile.dataset.filter;
@@ -760,7 +911,8 @@ export class EditorReview {
         }
         if (snippet) {
             const bucket = this.section('seo', counts.seo, 'search');
-            bucket.append(this.searchPreview(snippet, result.metadata, result.snippetCount));
+            result.snippetDetail = { id: 'snippet', title: t('snippet'), snippet, metadata: result.metadata };
+            bucket.append(this.searchPreview(result.snippetDetail, result.snippetCount));
             tips.forEach(item => bucket.append(this.row(item, 'review')));
         }
         // axe passes refer to individual nodes. A rule can also fail elsewhere on the page.
@@ -775,8 +927,9 @@ export class EditorReview {
         if (metrics.length) {
             const bucket = this.section('metrics', null, 'file-text');
             for (const metric of metrics) {
-                const row = metric.entries.length ? button('', () => this.showMetric(row, metric), null, 'review-metric') :
+                const row = metric.entries.length ? button('', () => this.openDetail(row, metric), null, 'review-metric') :
                     node('div', 'review-metric');
+                if (metric.entries.length) this.openers.set(metric, row);
                 row.dataset.metric = metric.id;
                 row.append(node('span', '', metric.title), node('b', '', metric.value));
                 if (metric.entries.length) row.append(icon('ti-chevron-right'));
@@ -786,12 +939,12 @@ export class EditorReview {
         const hint = part('hint', 'p', t('manualHint'));
         hint.dataset.section = 'hint';
         this.results.append(hint);
-        this.applyFilter(this.filter);
+        this.applyFilter(this.filter, scroll);
+        return result;
     }
 
     /** Build the list only on demand. Entries refer to the same snapshot as the counters. */
-    showMetric(trigger, metric) {
-        this.checkCurrent();
+    metricContent(metric) {
         const content = part('overview');
         const list = node('ol');
         for (const entry of metric.entries) {
@@ -801,6 +954,7 @@ export class EditorReview {
                 list.append(item);
                 continue;
             }
+            item.dataset.occurrence = entry.sentence || entry.source?.signature || entry.src || entry.url;
             if (metric.id === 'imagesCount') {
                 item.append(this.imageSummary(entry));
             } else if (metric.id === 'longSentences') {
@@ -811,14 +965,12 @@ export class EditorReview {
             item.append(this.entryActions(entry));
             list.append(item);
         }
-        let title = metric.title;
         if (metric.id === 'phraseCount') {
-            title += ' (' + metric.value + ')';
             content.append(node('p', '', metric.recommendation));
             content.classList.add('is-phrases');
         } else this.appendResult(content, metric);
         content.append(list);
-        this.showDetail(trigger, title, content);
+        return content;
     }
 
     entryActions(entry) {
@@ -831,6 +983,7 @@ export class EditorReview {
 
     phraseGroup({ name, places, matches }) {
         const heading = part('phrase-title', matches.length ? 'summary' : 'div');
+        heading.dataset.occurrence = name;
         heading.append(node('strong', '', name));
         if (matches.length) heading.append(icon('ti-chevron-down'));
         const locations = part('places', 'span');
@@ -844,10 +997,12 @@ export class EditorReview {
         heading.append(locations, total);
         if (!matches.length) return heading;
         const details = node('details');
+        details.dataset.key = name;
         details.append(heading);
         for (const [index, match] of matches.entries()) {
             const { text, start, end } = match.range;
             const row = part('match');
+            row.dataset.occurrence = JSON.stringify([name, text, start]);
             const context = node('p');
             context.append((start > 55 ? '…' : '') + text.slice(Math.max(0, start - 55), start),
                 node('mark', '', text.slice(start, end)), text.slice(end, end + 55) + (text.length > end + 55 ? '…' : ''));
@@ -897,8 +1052,9 @@ export class EditorReview {
     }
 
     row(item, category) {
-        const row = button('', () => this.showFinding(row, item), category === 'pass' ? 'circle-check' : item.icon,
+        const row = button('', () => this.openDetail(row, item), category === 'pass' ? 'circle-check' : item.icon,
             'wj-editor-review__finding is-' + category);
+        this.openers.set(item, row);
         row.dataset.rule = item.id;
         const copy = part('copy', 'span');
         copy.append(node('span', 'visually-hidden', verdictText(item.detail.status) + '. '), node('strong', '', item.title));
@@ -1011,7 +1167,8 @@ export class EditorReview {
     feature(item) {
         const card = part('feature');
         card.dataset.rule = item.id;
-        const title = button('', () => this.showFinding(title, item), null, 'review-title');
+        const title = button('', () => this.openDetail(title, item), null, 'review-title');
+        this.openers.set(item, title);
         title.append(node('strong', '', item.title), icon('ti-chevron-right'));
         this.appendGroupCount(title, item);
         const art = part('art', 'span');
@@ -1023,7 +1180,7 @@ export class EditorReview {
         const actions = part('actions');
         const edit = this.primaryAction(item.field);
         if (item.targets.length > 1) {
-            const choose = button(t('choose'), () => this.showFinding(choose, item), 'list', 'review-action');
+            const choose = button(t('choose'), () => this.openDetail(choose, item), 'list', 'review-action review-choose');
             actions.append(choose);
         } else {
             const target = item.targets[0];
@@ -1039,11 +1196,28 @@ export class EditorReview {
         return card;
     }
 
-    showFinding(trigger, item) {
+    openDetail(trigger, item) {
+        if (this.busy || !this.results.contains(trigger)) return;
         this.checkCurrent();
+        this.showDetail(trigger, this.detailTitle(item), this.detailContent(item), item);
+    }
+
+    detailTitle(item) {
+        if (item.id === 'phraseCount') return item.title + ' (' + item.value + ')';
+        return item.detail?.title || item.title;
+    }
+
+    detailContent(item) {
+        if (item.entries) return this.metricContent(item);
         const content = part('detail');
-        this.appendFinding(content, item);
-        this.showDetail(trigger, item.detail.title, content);
+        if (item.id === 'snippet') {
+            for (const field of item.metadata) {
+                content.append(part('topic', 'h4', field.detail.title));
+                this.appendFinding(content, field);
+            }
+            content.append(part('url', 'p', item.snippet.url), part('hint', 'p', t('seoHint')), part('hint', 'p', t('sourceHint')));
+        } else this.appendFinding(content, item);
+        return content;
     }
 
     appendResult(content, { recommendation, steps, advice, status, label, value }) {
@@ -1089,6 +1263,7 @@ export class EditorReview {
         if (item.field === 'template' && !item.targets.length) content.append(part('hint', 'p', t('generated') + '. ' + t('askAdmin')));
         for (const [index, entry] of item.targets.entries()) {
             const target = part('target');
+            target.dataset.occurrence = 'target:' + (entry.source?.signature || entry.code);
             if (entry.message && ['headingEmpty', 'headingOrder', 'linkEmpty', 'linkFragment'].includes(item.id)) {
                 target.append(node('p', '', entry.message));
             }
@@ -1103,6 +1278,7 @@ export class EditorReview {
     appendWcagTargets(content, item) {
         const elements = part('elements');
         const details = part('technical', 'details');
+        details.dataset.key = item.id;
         const summary = node('summary');
         summary.append(icon('ti-chevron-down'), t('technical'));
         details.append(summary);
@@ -1111,12 +1287,14 @@ export class EditorReview {
             const fallback = item.menuButtons || item.id === 'button-name' ? 'unnamedButton' : 'element';
             const label = (multiple ? (index + 1) + '. ' : '') + (entry.label || t(fallback));
             const element = part('element');
+            element.dataset.occurrence = 'element:' + (entry.source?.signature || entry.code);
             element.append(node('strong', '', label));
             const action = this.appendPlace(element, item, entry, label);
             if (entry.expected) element.append(part('expected', 'span', entry.expected));
             elements.append(element);
 
             const target = part('target');
+            target.dataset.occurrence = 'target:' + (entry.source?.signature || entry.code);
             if (multiple) target.append(node('strong', '', label));
             if (entry.location) {
                 const open = this.locationButton(entry);
@@ -1145,7 +1323,9 @@ export class EditorReview {
         const short = compact && this.snapshot?.mode !== 'html';
         const label = t('previewLine', location.startLine);
         const open = button(short ? t('line', location.startLine) : label,
-            () => this.showPreviewSource(location, open), 'code', 'wj-editor-review__location');
+            () => {
+                if (!this.busy && this.panel.contains(open)) this.showPreviewSource(location, open);
+            }, 'code', 'wj-editor-review__location');
         if (short) open.title = label;
         if (this.snapshot?.mode === 'html' && source?.order) {
             open.append(node('span', 'visually-hidden', ' · ' + this.tagLabel(source)));
@@ -1162,7 +1342,7 @@ export class EditorReview {
     }
 
     unavailableTarget(trigger, key) {
-        if (this.stale) return;
+        if (this.stale || !trigger.isConnected) return;
         this.setStatus(key, 'alert-triangle');
         if (this.sheet.contains(trigger)) {
             const message = part('hint', 'p', t(key) + ' ' + t('askAdmin'));
@@ -1201,18 +1381,11 @@ export class EditorReview {
         tab.click();
     }
 
-    searchPreview(snippet, metadata, snippetCount) {
+    searchPreview(item, snippetCount) {
+        const { snippet } = item;
         const preview = part('snippet');
-        const site = button('', () => {
-            this.checkCurrent();
-            const content = part('detail');
-            for (const item of metadata) {
-                content.append(part('topic', 'h4', item.detail.title));
-                this.appendFinding(content, item);
-            }
-            content.append(part('url', 'p', snippet.url), part('hint', 'p', t('seoHint')), part('hint', 'p', t('sourceHint')));
-            this.showDetail(site, t('snippet'), content);
-        }, 'world', 'review-site');
+        const site = button('', () => this.openDetail(site, item), 'world', 'review-site');
+        this.openers.set(item, site);
         const label = node('span', '', t('snippet'));
         label.append(node('small', '', httpUrl(snippet.url)?.host || snippet.url));
         site.append(label, part('count', 'span', this.countLabel('recommendation', snippetCount)), icon('ti-chevron-right'));
@@ -1393,10 +1566,8 @@ export class EditorReview {
 
     /** Cancel pending requests and invalidate results from checks that cannot be interrupted. */
     dispose() {
-        this.generation++;
-        this.cancelFrame?.(); this.cancelFrame = null;
-        this.requests.forEach(request => request.abort()); this.requests.clear();
-        this.frame?.remove(); this.frame = null;
+        if (this.busy) this.cancelRun();
+        else this.generation++;
         clearInterval(this.timer);
         this.controller?.abort();
         this.cancelFocus();
@@ -1404,6 +1575,9 @@ export class EditorReview {
         this.panel?.remove(); this.toggleButton?.remove();
         this.modal?.classList.remove('wj-editor-review-open');
         this.recheck = false;
+        this.pendingPhrase = null;
+        this.detail = this.openers = null;
+        this.partial = false;
         this.submittedPhrase = null;
         this.lastSnapshot = null; this.previewSource = null; this.busy = false; this.stale = false;
     }

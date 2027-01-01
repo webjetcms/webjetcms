@@ -256,7 +256,8 @@ export function analyzeSeo(doc, { pageUrl, fieldQ, keyphrase = '', robotsHeader 
     const nofollow = robots.filter(node => /\b(nofollow|none)\b/i.test(node.content));
     if (noindex.length || /\b(noindex|none)\b/i.test(robotsHeader)) add('noindex', 'review', [], noindex, 'searchable');
     else if (headersChecked) add('indexAllowed', 'pass');
-    else add('indexUnknown', 'info');
+    // A visible noindex directive does not verify the HTTP part of a recheck.
+    if (!headersChecked) add('indexUnknown', 'info');
     if (nofollow.length || /\b(nofollow|none)\b/i.test(robotsHeader)) add('nofollow', 'review', [], nofollow, 'followLinks');
 
     const overview = { internal: [], external: [], imagesCount: [], longSentences: [] };

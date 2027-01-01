@@ -1,5 +1,8 @@
 Feature('webpages.editor-review');
 
+const recheck = '.wj-editor-review__sheet .review-recheck';
+const reviewed = '.wj-editor-review:not(.is-stale) .wj-editor-review__results:not([aria-busy])';
+
 Before(({ login }) => {
     login('admin');
 });
@@ -167,9 +170,9 @@ Scenario('HTML editor selects the exact opening tag in the current draft', async
     I.pressKey('Enter');
     I.waitForVisible('.wj-editor-review.is-stale', 5);
     I.seeNumberOfElements(locate('.wj-editor-review__target').withText('V06').find('.review-focus-source[disabled]'), 2);
-    I.clickCss('.wj-editor-review__sheet .review-square');
-    refresh();
-    I.clickCss(links);
+    I.clickCss(recheck);
+    I.waitForVisible(reviewed + ' ' + links, 45);
+    I.seeElement(recheck + ':focus');
     I.see('Prejsť na riadok 9 v editore', target.first());
     I.see('Prejsť na riadok 9 v editore', target.last());
     const shifted = await state();
@@ -320,9 +323,11 @@ Scenario('Content overview opens the checked HTML and highlights images and sent
     await DTE.fillCkeditor('<h1>Updated overview autotest</h1>');
     I.waitForVisible('.wj-editor-review__outdated', 5);
     I.seeElement(overview + ' .review-focus-source:disabled');
-    I.clickCss('.wj-editor-review__sheet .review-square');
-    I.clickCss('.review-refresh');
+    I.clickCss(recheck);
     I.waitForInvisible('.wj-editor-review.is-stale', 45);
+    I.dontSeeElement(overview);
+    I.see('Vety nad 25 slov · Počet výskytov je teraz 0.', '.wj-editor-review__status');
+    I.seeElement('[data-section="metrics"] .review-fold:focus');
     I.dontSee('External autotest', '.wj-editor-review');
     I.amAcceptingPopups();
     DTE.cancel();
@@ -398,6 +403,14 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.see('Second autotest', '.wj-editor-review__sheet');
     I.pressKey('Escape');
     I.seeElement('[data-rule="linkEmpty"]:focus');
+    I.clickCss(snippet + ' .review-site');
+    I.pressKey('Tab');
+    I.seeElement(recheck + ':focus');
+    I.pressKey('Space');
+    I.waitForVisible('.wj-editor-review__sheet [data-state="updated"]', 45);
+    I.pressKey('Escape');
+    I.seeElement(snippet + ' .review-site:focus');
+    I.seeElement(seo + '[aria-pressed="true"]');
     I.clickCss(snippet + ' .review-pencil[data-field="title"]');
     I.waitForVisible('.wj-review-highlight #DTE_Field_title:focus', 5);
     I.seeElement('#pills-dt-datatableInit-basic-tab.active');
@@ -473,11 +486,19 @@ for (const mode of ['standard', 'pageBuilder']) {
         I.seeNumberOfElements(title + ' .wj-editor-review__places > span', 8);
         I.see('áno', 'summary' + title + ' .wj-editor-review__places > span:last-child');
         I.pressKey('Tab');
+        I.seeElement(recheck + ':focus');
+        I.pressKey('Tab');
         I.seeElement('summary.wj-editor-review__phrase-title:focus');
         I.pressKey('Enter');
         I.waitForVisible(match + ' mark');
         I.seeNumberOfElements(match + ' mark', 2);
         I.seeElement(match + ' .review-focus-source[aria-label="Ukázať v obsahu · autotest fraza C++ · 2 zo 2"]');
+        I.pressKey(['Shift', 'Tab']);
+        I.seeElement(recheck + ':focus');
+        I.pressKey('Enter');
+        I.waitForVisible('.wj-editor-review__sheet [data-state="updated"]', 45);
+        I.seeElement(recheck + ':focus');
+        I.seeNumberOfElements(match + ' mark', 2);
         await a11y.check('.wj-editor-review');
         I.click(locate(match).last().find('.review-focus-source'));
         I.waitForFunction(([useBuilder]) => {
@@ -495,3 +516,64 @@ for (const mode of ['standard', 'pageBuilder']) {
         Document.resetPageBuilderMode();
     });
 }
+
+Scenario('Recheck updates the introduction, phrase matches and image rule without saving HTML', async ({ I, DTE, Document }) => {
+    Document.setEditorMode('html');
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
+    DTE.waitForEditor();
+    I.clickCss('#pills-dt-datatableInit-content-tab');
+    I.waitForVisible('.DTE_Field_Name_data .CodeMirror-code pre.CodeMirror-line', 15);
+    const html = '<h1>Review autotest</h1>\n<p>Orange získal ocenenie.</p>\n<p><img src="/admin/v9/dist/images/favicon-cms.ico"></p>';
+    const draft = value => I.executeScript(text => window['codemirror_' + window.ckEditorInstance.id].setValue(text), value);
+    const sheet = '.wj-editor-review__sheet';
+    const seo = '.review-tile[data-filter="seo"]';
+    const metric = 'button[data-metric="phraseCount"]';
+    const introduction = 'button[data-rule="phraseIntro"]';
+    const repeat = () => {
+        I.waitForVisible(sheet + ' [data-state="stale"]', 5);
+        I.clickCss(recheck);
+        I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
+    };
+    await draft(html);
+    I.clickCss('.wj-editor-review-toggle');
+    I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
+    I.clickCss('.review-key');
+    I.fillField('.wj-editor-review__phrase input', 'Orange získal');
+    I.pressKey('Enter');
+    I.waitForVisible(reviewed + ' ' + metric, 45);
+    const count = await I.grabTextFrom(seo + ' b');
+    I.clickCss(metric);
+    I.clickCss('summary.wj-editor-review__phrase-title');
+    I.see('Orange získal', sheet + ' mark');
+    await draft(html.replace('Orange získal', 'Orange opäť získal'));
+    repeat();
+    I.seeTextEquals('0', sheet + ' .wj-editor-review__occurrences b');
+    I.seeNumberOfElements(sheet + ' .wj-editor-review__places > span', 4);
+    I.dontSeeElementInDOM(sheet + ' .wj-editor-review__match');
+    I.dontSee('Problém bol odstránený.', sheet);
+    I.pressKey('Escape');
+    I.seeElement(metric + ':focus');
+    I.seeTextEquals(String(Number(count) + 1), seo + ' b');
+    I.clickCss(seo);
+    I.clickCss(introduction);
+    await draft(html);
+    repeat();
+    I.see('Problém bol odstránený.', sheet + ' [role=status]');
+    I.see('Splnené', sheet + ' .wj-editor-review__result');
+    I.pressKey('Escape');
+    I.seeElement(seo + '[aria-pressed="true"]:focus');
+    I.dontSeeElement(introduction);
+    I.seeTextEquals(count, seo + ' b');
+    I.clickCss(seo);
+    I.click('Obrázok nemá textovú alternatívu', '.wj-editor-review__results');
+    const fixed = html.replace('<img ', '<img alt="Ikona WebJET CMS" ');
+    await draft(fixed);
+    repeat();
+    I.dontSeeElement(sheet);
+    I.see('Obrázok nemá textovú alternatívu · Problém bol odstránený.', '.wj-editor-review__status');
+    I.assertEqual(await I.executeScript(() => window['codemirror_' + window.ckEditorInstance.id].getValue()), fixed);
+    I.amAcceptingPopups();
+    DTE.cancel();
+    I.acceptPopup();
+    Document.resetPageBuilderMode();
+});
