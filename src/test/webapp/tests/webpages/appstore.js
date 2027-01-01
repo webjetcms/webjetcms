@@ -53,6 +53,28 @@ function testDemoComponent(I, Apps, testAllFields=false) {
     I.seeInField("#DTE_Field_stringField", stringField);
 }
 
+Scenario('Recommend the standard form once in the Discover catalog', async ({ I }) => {
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.waitForVisible('.see-all');
+    const configured = (await I.grabAttributeFrom('.catalog', 'data-discover-apps')).split(',');
+    const suggestions = await I.grabAttributeFromAll('.menu-app', 'data-item-key');
+    I.assertTrue(configured.includes('cmp_form') && !configured.includes('formsimple'));
+    I.assertEqual(suggestions.length, 6);
+    I.assertDeepEqual(suggestions, configured.filter(key => suggestions.includes(key)));
+    const discover = await I.grabAttributeFromAll('.catalog-content .app-choice', 'aria-controls');
+    I.assertEqual(new Set(discover).size, discover.length, 'Featured apps must not repeat in the suggestions');
+    const simpleForm = '.menu-app[data-item-key="formsimple"]';
+    I.dontSeeElement(simpleForm);
+
+    I.fillField('#search', 'formular');
+    I.seeElement(simpleForm);
+    I.clickCss('.nav-choice[data-view="all"]');
+    I.seeElement(simpleForm);
+    // Both a featured card and a suggested row point to the same application detail.
+    const form = await I.grabAttributeFrom('.menu-app[data-item-key="cmp_form"]', 'aria-controls');
+    I.assertTrue(discover.includes(form), 'Discover must offer the standard form');
+});
+
 Scenario('Search the application catalog and return from details with the keyboard', ({ I }) => {
     I.amOnPage('/admin/appstore/appstore.jsp');
     I.fillField('#search', 'FOTOGALERIA');
@@ -122,6 +144,50 @@ Scenario('Browse overlapping categories and search the whole catalog', async ({ 
     I.seeElement('.menu-app[data-item-key="menuBanner"][data-categories~="marketing"]');
     I.seeElement('.menu-app[data-item-key="cmp_calendar:news"][data-categories~="content"]');
     I.dontSeeElement('.menu-app[data-item-key="cmp_calendar"][data-categories~="content"]');
+});
+
+Scenario('Interrupt catalog motion and return to the same scrolled row', async ({ I }) => {
+    I.resizeWindow(960, 560);
+    // CodeceptJS has no built-in command for the reduced motion media preference.
+    const setMotion = reducedMotion => I.usePlaywrightTo('set the motion preference', async ({ page }) => page.emulateMedia({ reducedMotion }));
+    try {
+        for (const preference of ['no-preference', 'reduce']) {
+            await setMotion(preference);
+            I.amOnPage('/admin/appstore/appstore.jsp');
+            I.waitForVisible('.promoBox');
+            // Dispatch the whole sequence in one task so each click interrupts the previous transition.
+            const state = await I.executeScript(() => {
+                const content = document.querySelector('.catalog-content');
+                for (const view of ['media', 'contact', 'all']) {
+                    document.querySelector(`.nav-choice[data-view="${view}"]`).click();
+                }
+                const categoryMotion = content.getAnimations({ subtree: true }).length > 0;
+                const row = document.querySelector('#components-map-title');
+                row.scrollIntoView({ block: 'center', behavior: 'instant' });
+                const scrollTop = content.scrollTop;
+                row.click();
+                const flightOnOpen = document.querySelector('.app-flight') !== null;
+                const detail = document.getElementById(row.getAttribute('aria-controls'));
+                const detailMotion = detail.getAnimations({ subtree: true }).length > 0;
+                const back = detail.querySelector('.button-back');
+                const focused = document.activeElement === back;
+                back.click();
+                const flightOnReturn = document.querySelector('.app-flight') !== null;
+                return { categoryMotion, detailMotion, flightOnOpen, flightOnReturn, focused, scrollTop };
+            });
+            I.assertEqual(state.categoryMotion, preference === 'no-preference');
+            I.assertEqual(state.detailMotion, preference === 'no-preference');
+            I.assertEqual(state.flightOnOpen, false, 'Opening a list row must leave its icon in place');
+            I.assertEqual(state.flightOnReturn, false, 'Returning to a list row must leave its icon in place');
+            I.assertTrue(state.focused);
+            I.assertTrue(state.scrollTop > 0);
+            I.seeElement('.nav-choice[data-view="all"][aria-current="true"]');
+            I.seeElement('#components-map-title:focus');
+            I.assertEqual(await I.executeScript(() => document.querySelector('.catalog-content').scrollTop), state.scrollTop);
+        }
+    } finally {
+        await setMotion(null);
+    }
 });
 
 Scenario('Choose a category in a narrow app insert dialog', ({ I }) => {

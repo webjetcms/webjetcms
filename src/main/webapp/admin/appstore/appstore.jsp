@@ -80,6 +80,7 @@ private String editorUrl(AppBean app, String query) {
 		if (promoKeys.contains(app.getComponentClickAction()) || promoKeys.contains(app.getItemKey())) featuredApps.add(app);
 	}
 
+	Prop categoryProp = Prop.getInstance(Constants.getString("defaultLanguage", "sk"));
 	List<Category> availableCategories = AppManager.getCategories(appsList);
 	Map<String, List<Category>> memberships = new HashMap<>();
 	Map<String, Category> featuredViews = new LinkedHashMap<>();
@@ -105,7 +106,8 @@ private String editorUrl(AppBean app, String query) {
 <body>
 
 <div class="appStore clearfix">
-	<div class="catalog" data-results-label="<%=attributeText(prop, "components.search.search_results")%>">
+	<div class="catalog" data-discover-apps="<%=attributeText(categoryProp, "components.appstore.category.discover.apps")%>"
+		data-results-label="<%=attributeText(prop, "components.search.search_results")%>">
 		<nav class="library" aria-label="<%=attributeText(prop, "components.appstore.library")%>">
 			<div class="rail">
 				<div class="overline"><iwcm:text key="components.appstore.library"/></div>

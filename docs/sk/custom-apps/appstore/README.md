@@ -53,13 +53,24 @@ Anotácia je prehľadávaná v nasledovných packages (vrátane pod packages):
 
 Aplikácie s package začínajúcim na ```sk.iway.iwcm``` sú umiestnené na koniec zoznamu aplikácií, ostatné sú umiestnené na jej začiatok. Predpokladá sa, že zákaznícke aplikácie chcete mať zobrazené na začiatku zoznamu aplikácií.
 
-Vybrané aplikácie v časti **Objavovať** určuje konfiguračná premenná `appstorePromo`. Zadajte kľúče aplikácií oddelené čiarkou (napríklad `cmp_content-block,basket`). Karta používa prvú ukážku z detailu aplikácie. Ak ukážka chýba, zobrazí sa ikona. Aplikácie bez priradenej kategórie nájdete v časti **Ostatné**.
+Aplikácie bez priradenej kategórie nájdete v časti **Ostatné**.
 
 !>**Upozornenie:** aplikácia je do stránky vložená ako `@Scope(value = WebApplicationContext.SCOPE_REQUEST, proxyMode = ScopedProxyMode.TARGET_CLASS)`, ak sa v stránke nachádza viac krát, je trieda znova použitá a jej atribúty a premenné sú zachované počas vykonania HTTP požiadavky.
 
 ## Kategórie aplikácií
 
 V časti **Nastavenia → Prekladové kľúče** vyberte v strome prefix `components.appstore.category`. Pri každej kategórii nájdete jej názov a kľúč s príponou `.apps`, ktorý obsahuje zoznam aplikácií. Členstvo zmeníte úpravou tohto zoznamu. Po uložení znova otvorte dialóg **Aplikácie**.
+
+Na úvodnej obrazovke **Objavovať** nastavíte obe časti samostatne.
+
+- **Veľké karty** určuje konfiguračná premenná `appstorePromo`. Zadajte kľúče aplikácií oddelené čiarkou, napríklad `cmp_form,menuGallery,cmp_video`. Karta používa prvú ukážku z detailu aplikácie. Ak ukážka chýba, zobrazí sa ikona.
+- **Ďalšie aplikácie** a ich poradie určuje prekladový kľúč `components.appstore.category.discover.apps`. Zobrazí sa najviac šesť dostupných aplikácií zo zoznamu. Dialóg preskočí opakované kľúče, aplikácie z veľkých kariet aj tie, ku ktorým redaktor nemá prístup. Na koniec zoznamu preto môžete pridať náhradné aplikácie. Hodnotou `-` zoznam skryjete. Tlačidlo **Zobraziť všetky** zostane dostupné.
+
+Pri predvolenom zozname nižšie a veľkých kartách z príkladu vyššie sa zoznam začne aplikáciami **Novinky** a **Mapa**. **Formulár** (`cmp_form`) sa zobrazí iba na veľkej karte.
+
+```properties
+components.appstore.category.discover.apps=menuGallery,cmp_video,cmp_news,app-map,cmp_form,cmp_calendar,menuBanner,cmp_content-block,cmp_search
+```
 
 Napríklad kategóriu **Portfólio** s fotogalériou a videom vytvoríte týmito kľúčmi:
 
@@ -74,7 +85,7 @@ components.appstore.category.portfolio.order=25
 - **Názov** zadajte pre každý jazyk, v ktorom ho chcete zobraziť. Identifikátor kategórie (v príklade `portfolio`) môže obsahovať malé písmená bez diakritiky, číslice, spojovník a podčiarkovník. Musí začínať písmenom alebo číslicou. Identifikátory `discover`, `all` a `other` používa samotný dialóg.
 - **Aplikácie** v `.apps` zadajte ako zoznam hodnôt `itemKey` z anotácie `@WebjetAppStore` oddelených čiarkami. Napríklad bannerový systém má kľúč `menuBanner`. Ak aplikácia používa aj `variant`, zadajte `itemKey:variant`. Kalendár má kľúč `cmp_calendar`, kalendár noviniek `cmp_calendar:news`. Pri aplikáciách bez variantu stačí samotný `itemKey`. Rovnakú aplikáciu môžete zaradiť do viacerých kategórií.
 - Kľúč overíte v dialógu **Všetky aplikácie** v atribúte `data-item-key` tlačidla aplikácie. Staršie JSP aplikácie používajú `itemKey` svojho modulu. Aplikácie bez kľúča zostanú v časti **Ostatné**. Ak už máte vlastné zoznamy `.apps` alebo `.featured` s hodnotami `nameKey`, nahraďte ich príslušnými hodnotami `itemKey`.
-- **Vybrané aplikácie** v `.featured` sa zobrazia ako veľké karty nad zoznamom. Zadajte jeden alebo dva kľúče z `.apps` v poradí, v akom majú byť karty zobrazené. V príklade bude mať fotogaléria veľkú kartu a video zostane v zozname. Karta používa obrázok z detailu aplikácie, pri chýbajúcom obrázku jej ikonu. Aplikácie mimo kategórie alebo bez oprávnenia redaktora sa preskočia. Ak nechcete žiadne veľké karty, nastavte `.featured` na `-`. Pre kategóriu **Ostatné** použite `components.appstore.category.other.featured`. Výber na úvodnej obrazovke **Objavovať** sa naďalej nastavuje konfiguračnou premennou `appstorePromo`.
+- **Vybrané aplikácie** v `.featured` sa zobrazia ako veľké karty nad zoznamom. Zadajte jeden alebo dva kľúče z `.apps` v poradí, v akom majú byť karty zobrazené. V príklade bude mať fotogaléria veľkú kartu a video zostane v zozname. Karta používa obrázok z detailu aplikácie, pri chýbajúcom obrázku jej ikonu. Aplikácie mimo kategórie alebo bez oprávnenia redaktora sa preskočia. Ak nechcete žiadne veľké karty, nastavte `.featured` na `-`. Pre kategóriu **Ostatné** použite `components.appstore.category.other.featured`.
 - **Ikona** a **poradie** sú voliteľné. Do `.icon` zadajte názov ikony Tabler bez prefixu `ti-`. Bez tejto hodnoty sa použije ikona `apps`. Nižšie číslo v `.order` zobrazí kategóriu skôr. Kategórie bez poradia nasledujú za očíslovanými. Pri rovnakom poradí rozhoduje identifikátor.
 - **Spoločné nastavenia** (`.apps`, `.featured`, `.icon`, `.order`) stačí v administrácii zadať v poli predvoleného jazyka (`defaultLanguage`). Ak nie je nastavený, použite slovenské pole. Pri zmene predvolených hodnôt v zdrojovom kóde udržujte tieto nastavenia rovnaké v súboroch `text-webjet9.properties`, `text_en-webjet9.properties` a `text_cz-webjet9.properties`. Názvy kategórií preložte do každého jazyka.
 - **Nastavenia pre jednu doménu** môžete zadať pri zapnutom `constantsAliasSearch`. Napríklad `demo-components.appstore.category.media.featured=cmp_video` vyberie pre doménu s aliasom `demo` ako veľkú kartu iba Video. Ostatné nastavenia kategórie zostanú spoločné. Ak doména nemá alias, ako prefix použite jej doménové meno.

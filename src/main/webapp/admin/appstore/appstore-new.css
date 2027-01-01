@@ -187,7 +187,7 @@ body {
 .appStore .catalog-content {
     grid-area: content;
     min-width: 0;
-    overflow: auto;
+    overflow: hidden auto;
     padding: 20px clamp(14px, 2.4vw, 30px);
     scrollbar-width: thin;
 }
@@ -469,7 +469,7 @@ body {
     line-height: 1.25;
 }
 
-.appStore .promoApp .app-choice:hover .title, .appStore .menu-app:hover .title, .appStore .see-all:hover {
+.appStore .see-all:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
@@ -801,6 +801,77 @@ body {
 .appStore .cycle-pager a.activeSlide {
     border-color: var(--wj-primary, #0063fb);
     background: var(--wj-primary, #0063fb);
+}
+
+.app-flight {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 1;
+    pointer-events: none;
+    transform-origin: 0 0;
+}
+
+.app-flight img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.appStore .menu-app:hover {
+    background: linear-gradient(90deg, #f1f6ff, transparent);
+}
+
+.appStore .menu-app:hover .title, .appStore .menu-app:hover > .ti {
+    color: var(--store-blue);
+}
+
+.appStore .promoApp:hover {
+    box-shadow: 0 6px 16px -6px #19396b5e;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .appStore .library {
+        isolation: isolate;
+    }
+
+    .appStore .switching-category .nav-choice[aria-current="true"] {
+        position: relative;
+        background: transparent;
+    }
+
+    .appStore .switching-category .nav-choice[aria-current="true"]::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: var(--bs-primary-bg-subtle, #e6efff);
+        animation: appstore-selection 250ms cubic-bezier(.32,.04,.14,1);
+    }
+
+    @keyframes appstore-selection {
+        from { transform: translateY(var(--indicator-offset, 0px)); }
+        48% { transform: translateY(calc(var(--indicator-offset, 0px) * .36)) scale(.97, var(--indicator-stretch, 1)); }
+        to { transform: none; }
+    }
+
+    .appStore .cover-art, .appStore .poster-copy {
+        transition: scale .32s ease, translate .25s ease;
+    }
+
+    .appStore .promoApp:hover .cover-art { scale: 1.055; }
+    .appStore .promoApp:hover .poster-copy { translate: 0 -3px; }
+
+    .appStore .menu-app .icon-tile, .appStore .menu-app > .ti,
+    .appStore .button-back i, .appStore .menu-app .info {
+        transition: translate .18s ease, scale .18s ease;
+    }
+
+    .appStore .menu-app:hover .icon-tile { scale: 1.06; translate: 3px; }
+    .appStore .menu-app:hover .info { translate: 4px; }
+    .appStore .menu-app:hover > .ti { translate: 2px; }
+    .appStore .button-back:hover i { translate: -4px; }
+    .appStore .app-choice:active { scale: .98; }
 }
 
 @media (max-width: 767px) {

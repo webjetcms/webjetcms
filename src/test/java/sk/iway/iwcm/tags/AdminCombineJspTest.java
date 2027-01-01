@@ -174,6 +174,7 @@ class AdminCombineJspTest extends BaseWebjetTest {
         when(prop.getText(anyString(), anyBoolean(), anyBoolean())).thenReturn(label);
         when(prop.getText("components.search.search")).thenReturn("Search &quot;apps&quot; &amp; more");
         when(prop.getText("components.appstore.insert")).thenReturn("Insert");
+        when(prop.getText("components.appstore.category.discover.apps")).thenReturn("cmp_form,calendar:news,\"example\"&more");
         when(prop.getText("app.title")).thenReturn("News &amp; events");
         when(prop.getText(anyString(), isNull(), isNull(), isNull())).thenAnswer(call -> prop.getText((String) call.getArgument(0)));
         AppBean app = new AppBean("sk");
@@ -183,6 +184,7 @@ class AdminCombineJspTest extends BaseWebjetTest {
         var visible = List.of(app);
         try (var props = mockStatic(Prop.class); var apps = mockStatic(AppManager.class)) {
             props.when(() -> Prop.getInstance(any(ServletContext.class), any(HttpServletRequest.class))).thenReturn(prop);
+            props.when(() -> Prop.getInstance(Constants.getString("defaultLanguage", "sk"))).thenReturn(prop);
             props.when(() -> Prop.getInstance(any(ServletContext.class), nullable(String.class), anyBoolean())).thenReturn(prop);
             apps.when(() -> AppManager.getAppsList(any(HttpServletRequest.class), eq(true))).thenReturn(visible);
             apps.when(() -> AppManager.getCategories(visible)).thenReturn(List.of(
@@ -190,6 +192,7 @@ class AdminCombineJspTest extends BaseWebjetTest {
             var response = render("/admin/appstore/appstore.jsp", Map.of(), admin);
             var html = Jsoup.parse(response.getContentAsString());
             assertEquals(label, html.select(".catalog").attr("data-results-label"));
+            assertEquals("cmp_form,calendar:news,\"example\"&more", html.select(".catalog").attr("data-discover-apps"));
             for (String selector : Set.of(".library", ".mobile-view", ".clear-search", ".promoBox", ".menuBox")) {
                 assertEquals(label, html.select(selector).attr("aria-label"));
             }
