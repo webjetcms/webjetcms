@@ -59,7 +59,7 @@ ext {
     aspectJVersion = '1.9.25.1';
     eclipselinkVersion = '5.0.0-B13';
     jaxbVersion = '4.0.10';
-    webjetAiVersion = '2.2.1';
+    webjetAiVersion = '2.2.2';
 }
 
 lombok {
