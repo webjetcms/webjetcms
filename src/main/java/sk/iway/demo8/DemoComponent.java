@@ -25,7 +25,7 @@ import java.util.Date;
 import java.util.List;
 
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "Vyskúšajte textové polia, dátum a výber priečinka.", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg,/components/app-cookiebar/screenshot-2.jpg", commonSettings = true)
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "V náhľade uvidíte hodnoty z polí editora. Zadajte text, nastavte dátum alebo vyberte priečinok a porovnajte výsledok na stránke.", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg,/components/app-cookiebar/screenshot-2.jpg", commonSettings = true)
 @Getter
 @Setter
 public class DemoComponent extends WebjetComponentAbstract {
