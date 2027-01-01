@@ -38,7 +38,7 @@ Na dlaždici vidíte ikonu, počet a druh nálezov. Keď nad ikonu presuniete ku
 
 Pri prístupnosti počítame pravidlá. Ak treba podľa rovnakého pravidla overiť dve tlačidlá v menu, na dlaždici vidíte **1 ručná kontrola**. V riadku nálezu vidíte **2 tlačidlá** a v detaile nájdete oba prvky.
 
-Pri SEO počítame jednotlivé nálezy. Napríklad **14 SEO odporúčaní** môže zahŕňať 2 odporúčania v náhľade vyhľadávania (dlhý titulok a chýbajúci meta popis), 1 chýbajúci nadpis H1, 8 odkazov bez adresy v jednom riadku a 3 miesta, kde chýba kľúčová fráza. Pri viacerých hlavných nadpisoch H1 ide o jedno odporúčanie so zoznamom nadpisov v detaile. Ak SEO aj kontrola prístupnosti zistia chýbajúci titulok, započíta sa raz do **Opraviť**.
+Pri SEO počítame jednotlivé nálezy. Napríklad **14 SEO odporúčaní** môže zahŕňať dlhý titulok, chýbajúci meta popis, 1 chýbajúci nadpis H1, 8 odkazov bez adresy v jednom riadku a 3 miesta, kde chýba kľúčová fráza. Pri viacerých hlavných nadpisoch H1 ide o jedno odporúčanie so zoznamom nadpisov v detaile. Ak SEO aj kontrola prístupnosti zistia chýbajúci titulok, započíta sa raz do **Opraviť**.
 
 Kliknutím na nadpis sekciu zbalíte alebo rozbalíte. Kliknutím na názov nálezu otvoríte vysvetlenie a zoznam výskytov. Šípkou doľava v hlavičke alebo klávesom Escape sa vrátite k výsledkom.
 
@@ -51,8 +51,8 @@ V detaile kontroly si najskôr prečítate odporúčanie, čo upraviť alebo ove
 
 V detaile nálezu si prečítajte odporúčanie a vyberte konkrétny výskyt. Aj dva rovnaké odkazy môžu pochádzať z rôznych miest. Ak je na prvej karte viac výskytov, kliknite na **Vybrať výskyt**.
 
-- **Obsah stránky** – v Page Builderi a štandardnom editore kliknite na **Ukázať v obsahu**. Editor krátko zvýrazní vybraný prvok. V HTML editore kliknite napríklad na **Prejsť na riadok 8 v editore**. Otvorí sa karta **Obsah** a editor označí celú otváraciu značku vrátane atribútov aj na viacerých riadkoch. Ak sú na riadku dva rovnaké odkazy, pri tlačidle vidíte aj ich poradie. Pri nejednoznačnom umiestnení použite ukážku kódu.
-- **Pole editora** – pri akcii vidíte názov karty a poľa. Napríklad **Upraviť anotáciu** vás presunie na **Perex → Anotácia**. Ak chcete pôvodnú anotáciu zachovať a pre vyhľadávače použiť iný text, vyberte **Vytvoriť samostatný SEO popis**.
+- **Obsah stránky** – v Page Builderi a štandardnom editore kliknite na **Ukázať v obsahu**. Editor krátko zvýrazní vybraný prvok. V bočnom paneli zostane detail otvorený na rovnakom mieste, takže môžete hneď vybrať ďalší výskyt. V HTML editore kliknite napríklad na **Prejsť na riadok 8 v editore**. Otvorí sa karta **Obsah** a editor označí celú otváraciu značku vrátane atribútov aj na viacerých riadkoch. Ak sú na riadku dva rovnaké odkazy, pri tlačidle vidíte aj ich poradie. Pri nejednoznačnom umiestnení použite ukážku kódu.
+- **Pole editora** – pri akcii vidíte názov karty a poľa. Napríklad **Upraviť anotáciu** vás presunie na **Perex → Anotácia**. Detail nálezu zostane v bočnom paneli otvorený. Ak chcete pôvodnú anotáciu zachovať a pre vyhľadávače použiť iný text, vyberte **Vytvoriť samostatný SEO popis**.
 - **Vložená aplikácia** – ak pri odkaze vidíte **Upraviť vlastnosti aplikácie**, otvoríte nastavenia konkrétnej aplikácie. Napríklad v aplikácii **Odkazy na sociálne siete** môžete opraviť adresu pre Facebook.
 - **Šablóna stránky** – pri náleze v hlavičke alebo päte pošlite správcovi názov stránky, nález a technické podrobnosti. Rovnako postupujte, ak miesto úpravy nie je známe alebo úprava nie je dostupná.
 
@@ -73,7 +73,9 @@ Pre správcu rozbaľte **Technické podrobnosti** kliknutím, klávesom Enter al
 - **HTML náhľadu** označuje riadok vo výslednom HTML celej stránky vrátane šablóny a aplikácií. Kliknutím na číslo riadka otvoríte celý zdrojový kód z poslednej kontroly. Okno zvýrazní riadok aj konkrétnu značku, aby ste rozlíšili napríklad viac odkazov na jednom riadku. Kód môžete kopírovať. Krížikom alebo klávesom Escape sa vrátite k nálezu.
 - **HTML obsahu** označuje riadok v neuloženom obsahu editora. Pri chýbajúcom prvku, napríklad nadpise H1, nie je k dispozícii ukážka ani číslo riadka.
 
-V sekcii **SEO odporúčania** vidíte náhľad výsledku vyhľadávania a odporúčanú dĺžku textu. Kliknutím na doménu zobrazíte samostatné odporúčania a výsledky pre titulok a meta popis, dostupné možnosti úpravy aj celú adresu. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
+V sekcii **SEO odporúčania** kliknite na riadok so šípkou. Otvorí sa detail konkrétneho odporúčania. Pri titulku a meta popise uvidíte aj celú adresu stránky a dostupné možnosti úpravy.
+
+Pod odporúčaniami je **Náhľad vo vyhľadávaní** s doménou, titulkom, meta popisom a ukazovateľmi dĺžky textu. V meta popise sa zobrazuje a počíta iba text bez HTML značiek. Zalomenie riadka (`<br />`) sa nahradí medzerou. Výsledný text môže dopĺňať šablóna. Vyhľadávač môže zobraziť iný text.
 
 Kliknutím na ceruzku alebo na **Doplniť meta popis** otvoríte príslušnú kartu editora. Kurzor sa presunie do pôvodného poľa, ktoré sa krátko zvýrazní modrou farbou. Panel ostane otvorený. Dostupné polia závisia od šablóny a vašich oprávnení.
 
@@ -91,7 +93,7 @@ Pri písaní sa pod poľom zobrazí prvá chyba. Číslo frázy zodpovedá jej p
 
 Ak spustíte kontrolu alebo skúsite stránku uložiť, editor označí chybnú frázu a ostatný text ponechá. Po oprave sa zobrazí prípadná ďalšia chyba. Kým neopravíte všetky frázy, kontrola ani uloženie neprebehnú. Samotné nálezy prístupnosti a SEO uloženiu stránky nebránia.
 
-Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile každého miesta vidíte počet aj zoznam nájdených fráz. Ak sa tá istá fráza opakuje, počíta sa raz. Ak na danom mieste chýbajú všetky frázy, pribudne jedno odporúčanie do **Vylepšiť**.
+Stlačením **Enter** v poli alebo kliknutím na **Skontrolovať znova** skontrolujete rozpracovaný náhľad bez uloženia. Kontrola posudzuje titulok, meta popis, hlavné nadpisy H1 a prvý neprázdny odsek. Pre každé zo štyroch miest stačí jedna z vašich fráz. V titulku môže uspieť iná fráza ako v úvode. V detaile každej kontroly vidíte všetky zadané frázy. Zelená fajka označuje frázy nájdené na danom mieste. Zoznam zostane v bočnom paneli aj počas úpravy textu. Ak sa tá istá fráza opakuje, počíta sa raz. Ak na danom mieste chýbajú všetky frázy, pribudne jedno odporúčanie do **Vylepšiť**.
 
 Hľadajú sa celé slová za sebou v zadanom poradí bez ohľadu na veľké písmená a diakritiku. Tučné písmo uprostred frázy neprekáža. Slová z rôznych odsekov sa nespájajú.
 

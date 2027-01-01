@@ -9,6 +9,13 @@ const phrasePattern = new RegExp(wordPattern.source + '|\\s+|\\S', 'gu');
 const hasWord = value => /[\p{L}\p{N}]/u.test(value);
 const MAX_PHRASE_LENGTH = 100;
 
+// Templates may escape the annotation twice. Preserve word boundaries for spaced <br /> tags.
+export function cleanDescription(value = '') {
+    const html = value.replace(/&lt;(\/?[a-z][^<>]*?)&gt;/gi, '<$1>');
+    if (!/<\/?[a-z!]/i.test(html)) return clean(html);
+    return clean(WJ.htmlToText(html.replace(/<br\s*\/?>/gi, ' ')));
+}
+
 export function words(value) {
     return clean(value).match(wordPattern) || [];
 }
@@ -201,7 +208,7 @@ export function analyzeSeo(doc, { pageUrl, fieldQ, keyphrase = '', robotsHeader 
     const titles = [...doc.querySelectorAll('head > title')];
     const descriptions = [...doc.querySelectorAll('meta[name="description" i]')];
     const title = clean(doc.title);
-    const description = clean(descriptions[0]?.content);
+    const description = cleanDescription(descriptions[0]?.content);
     const firstSource = doc.querySelector(`[${REVIEW_MARKER}]`);
     const contentSelector = 'article,.ly-content,#content,#doc_data,#wjInline-docdata';
     const main = doc.querySelector('main,[role="main"]') || firstSource?.closest(contentSelector) || doc.querySelector(contentSelector) || doc.body;

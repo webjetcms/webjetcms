@@ -89,13 +89,14 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
     I.dontSee('data-wj-review-node', '.wj-editor-review');
     I.dontSeeElementInDOM('.wj-editor-review-frame');
     I.click(link.find('.review-focus-source'));
-    I.waitForInvisible(imageRule);
+    I.seeElement(imageRule);
     I.assertTrue(await I.executeScript(() => {
         const editor = window.ckEditorInstance;
         const anchor = editor.editable().$.querySelector('a[href="#"]');
         return anchor.getAnimations().length > 0 && editor.getSelection().getSelectedText() === anchor.textContent;
     }), 'CKEditor must highlight and select the checked link');
     I.assertEqual(await I.executeScript(() => window.ckEditorInstance.getData()), original);
+    I.clickCss(imageRule + ' .review-square');
     I.clickCss('.review-key');
     I.fillField('.wj-editor-review input', 'Review autotest');
     I.seeElement('.wj-editor-review.is-stale');
@@ -242,7 +243,7 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
     await I.executeScript(() => new Promise(resolve => {
         const block = document.querySelector('#wjInline-docdata [data-ckeditor-instance]');
         const editor = window.CKEDITOR.instances[block.getAttribute('data-ckeditor-instance')];
-        editor.setData('<p><a href="#">Page Builder autotest</a></p>' +
+        editor.setData('<p><a href="#">Page Builder autotest</a> <a href="#">Next link autotest</a></p>' +
             '<p><a href="/overview-autotest">Overview autotest</a> <a href="/overview-autotest">Overview autotest</a></p>', resolve);
     }));
     I.switchTo();
@@ -265,12 +266,21 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
     I.clickCss('button[data-rule="linkEmpty"]');
     const target = locate('.wj-editor-review__target').withText('Page Builder autotest');
     I.click(target.find('.review-focus-source'));
-    I.waitForInvisible('.wj-editor-review__sheet');
+    I.seeElement('.wj-editor-review__sheet');
     I.assertTrue(await I.executeScript(() => {
         const doc = document.getElementById('DTE_Field_data-pageBuilderIframe').contentDocument;
         const link = [...doc.querySelectorAll('#wjInline-docdata a')].find(a => a.textContent === 'Page Builder autotest');
         return link.getAnimations().length > 0 && !doc.querySelector('[data-wj-review-node]');
     }), 'Highlight the original link without modifying its attributes');
+    I.click(locate('.wj-editor-review__target').withText('Next link autotest').find('.review-focus-source'));
+    I.assertTrue(await I.executeScript(() => {
+        const doc = document.getElementById('DTE_Field_data-pageBuilderIframe').contentDocument;
+        const links = [...doc.querySelectorAll('#wjInline-docdata a')];
+        return links.find(a => a.textContent === 'Page Builder autotest').getAnimations().length === 0 &&
+            links.find(a => a.textContent === 'Next link autotest').getAnimations().length > 0;
+    }), 'Selecting another occurrence in the same detail must move the highlight');
+    I.pressKey('Escape');
+    I.seeElement('button[data-rule="linkEmpty"]:focus');
     I.clickCss('button[data-metric="internal"]');
     const duplicates = locate('.wj-editor-review__entry').withText('Overview autotest');
     I.seeNumberOfElements(duplicates, 2);
@@ -420,6 +430,7 @@ Scenario('Small review keeps phrases, keyboard focus and the selected occurrence
         for (const [width, height] of [[390, 844], [375, 667]]) {
             I.resizeWindow(width, height);
             I.seeElementInDOM('#datatableInit_modal .DTE_Body[inert]');
+            I.scrollTo('.wj-editor-review__snippet');
             for (const selector of ['.wj-editor-review__snippet', '.review-key', '.review-refresh']) {
                 I.assertTrue(await visible(selector), selector + ' must fit at ' + width);
             }
@@ -533,13 +544,19 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.see('Second autotest', '.wj-editor-review__sheet');
     I.pressKey('Escape');
     I.seeElement('[data-rule="linkEmpty"]:focus');
-    I.clickCss(snippet + ' .review-site');
+    I.clickCss(snippet + ' h4.review-site');
+    I.dontSeeElement('.wj-editor-review__sheet');
+    const description = '[data-section="seo"] button[data-rule="descriptionMissing"]';
+    I.see('Chýba meta popis stránky', description);
+    I.clickCss(description);
+    I.see('Meta popis', '.wj-editor-review__sheet h3');
+    I.seeElement('.wj-editor-review__sheet [data-field="fieldS"]');
     I.pressKey('Tab');
     I.seeElement(recheck + ':focus');
     I.pressKey('Space');
     I.waitForVisible('.wj-editor-review__sheet [data-state="updated"]', 45);
     I.pressKey('Escape');
-    I.seeElement(snippet + ' .review-site:focus');
+    I.seeElement(description + ':focus');
     I.seeElement(seo + '[aria-pressed="true"]');
     I.clickCss(snippet + ' .review-pencil[data-field="title"]');
     I.waitForVisible('.wj-review-highlight #DTE_Field_title:focus', 5);
@@ -556,7 +573,17 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     I.waitForInvisible('.wj-editor-review.is-stale', 45);
     I.seeElement('.review-refresh:focus');
     I.see('Review description autotest', snippet);
+    I.dontSeeElement(description);
+    const lengthRow = '[data-section="seo"] button[data-rule="descriptionLength"]';
+    I.see('Meta popis je príliš krátky', lengthRow + ' strong');
+    I.see('120–160 znakov', lengthRow + ' small');
     I.seeElement(snippet + ' .review-pencil[data-field="fieldS"]');
+    I.clickCss(lengthRow);
+    I.clickCss('.wj-editor-review__sheet [data-field="fieldS"]');
+    I.waitForVisible('.wj-review-highlight #DTE_Field_fieldS:focus', 5);
+    I.see('Meta popis', '.wj-editor-review__sheet h3');
+    I.clickCss('.wj-editor-review__sheet .review-square');
+    I.seeElement(lengthRow + ':focus');
     I.seeElement(seo + '[aria-pressed="true"]');
     I.clickCss(seo);
     I.seeElement('[data-section="passed"]');
@@ -686,10 +713,14 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
     I.seeTextEquals(String(Number(count) + 1), seo + ' b');
     I.clickCss(seo);
     I.clickCss(introduction);
+    const phrases = sheet + ' .wj-editor-review__checked-phrases';
+    I.see('Orange získal', phrases);
+    I.dontSeeElement(phrases + ' .is-found');
     await draft(html);
     await repeat();
     I.see('Problém bol odstránený.', sheet + ' [role=status]');
     I.see('Splnené', sheet + ' .wj-editor-review__result');
+    I.see('Orange získal', phrases + ' .is-found');
     await draft(html.replace('Orange získal', 'Orange opäť získal'));
     await repeat();
     const result = sheet + ' .wj-editor-review__result';

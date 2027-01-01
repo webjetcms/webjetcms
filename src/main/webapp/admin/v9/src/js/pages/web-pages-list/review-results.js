@@ -135,7 +135,7 @@ function seoDetail(id, status, message, params, elementCount) {
 
 /** Keep only display data and exact locations. No event handler should retain the preview document. */
 export function reviewResults(seo, axe, locations, sources, primaryAction, regions = []) {
-    const error = [], manual = [], tips = [], passed = [], metrics = [], metadata = [];
+    const error = [], manual = [], tips = [], passed = [], metrics = [];
     let headerWarning;
     function position(element) {
         const source = sources.get(element?.getAttribute(REVIEW_MARKER));
@@ -268,7 +268,7 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
             item.seo = true;
             item.detail = seoDetail(key, status, message, params, elements.length);
             if (id.startsWith('phrase')) {
-                item.detail.phrases = seo.overview.phraseCount.filter(entry => entry.places[id]).map(entry => entry.name);
+                item.detail.phrases = seo.overview.phraseCount.map(({ name, places }) => ({ name, found: places[id] }));
             }
             if (id === 'canonicalInvalid') {
                 const edit = field === 'canonical' && primaryAction(field);
@@ -282,7 +282,12 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
                 for (const entry of item.targets) entry.label = 'WCAG · ' + item.detail.title;
                 for (const entry of targets) entry.label = 'SEO · ' + item.detail.title;
             }
-            if (id.startsWith('title') || id.startsWith('description')) metadata.push(item);
+            if (id.startsWith('title') || id.startsWith('description')) item.previewUrl = seo.snippet.url;
+            if (id === 'titleLong' || id === 'descriptionLength') {
+                const problem = id === 'titleLong' ? id : (params[0] < 120 ? 'descriptionShort' : 'descriptionLong');
+                item.title = t('short.' + problem);
+                item.hint = message;
+            }
             if (id === 'headingMain') {
                 const missing = params[0] === 0;
                 item.title = t(missing ? 'missingH1' : 'multipleH1');
@@ -320,10 +325,8 @@ export function reviewResults(seo, axe, locations, sources, primaryAction, regio
         else first.hint = translatedOr('hint.' + id, t('findingHint'));
     }
     const count = items => items.reduce((total, item) => total + item.count, 0);
-    // Only recommendations folded into the preview contribute to this subtotal.
-    const snippetCount = count(tips.filter(item => metadata.includes(item)));
     return {
-        error, manual, tips: tips.filter(item => !metadata.includes(item)), passed, metrics, metadata, snippetCount,
+        error, manual, tips, passed, metrics,
         counts: { error: count(error), manual: count(manual), seo: count(tips) },
         snippet: seo?.snippet,
         wcagFailed: !axe, seoFailed: !seo, headerWarning
@@ -356,7 +359,7 @@ export function detailBaseline(item) {
 
 /** Match the whole rule before filtering. Absence, a lower count and a manual check are not passes. */
 export function updatedFinding(previous, result, axe) {
-    const findings = [...result.error, ...result.manual, ...result.tips, ...result.passed, ...result.metadata];
+    const findings = [...result.error, ...result.manual, ...result.tips, ...result.passed];
     if (result.headerWarning) findings.push(result.headerWarning);
     const failed = ['error', 'unmet'].includes(previous.status);
     const title = previous.id === 'document-title' || previous.id === 'titleMissing';
@@ -375,7 +378,7 @@ export function updatedFinding(previous, result, axe) {
             return true;
         });
         if (!title) return { resolved: failed && verified };
-        const item = result.metadata.find(entry => entry.id.startsWith('title'));
+        const item = findings.find(entry => entry.seo && entry.id.startsWith('title'));
         return { item, resolved: failed && verified && item?.detail.status === 'pass' };
     }
 
