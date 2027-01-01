@@ -54,7 +54,7 @@ function fixture(t, html = '<main><h1>Page</h1><p>Content</p></main>', withParse
     vm.runInContext(`{ ${read('dashboard/widget-utils.js').replace(/^export /gm, '')}; Object.assign(this, {node, icon, containNativeScroll}); }`, context);
     vm.runInContext(`{ ${read('pages/web-pages-list/review-seo.js').replace(/^export /gm, '')}; Object.assign(this, {analyzeSeo, REVIEW_MARKER, httpUrl, parseKeyphrases, phraseRange}); }`, context);
     const moduleSource = name => read('pages/web-pages-list/' + name + '.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, updatedFinding, t: reviewText}); }`, context);
+    vm.runInContext(`{ ${moduleSource('review-results')}; Object.assign(this, {reviewResults, detailBaseline, updatedFinding, t: reviewText}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-fields')}; Object.assign(this, {reviewActions, reviewField}); }`, context);
     vm.runInContext(`{ ${moduleSource('review-targets')}; Object.assign(this, {reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit}); }`, context);
     const source = moduleSource('editor-review')
@@ -653,6 +653,72 @@ test('A matching introduction moves from SEO to passed with a single new verdict
     assert.ok(review.results.querySelector('[data-section=passed][hidden] [data-rule=phraseIntro]'));
     review.filters.querySelector('[data-filter=seo]').click();
     openRow(f, 'phraseIntro', 'pass', 'pass');
+});
+
+for (const attempts of [1, 2]) {
+    test(`Introduction confirms the fix once after ${attempts} partial ${attempts === 1 ? 'check' : 'checks'}`, async t => {
+        const f = fixture(t, '<main><h1>Kontrola V07</h1><p>Orange opäť získal ocenenie.</p></main>');
+        useReviewTranslations(f);
+        const { review } = f;
+        review.phrase.value = 'Orange získal';
+        await check(f);
+        review.filters.querySelector('[data-filter=seo]').click();
+        const sheet = openRow(f, 'phraseIntro', 'unmet', 'review');
+        const notice = sheet.querySelector('[role=status]');
+        const result = () => sheet.querySelector('.wj-editor-review__result b').textContent;
+        assert.equal(result(), '0 zo 1');
+        f.preview.querySelector('p').textContent = 'Orange získal ocenenie.';
+        const verify = (state, message) => {
+            assert.equal(notice.parentElement.dataset.state, state);
+            assert.equal(notice.textContent, message);
+            assert.equal(sheet.querySelector('.wj-editor-review__result strong').textContent, 'Splnené');
+            assert.equal(result(), '1 zo 1');
+            assert.equal(sheet.querySelector('.wj-editor-review__found-phrases').textContent, 'Orange získal');
+        };
+        for (let i = 0; i < attempts; i++) {
+            await check(f, null);
+            verify('partial', 'HTTP pravidlá indexovania sa nepodarilo overiť.');
+        }
+        await check(f);
+        verify('resolved', 'Aspoň jedna fráza v úvodnom odseku · Problém bol odstránený.');
+        await check(f);
+        verify('updated', 'Splnené · Nájdené kľúčové frázy 1 zo 1');
+    });
+}
+
+test('A partial introduction match cannot confirm a reverted fix or carry over to another detail', async t => {
+    const f = fixture(t, '<main><h1>Orange</h1><p>Text</p></main>');
+    const p = f.preview.querySelector('p');
+    f.review.phrase.value = 'Orange';
+    await check(f);
+    const sheet = openFinding(f, 'phraseIntro');
+    p.textContent = 'Orange';
+    await check(f, null);
+    p.textContent = 'Text';
+    await check(f);
+    assert.ok(sheet.querySelector('.is-unmet'));
+    assert.doesNotMatch(sheet.textContent, /resolved/);
+    p.textContent = 'Orange';
+    await check(f, null);
+    f.review.hideDetail();
+    openRow(f, 'phraseHeading', 'pass', 'pass');
+    await check(f);
+    assert.match(sheet.textContent, /phraseHeading/);
+    assert.doesNotMatch(sheet.textContent, /resolved|phraseIntro/);
+});
+
+test('An initially passing introduction cannot be resolved by a transient partial failure', async t => {
+    const f = fixture(t, '<main><p>Orange</p></main>');
+    f.review.phrase.value = 'Orange';
+    await check(f);
+    const sheet = openRow(f, 'phraseIntro', 'pass', 'pass');
+    f.preview.querySelector('p').textContent = 'Text';
+    await check(f, null);
+    assert.ok(sheet.querySelector('.is-unmet'));
+    f.preview.querySelector('p').textContent = 'Orange';
+    await check(f);
+    assert.ok(sheet.querySelector('.is-pass'));
+    assert.doesNotMatch(sheet.textContent, /resolved/);
 });
 
 test('Intentional robots directives require review and unverifiable headers never receive a verdict', t => {
@@ -2760,6 +2826,23 @@ test('A WCAG pass must cover the old finding and coexist with no failures or man
     assert.equal(f.document.activeElement, review.filters.firstChild);
 });
 
+test('A partial WCAG result shows the current target but a pass must cover the last complete finding', async t => {
+    const f = fixture(t, '<img src="first.png"><img src="second.png">');
+    const [first, second] = f.preview.querySelectorAll('img');
+    const rule = element => ({ id: 'image-alt', nodes: [{ element }] });
+    f.engine.run = async () => ({ violations: [rule(first)], incomplete: [] });
+    await check(f);
+    const sheet = openFinding(f, 'image-alt');
+    f.engine.run = async () => ({ violations: [rule(second)], incomplete: [] });
+    await check(f, null);
+    assert.match(sheet.textContent, /second\.png/);
+    assert.doesNotMatch(sheet.textContent, /first\.png|resolved/);
+    f.engine.run = async () => ({ violations: [], incomplete: [], passes: [rule(second)] });
+    await check(f);
+    assert.ok(sheet.hidden);
+    assert.match(f.review.status.textContent, /notReported/);
+});
+
 test('H1 variants, metadata and partial headers update the same detail without premature confirmation', async t => {
     const f = fixture(t, '<main><p>Text</p></main>');
     const { review, preview } = f;
@@ -2776,6 +2859,8 @@ test('H1 variants, metadata and partial headers update the same detail without p
     assert.ok(review.results.querySelector('[data-rule=noindex]'));
     assert.match(sheet.textContent, /indexUnknown/);
     assert.doesNotMatch(sheet.textContent, /resolved/);
+    await check(f);
+    assert.match(sheet.querySelector('[role=status]').textContent, /resolved.*headingEmpty/);
     review.hideDetail();
     preview.querySelector('title').remove();
     const titleRule = { id: 'document-title', help: 'Title', nodes: [{ element: preview.documentElement }] };

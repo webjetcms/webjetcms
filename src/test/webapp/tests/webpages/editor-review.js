@@ -659,10 +659,10 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
     const seo = '.review-tile[data-filter="seo"]';
     const metric = 'button[data-metric="phraseCount"]';
     const introduction = 'button[data-rule="phraseIntro"]';
-    const repeat = () => {
-        I.waitForVisible(sheet + ' [data-state="stale"]', 5);
+    const repeat = async (state = 'stale') => {
+        I.waitForVisible(sheet + ' [data-state="' + state + '"]', 5);
         I.clickCss(recheck);
-        I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
+        await I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
     };
     await draft(html);
     await openReview(I);
@@ -676,7 +676,7 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
     I.clickCss('summary.wj-editor-review__phrase-title');
     I.see('Orange získal', sheet + ' mark');
     await draft(html.replace('Orange získal', 'Orange opäť získal'));
-    repeat();
+    await repeat();
     I.seeTextEquals('0', sheet + ' .wj-editor-review__occurrences b');
     I.seeNumberOfElements(sheet + ' .wj-editor-review__places > span', 4);
     I.dontSeeElementInDOM(sheet + ' .wj-editor-review__match');
@@ -687,9 +687,39 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
     I.clickCss(seo);
     I.clickCss(introduction);
     await draft(html);
-    repeat();
+    await repeat();
     I.see('Problém bol odstránený.', sheet + ' [role=status]');
     I.see('Splnené', sheet + ' .wj-editor-review__result');
+    await draft(html.replace('Orange získal', 'Orange opäť získal'));
+    await repeat();
+    const result = sheet + ' .wj-editor-review__result';
+    const notice = sheet + ' [role=status]';
+    I.seeTextEquals('Nesplnené', result + ' strong');
+    I.seeTextEquals('0 zo 1', result + ' b');
+    await draft(html);
+    const headers = /\/admin\/rest\/web-pages\/http-headers(?:\?|$)/;
+    let requests = 0;
+    await I.mockRoute(headers, route => {
+        const request = route.request();
+        if (request.method() !== 'POST' || request.headers()['x-webjet-review'] !== 'true') return route.continue();
+        requests++;
+        return requests === 1 ? route.abort() : route.continue();
+    });
+    try {
+        await repeat();
+    } finally {
+        await I.stopMockingRoute(headers);
+    }
+    I.assertEqual(requests, 1);
+    I.seeTextEquals('HTTP pravidlá indexovania sa nepodarilo overiť.', notice);
+    I.seeTextEquals('Splnené', result + ' strong');
+    I.seeTextEquals('1 zo 1', result + ' b');
+    await repeat('partial');
+    I.seeTextEquals('Aspoň jedna fráza v úvodnom odseku · Problém bol odstránený.', notice);
+    I.seeTextEquals('Splnené', result + ' strong');
+    I.seeTextEquals('1 zo 1', result + ' b');
+    await repeat('resolved');
+    I.seeTextEquals('Splnené · Nájdené kľúčové frázy 1 zo 1', notice);
     I.pressKey('Escape');
     I.seeElement(seo + '[aria-pressed="true"]:focus');
     I.dontSeeElement(introduction);
@@ -698,7 +728,7 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
     I.click('Obrázok nemá textovú alternatívu', '.wj-editor-review__results');
     const fixed = html.replace('<img ', '<img alt="Ikona WebJET CMS" ');
     await draft(fixed);
-    repeat();
+    await repeat();
     I.dontSeeElement(sheet);
     I.see('Obrázok nemá textovú alternatívu · Problém bol odstránený.', '.wj-editor-review__status');
     I.assertEqual(await I.executeScript(() => window['codemirror_' + window.ckEditorInstance.id].getValue()), fixed);

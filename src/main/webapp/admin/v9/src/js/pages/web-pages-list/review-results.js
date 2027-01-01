@@ -344,28 +344,33 @@ const relatedRules = [
     ['noindex', 'indexUnknown', 'indexAllowed']
 ];
 
-function isMainHeading(item) {
-    return ['headingMain', 'headingMainPresent'].includes(item.id) ||
-        (item.id === 'headingEmpty' && item.targets.every(target => target.heading === 'H1'));
+/** Keep only the comparison data, never actions or elements from the previous preview. */
+export function detailBaseline(item) {
+    return {
+        id: item.id, title: item.title, metric: !!item.entries, status: item.detail?.status,
+        mainHeading: ['headingMain', 'headingMainPresent'].includes(item.id) ||
+            (item.id === 'headingEmpty' && item.targets.every(target => target.heading === 'H1')),
+        checkKeys: item.wcag ? item.targets.map(target => target.checkKey) : null
+    };
 }
 
 /** Match the whole rule before filtering. Absence, a lower count and a manual check are not passes. */
 export function updatedFinding(previous, result, axe) {
     const findings = [...result.error, ...result.manual, ...result.tips, ...result.passed, ...result.metadata];
     if (result.headerWarning) findings.push(result.headerWarning);
-    const failed = ['error', 'unmet'].includes(previous.detail.status);
+    const failed = ['error', 'unmet'].includes(previous.status);
     const title = previous.id === 'document-title' || previous.id === 'titleMissing';
-    if (previous.wcag || title) {
+    if (previous.checkKeys || title) {
         const id = title ? 'document-title' : previous.id;
         const remaining = findings.filter(item => item.wcag && item.id === id);
         if (remaining.length) {
-            return { item: remaining.find(item => item.detail.status === previous.detail.status) || remaining[0] };
+            return { item: remaining.find(item => item.detail.status === previous.status) || remaining[0] };
         }
         const passes = axe?.passes?.find(rule => rule.id === id)?.nodes || [];
         const keys = passes.map(node => checkKey(node.element));
-        const verified = title ? passes.length > 0 : previous.targets.length > 0 && previous.targets.every(target => {
-            const index = keys.indexOf(target.checkKey);
-            if (!target.checkKey || index < 0) return false;
+        const verified = title ? passes.length > 0 : previous.checkKeys.length > 0 && previous.checkKeys.every(key => {
+            const index = keys.indexOf(key);
+            if (!key || index < 0) return false;
             keys.splice(index, 1);
             return true;
         });
@@ -377,7 +382,7 @@ export function updatedFinding(previous, result, axe) {
     const family = relatedRules.find(ids => ids.includes(previous.id));
     const seo = findings.filter(item => item.seo || item === result.headerWarning);
     let item = seo.find(entry => entry.id === previous.id);
-    if (isMainHeading(previous)) {
+    if (previous.mainHeading) {
         const empty = seo.find(entry => entry.id === 'headingEmpty' && entry.targets.some(target => target.heading === 'H1'));
         item = empty || seo.find(entry => entry.id.startsWith('headingMain'));
     } else if (family) {

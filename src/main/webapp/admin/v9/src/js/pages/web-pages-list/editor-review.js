@@ -1,6 +1,6 @@
 import { node, icon, containNativeScroll } from '../../dashboard/widget-utils';
 import { analyzeSeo, parseKeyphrases, phraseRange, REVIEW_MARKER, httpUrl } from './review-seo';
-import { updatedFinding, reviewResults, reviewText as t } from './review-results';
+import { detailBaseline, updatedFinding, reviewResults, reviewText as t } from './review-results';
 import { reviewRegions, signature, visualEditor, bindHtmlEditor, bindSources, liveSource, bindApplications, componentEdit } from './review-targets';
 import { reviewActions, reviewField } from './review-fields';
 
@@ -409,7 +409,7 @@ export class EditorReview {
                 if (event.repeat && event.key === 'Enter') event.preventDefault();
             });
             heading.append(notice, retry);
-            this.detail = { item, notice, retry, heading, section: trigger.closest('[data-section]')?.dataset.section };
+            this.detail = { baseline: detailBaseline(item), notice, retry, heading, section: trigger.closest('[data-section]')?.dataset.section };
         }
         this.sheet.replaceChildren(heading, content);
         this.sheet.hidden = false;
@@ -455,10 +455,10 @@ export class EditorReview {
     }
 
     refreshDetail(result, axe, restore) {
-        const { item: previous, heading, retry } = this.detail;
+        const { baseline: previous, heading, retry } = this.detail;
         const focused = this.sheet.contains(document.activeElement);
         let item, resolved = false;
-        if (previous.entries) item = result.metrics.find(metric => metric.id === previous.id);
+        if (previous.metric) item = result.metrics.find(metric => metric.id === previous.id);
         else if (previous.id === 'snippet') item = result.snippetDetail;
         else ({ item, resolved } = updatedFinding(previous, result, axe));
         const trigger = this.openers.get(item);
@@ -475,13 +475,14 @@ export class EditorReview {
         if (!trigger) {
             this.hideDetail(focused);
             if (resolved) this.setStatus('resolved', 'circle-check', title);
-            else if (previous.entries) this.setStatus('noOccurrences', 'info-circle', title);
+            else if (previous.metric) this.setStatus('noOccurrences', 'info-circle', title);
             else this.setStatus('notReported', 'info-circle', title);
             return;
         }
 
         const content = this.detailContent(item);
-        this.detail.item = item;
+        // Partial results refresh the visible detail without consuming a possible fix.
+        if (!this.partial) this.detail.baseline = detailBaseline(item);
         heading.querySelector('h3').textContent = this.detailTitle(item);
         this.sheet.lastElementChild.replaceWith(content);
         if (this.partial) this.detailMessage(this.partialReason, 'partial');
