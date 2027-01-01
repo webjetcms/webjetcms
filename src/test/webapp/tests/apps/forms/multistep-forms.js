@@ -1164,11 +1164,18 @@ function removeFormDefinition(I, DT, formName, preserve = false) {
     else I.waitForText("Nenašli sa žiadne vyhovujúce záznamy", 10, "#formsDataTable");
 }
 
-function createAndFillFormItem(I, DT,  DTE, fieldType, required, label, value, tooltip, placeholder, options = {}) {
+function waitForSelectedStepItems(I) {
+    // Selection is visible before the items table switches to the selected step and reloads.
     I.waitForFunction(() => {
         const selectedStep = document.querySelector("#formStepsDataTable tbody tr.selected");
-        return selectedStep && new URL(formItemsDataTable.getAjaxUrl(), window.location.origin).searchParams.get("stepId") === selectedStep.id;
+        if (!selectedStep || !window.formItemsDataTable || window.loadingStepItems) return false;
+        const params = new URL(formItemsDataTable.getAjaxUrl(), window.location.origin).searchParams;
+        return params.get("stepId") === selectedStep.id && params.get("formName") === new URL(location.href).searchParams.get("formName");
     }, [], 10);
+}
+
+function createAndFillFormItem(I, DT,  DTE, fieldType, required, label, value, tooltip, placeholder, options = {}) {
+    waitForSelectedStepItems(I);
     I.click(DT.btn.formItems_add_button);
     DTE.waitForEditor("formItemsDataTable");
     if(options.checkGeneratedId === true) { I.dontSeeElement("div.DTE_Field_Name_itemFormId"); }
@@ -1362,7 +1369,8 @@ Scenario('Standalone choices require a value even when selection is optional', (
     DTE.waitForEditor('formsDataTable');
     DTE.fillField('formName', choiceFormName);
     DTE.save();
-    I.waitForVisible('#formStepsDataTable tbody tr.selected');
+    I.waitInUrl('formName=' + choiceFormName, 10);
+    waitForSelectedStepItems(I);
 
     const valueField = '#DTE_Field_value';
     function expectMissingValue() {
@@ -1420,10 +1428,7 @@ Scenario('Empty option settings by field type', async ({ I, DT, DTE }) => {
     DTE.fillField('formName', emptyOptionFormName);
     DTE.save();
     I.waitForVisible('#formStepsDataTable_wrapper');
-    I.waitForFunction(() => {
-        const step = document.querySelector('#formStepsDataTable tbody tr.selected');
-        return step && new URL(formItemsDataTable.getAjaxUrl(), location.origin).searchParams.get('stepId') === step.id;
-    }, [], 10);
+    waitForSelectedStepItems(I);
 
     const emptyOption = '#DTE_Field_valueAsOptions input.options-empty-option-btn';
     const basicTab = '#pills-dt-formItemsDataTable-basic-tab';

@@ -27,17 +27,25 @@ Scenario('Preparation - create random subscribers', async ({ I, DT, DTE, TempMai
     I.clickCss('#pills-dt-campaingsDataTable-receivers-tab');
     DT.waitForLoader();
 
+    const recipients = 'datatableFieldDTE_Field_recipientsTab';
     [randomName_1, randomName_2, randomName_3, randomName_4].forEach(randomName => {
+        const email = randomName + TempMail.getTempMailDomain();
         I.click(DT.btn.recipients_add_button);
-        DTE.waitForEditor('datatableFieldDTE_Field_recipientsTab')
-        DTE.fillField('recipientEmail', randomName + TempMail.getTempMailDomain());
-        DTE.save('datatableFieldDTE_Field_recipientsTab');
+        DTE.waitForEditor(recipients);
+        DTE.fillField('recipientEmail', email);
+        I.seeInField('#DTE_Field_recipientEmail', email);
+        DTE.save(recipients, true);
 
         DT.filterContains('recipientEmail', randomName);
-        I.clickCss('#datatableFieldDTE_Field_recipientsTab_wrapper button.buttons-select-all');
+        I.waitForText(email, 10, `#${recipients} tbody`);
+        I.clickCss(`#${recipients}_wrapper button.buttons-select-all`);
         I.click(DT.btn.recipients_resend_button);
-        I.waitForElement('#toast-container-webjet');
-        I.clickCss('[id^="confirmationYes"]', "#toast-container-webjet");
+        const confirm = '#toast-container-webjet [id^="confirmationYes"]';
+        I.waitForVisible(confirm, 10);
+        I.clickCss(confirm);
+        I.waitForInvisible(confirm, 10);
+        // Resend reloads the table asynchronously and can move focus out of the next editor.
+        DT.waitForLoader(recipients);
     });
     DTE.save('campaingsDataTable');
 
