@@ -216,6 +216,16 @@ export class EditorReview {
                 event.stopPropagation();
                 if (!this.sheet.hidden) this.hideDetail();
                 else this.toggle(false);
+            } else if (event.key === 'Tab' && this.mobile?.matches) {
+                // Both the editor header and footer are inert in the full-screen view.
+                const scope = this.sheet.hidden ? this.list : this.sheet;
+                const controls = [...scope.querySelectorAll('button, input, summary, a[href], [tabindex]')]
+                    .filter(el => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
+                const first = controls[0], last = controls.at(-1);
+                if (event.target === (event.shiftKey ? first : last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
             } else if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
         });
         const heading = part('heading');
@@ -223,8 +233,10 @@ export class EditorReview {
         title.append(icon('ti-list-check'), t('title'));
         this.info = button('', () => this.showInfo(), 'info-circle', 'review-square');
         this.info.setAttribute('aria-label', t('info'));
-        this.closeButton = button('', () => this.toggle(false), 'x', 'review-square');
-        this.closeButton.setAttribute('aria-label', WJ.translate('button.close'));
+        this.closeButton = button('', () => this.toggle(false), 'x', 'review-square review-close');
+        const close = WJ.translate('button.close');
+        this.closeButton.setAttribute('aria-label', close);
+        this.closeButton.append(node('span', '', close));
         heading.append(title, this.info, this.closeButton);
         this.status = part('status', 'p', t('intro'));
         this.status.setAttribute('role', 'status');
@@ -267,7 +279,10 @@ export class EditorReview {
         this.mountPhrase();
         this.refresh = button(t('run'), () => this.run(), 'refresh', 'btn btn-primary review-refresh');
         this.footer.append(this.refresh);
-        this.panel.append(this.header, this.results, this.footer, this.sheet);
+        this.list = part('list');
+        this.list.append(this.header, this.results, this.footer);
+        this.panel.append(this.list, this.sheet);
+        containNativeScroll(this.list, this.controller.signal);
         containNativeScroll(this.results, this.controller.signal);
         containNativeScroll(this.sheet, this.controller.signal);
         this.body.after(this.panel);
@@ -275,6 +290,7 @@ export class EditorReview {
         this.toggleButton.setAttribute('aria-controls', this.panel.id);
         this.toggleButton.setAttribute('aria-expanded', 'false');
         dialogButtons.prepend(this.toggleButton);
+        this.watchLayout();
         this.timer = window.setInterval(() => {
             if (this.panel.hidden || !this.lastSnapshot || this.busy || this.stale) return;
             if (!this.matchesSnapshot()) this.markStale();
@@ -304,6 +320,7 @@ export class EditorReview {
         if (this.phrase.parentElement.hidden) this.footer.querySelector('.review-key').click();
         this.phrase.focus();
         this.phrase.setSelectionRange(start, end);
+        this.phrase.parentElement.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     }
 
     mountPhrase() {
@@ -396,7 +413,8 @@ export class EditorReview {
         }
         this.sheet.replaceChildren(heading, content);
         this.sheet.hidden = false;
-        this.header.inert = this.results.inert = this.footer.inert = true;
+        this.layoutObserver.observe(heading);
+        this.list.inert = this.header.inert = this.results.inert = this.footer.inert = true;
         this.sheet.scrollTop = 0;
         if (item) {
             if (this.stale) this.detailMessage(t('staleDetail'), 'stale');
@@ -424,9 +442,10 @@ export class EditorReview {
             else this.setStatus('updated', 'clock');
             this.cancelRun();
         }
+        this.layoutObserver.unobserve?.(this.sheet.firstElementChild);
         this.sheet.hidden = true;
         this.sheet.replaceChildren();
-        this.header.inert = this.results.inert = this.footer.inert = false;
+        this.list.inert = this.header.inert = this.results.inert = this.footer.inert = false;
         if (restoreFocus) {
             const target = this.returnTarget();
             target.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
@@ -517,10 +536,59 @@ export class EditorReview {
         this.showDetail(this.info, t('info'), content);
     }
 
-    toggle(open) {
+    watchLayout() {
+        this.mobile = window.matchMedia?.('(max-width: 575.98px)');
+        this.mobile?.addEventListener('change', () => this.syncLayout(), { signal: this.controller.signal });
+        window.visualViewport?.addEventListener('resize', () => this.fitKeyboard(), { signal: this.controller.signal });
+        // Preserve the reading position when the same sheet reflows into a narrow column.
+        this.sheet.addEventListener('scroll', () => {
+            const range = this.sheet.scrollHeight - this.sheet.clientHeight;
+            if (this.detail?.width === this.sheet.clientWidth && range > 0) this.detail.progress = this.sheet.scrollTop / range;
+        });
+        this.layoutObserver = new ResizeObserver(() => {
+            if (this.panel.hidden) return;
+            const heading = this.sheet.firstElementChild;
+            if (heading) {
+                this.sheet.style.setProperty('--review-heading-height', heading.offsetHeight + 'px');
+                if (this.detail?.progress != null && this.detail.width !== this.sheet.clientWidth) {
+                    this.sheet.scrollTop = this.detail.progress * (this.sheet.scrollHeight - this.sheet.clientHeight);
+                }
+                if (this.detail) this.detail.width = this.sheet.clientWidth;
+            }
+            const active = document.activeElement;
+            if (this.panel.contains(active) && !active.closest('dialog')) {
+                const target = active === this.phrase && this.footer.offsetHeight <= this.panel.clientHeight ? this.footer : active;
+                target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            }
+        });
+        this.layoutObserver.observe(this.panel);
+    }
+
+    // Some mobile keyboards shrink only the visual viewport, leaving the dialog full-height.
+    fitKeyboard() {
+        const viewport = window.visualViewport;
+        const height = this.mobile?.matches && !this.panel.hidden && viewport?.scale === 1 ? viewport.height : 0;
+        this.panel.style.maxHeight = height ? height + 'px' : '';
+    }
+
+    syncLayout() {
+        this.fitKeyboard();
+        const covered = this.mobile?.matches === true && !this.panel.hidden;
+        const siblings = this.panel.parentElement.querySelectorAll(':scope > :is(.modal-header, .DTE_Body, .modal-footer)');
+        const moveFocus = covered && [...siblings].some(el => el.contains(document.activeElement));
+        for (const el of siblings) {
+            if (el.inert && !el.classList.contains('wj-review-covered')) continue;
+            el.classList.toggle('wj-review-covered', covered);
+            el.inert = covered;
+        }
+        if (moveFocus) (this.sheet.hidden ? this.closeButton : this.sheet.querySelector('button')).focus();
+    }
+
+    toggle(open, destination = null) {
         this.panel.hidden = !open;
         this.modal.classList.toggle('wj-editor-review-open', open);
         this.toggleButton.setAttribute('aria-expanded', String(open));
+        this.syncLayout();
         window.dispatchEvent(new Event('resize'));
         // Recalculate the editing height when the narrower toolbar wraps onto another row.
         const wjeditor = this.editor.field('data').s.opts.wjeditor;
@@ -529,11 +597,20 @@ export class EditorReview {
             wjeditor.resizeEditor(wjeditor);
         }
         if (open) {
-            this.closeButton.focus();
+            if (this.lastSnapshot && !this.busy && !this.matchesSnapshot()) this.markStale();
+            const resume = this.resume;
+            this.resume = null;
+            const fallback = this.sheet.hidden ? this.closeButton : this.detail?.retry || this.sheet.querySelector('button');
+            const focus = resume?.isConnected && !resume.disabled ? resume : fallback;
+            focus.focus({ preventScroll: true });
+            focus.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
             if (!this.lastSnapshot && !this.busy) this.run({ focusInvalid: false });
+        } else if (destination) {
+            // Keep the detail, its disclosures and both scroll positions for the return trip.
+            this.resume = destination;
         } else {
             this.cancelFocus();
-            if (!this.sheet.hidden) this.hideDetail();
+            if (!this.sheet.hidden) this.hideDetail(false);
             this.toggleButton.focus();
         }
     }
@@ -1342,6 +1419,7 @@ export class EditorReview {
     }
 
     unavailableTarget(trigger, key) {
+        if (this.resume === trigger) this.toggle(true);
         if (this.stale || !trigger.isConnected) return;
         this.setStatus(key, 'alert-triangle');
         if (this.sheet.contains(trigger)) {
@@ -1359,6 +1437,7 @@ export class EditorReview {
         const valid = () => trigger.isConnected && this.checkCurrent() && tab && tab === this.contentTab() && available();
         const unavailable = () => this.unavailableTarget(trigger, 'elementUnavailable');
         if (!valid()) return unavailable();
+        if (this.mobile?.matches) this.toggle(false, trigger);
         this.onTab(tab, () => {
             if (!trigger.isConnected) return;
             if (!valid() || !tab.classList.contains('active')) {
@@ -1368,7 +1447,7 @@ export class EditorReview {
                 return;
             }
             if (!activate()) return unavailable();
-            if (!keepDetail && !this.sheet.hidden) this.hideDetail(false);
+            if (this.resume !== trigger && !keepDetail && !this.sheet.hidden) this.hideDetail(false);
         });
     }
 
@@ -1457,10 +1536,11 @@ export class EditorReview {
         const unavailable = () => this.unavailableTarget(trigger, 'unavailable');
         const target = resolve();
         if (!target) return unavailable();
+        if (this.mobile?.matches) this.toggle(false, trigger);
         const focus = () => {
             const live = resolve();
             if (!live || !live.pane.classList.contains('active') || !live.control.getClientRects().length) return unavailable();
-            if (!this.sheet.hidden) this.hideDetail();
+            if (this.resume !== trigger && !this.sheet.hidden) this.hideDetail();
             live.field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
             live.control.focus({ preventScroll: true });
             live.field.classList.add('wj-review-highlight');
@@ -1572,6 +1652,12 @@ export class EditorReview {
         this.controller?.abort();
         this.cancelFocus();
         this.detailTrigger = this.snapshot = this.snippet = null;
+        this.layoutObserver?.disconnect();
+        if (this.panel?.parentElement) {
+            this.panel.hidden = true;
+            this.syncLayout();
+        }
+        this.resume = null;
         this.panel?.remove(); this.toggleButton?.remove();
         this.modal?.classList.remove('wj-editor-review-open');
         this.recheck = false;

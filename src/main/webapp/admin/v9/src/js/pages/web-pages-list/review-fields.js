@@ -4,7 +4,7 @@ import { reviewText as t } from './review-results';
 function available(element, modal, pane) {
     if (!element || !modal.contains(element)) return false;
     for (let current = element; current && current !== modal; current = current.parentElement) {
-        if (current.matches(':disabled,[readonly],[hidden],[inert],.disabled,.noperms,[aria-disabled="true"]')) return false;
+        if (current.matches(':disabled,[readonly],[hidden],[inert]:not(.wj-review-covered),.disabled,.noperms,[aria-disabled="true"]')) return false;
         const style = window.getComputedStyle(current);
         if (current !== pane && (style.display === 'none' || style.visibility === 'hidden')) return false;
     }

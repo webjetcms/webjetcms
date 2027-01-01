@@ -273,7 +273,7 @@ body.is-edit-mode div.wjInlineHighlighter.footerEditor span.wjInlineHighlighterH
 .cke_toolbar { border-right: 1px solid #edeff1 !important; }
 .cke_bottom { background: #F3F3F6 !important; }
 
-#wjInlineCkEditorToolbarElement { width: 980px; z-index: 10009; /* pozor na zindex 10010 ma popup okno */ }
+#wjInlineCkEditorToolbarElement { width: 980px; max-width: 100%; z-index: 10009; /* pozor na zindex 10010 ma popup okno */ }
 div.cke_panel { z-index: 102003 !important; }
 
 

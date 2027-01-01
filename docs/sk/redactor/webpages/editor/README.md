@@ -18,9 +18,11 @@ Dostupné sú viaceré typy editorov podľa nastavenia skupiny šablón, alebo �
 
 ## Kontrola prístupnosti a SEO
 
-Tlačidlo **Kontrola** v hlavičke editora otvorí bočný panel a skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
+Tlačidlo **Kontrola** v hlavičke editora skontroluje aktuálny neuložený náhľad vrátane šablóny a vložených aplikácií. Kontrola stránku neukladá, nepublikuje ani nemení jej obsah. Výsledky neblokujú uloženie pracovnej verzie.
 
-Panel sa otvorí napravo od editora. Na úzkej obrazovke sa zobrazí pod ním. Stránku môžete ďalej upravovať a výsledky posúvať nezávisle od obsahu.
+Panel sa otvorí napravo od editora. Stránku môžete ďalej upravovať a výsledky posúvať nezávisle od obsahu.
+
+V okne užšom ako 576 px sa **Kontrola** zobrazí na celej ploche editora. K článku sa vrátite tlačidlom **Zatvoriť** alebo klávesom Escape v zozname výsledkov. Ak z nálezu prejdete priamo na pole, výskyt v článku alebo riadok HTML, editor zobrazí miesto opravy. Opätovným otvorením **Kontroly** sa vrátite k nálezu s rovnakými frázami, filtrom a zbalenými sekciami.
 
 ![Výsledky kontroly vedľa upravovanej stránky](review-panel.png)
 

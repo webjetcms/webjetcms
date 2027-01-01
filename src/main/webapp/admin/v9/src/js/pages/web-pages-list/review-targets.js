@@ -61,7 +61,7 @@ export function bindHtmlEditor(editor, body, html) {
         editor.ckEditorInstance === ck && ck.mode === 'source' && !ck.readOnly &&
         editor.myWindow?.['codemirror_' + ck.id] === cm && cm.getDoc() === doc && !cm.getOption('readOnly') &&
         cm.getWrapperElement() === wrapper && wrapper.isConnected && body.contains(wrapper) && ck.container?.$?.contains(wrapper) &&
-        !wrapper.closest(':disabled,[readonly],[inert],[hidden],.disabled,.noperms,[aria-disabled="true"]') &&
+        !wrapper.closest(':disabled,[readonly],[inert]:not(.wj-review-covered),[hidden],.disabled,.noperms,[aria-disabled="true"]') &&
         (!visible || (wrapper.clientWidth > 0 && wrapper.clientHeight > 0 && window.getComputedStyle(wrapper).visibility === 'visible'));
 
     // parse5 offsets count UTF-16 units in the original source. Line-relative columns

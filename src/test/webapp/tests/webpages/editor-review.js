@@ -7,6 +7,11 @@ Before(({ login }) => {
     login('admin');
 });
 
+async function openReview(I) {
+    await I.clickIfVisible('#toast-container-webjet .toast-warning .toast-close-button');
+    I.clickCss('.wj-editor-review-toggle');
+}
+
 Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor unchanged', async ({ I, DTE, Document }) => {
     // The test writes to CKEditor, which is hidden when the page opens in Page Builder.
     Document.setEditorMode('standard');
@@ -26,7 +31,7 @@ Scenario('Review checks unsaved HTML in an isolated frame and leaves the editor 
         });
         observer.observe(document.body, { childList: true });
     });
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     I.waitForVisible('.wj-editor-review__snippet', 35);
     I.assertEqual(await I.executeScript(() => window.reviewSandbox), 'allow-same-origin');
     I.dontSeeElement('.wj-editor-review__failure');
@@ -144,7 +149,7 @@ Scenario('HTML editor selects the exact opening tag in the current draft', async
     await setDraft(html);
     const { draft } = await state();
     I.assertEqual(draft[0], html);
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     I.waitForVisible(links, 45);
     I.click('Obrázok nemá textovú alternatívu', '.wj-editor-review__results');
     I.seeElement('.wj-editor-review__technical:not([open])');
@@ -241,8 +246,21 @@ Scenario('Page Builder highlights only the exact element from the checked draft'
             '<p><a href="/overview-autotest">Overview autotest</a> <a href="/overview-autotest">Overview autotest</a></p>', resolve);
     }));
     I.switchTo();
-    I.clickCss('.wj-editor-review-toggle');
-    I.waitForVisible('button[data-rule="linkEmpty"]', 45);
+    const size = await I.executeScript(() => [innerWidth, innerHeight]);
+    const toolbarLeft = () => I.executeScript(() => {
+        const doc = document.getElementById('DTE_Field_data-pageBuilderIframe').contentDocument;
+        const groups = [...doc.querySelectorAll('.wj-cke-toolbar__groups')].find(el => el.getClientRects().length);
+        return groups.getBoundingClientRect().left;
+    });
+    try {
+        I.resizeWindow(1201, 1098);
+        const left = await toolbarLeft();
+        await openReview(I);
+        I.waitForVisible('button[data-rule="linkEmpty"]', 45);
+        I.assertEqual(await toolbarLeft(), left, 'Opening review must keep the Page Builder toolbar aligned left');
+    } finally {
+        await I.resizeWindow(...size);
+    }
     await a11y.check('.wj-editor-review');
     I.clickCss('button[data-rule="linkEmpty"]');
     const target = locate('.wj-editor-review__target').withText('Page Builder autotest');
@@ -279,7 +297,7 @@ Scenario('Content overview opens the checked HTML and highlights images and sent
     await DTE.fillCkeditor('<h1>Overview autotest</h1><p><a href="https://example.org/overview-autotest">External autotest</a></p>' +
         '<p><img src="/admin/v9/dist/images/favicon-cms.ico" alt="Image autotest"></p><p>' + sentence + '</p>');
     const original = await I.executeScript(() => window.ckEditorInstance.getData());
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     const entry = '.wj-editor-review__entry';
     const overview = '.wj-editor-review__overview';
     const external = 'button[data-metric="external"]';
@@ -340,7 +358,7 @@ Scenario('Review and optional fields scroll independently', async ({ I, DTE, Doc
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 57));
     DTE.waitForEditor();
     DTE.waitForCkeditor();
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     I.waitForVisible('.wj-editor-review__snippet', 35);
     I.clickCss('#pills-dt-datatableInit-fields-tab');
     I.waitForVisible('#datatableInit_modal .DTE_Field_Name_fieldT');
@@ -371,6 +389,118 @@ Scenario('Review and optional fields scroll independently', async ({ I, DTE, Doc
     DTE.cancel();
 });
 
+Scenario('Small review keeps phrases, keyboard focus and the selected occurrence across layout changes', async ({ I, DTE, Document }) => {
+    const size = await I.executeScript(() => [innerWidth, innerHeight]);
+    const toggle = '.wj-editor-review-toggle';
+    const input = '.wj-editor-review__phrase input';
+    const seo = '.review-tile[data-filter="seo"]';
+    const links = 'button[data-rule="linkEmpty"]';
+    const sheet = '.wj-editor-review__sheet';
+    const phrases = 'nevidiaci človek a internet, internet, človek, nevidiaci';
+    const draft = Array.from({ length: 10 }, (_, i) => '<p><a href="#">Review autotest ' + i + '</a></p>').join('\n');
+    const visible = selector => I.executeScript(css => {
+        const element = document.querySelector(css);
+        const box = element.getBoundingClientRect();
+        return [box.top + 1, box.bottom - 1].every(y => element.contains(document.elementFromPoint(box.x + box.width / 2, y)));
+    }, selector);
+    try {
+        Document.setEditorMode('html');
+        I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 25));
+        DTE.waitForEditor();
+        I.waitForVisible('.DTE_Field_Name_data .CodeMirror-code pre.CodeMirror-line', 15);
+        I.executeScript(html => window['codemirror_' + window.ckEditorInstance.id].setValue(html), draft);
+        I.resizeWindow(390, 844);
+        await openReview(I);
+        I.waitForVisible(reviewed + ' ' + links, 45);
+        I.clickCss(seo);
+        I.clickCss('.review-key');
+        I.fillField(input, phrases);
+        I.pressKey('Enter');
+        I.waitForVisible(reviewed + ' ' + links, 45);
+        for (const [width, height] of [[390, 844], [375, 667]]) {
+            I.resizeWindow(width, height);
+            I.seeElementInDOM('#datatableInit_modal .DTE_Body[inert]');
+            for (const selector of ['.wj-editor-review__snippet', '.review-key', '.review-refresh']) {
+                I.assertTrue(await visible(selector), selector + ' must fit at ' + width);
+            }
+        }
+        I.pressKey('Tab');
+        I.pressKey('Tab');
+        I.seeElement('.review-refresh:focus');
+        I.pressKey('Tab');
+        I.seeElement('.wj-editor-review__header .review-square:focus');
+        I.pressKey(['Shift', 'Tab']);
+        I.seeElement('.review-refresh:focus');
+        const invalid = length => 'prvá, ' + 'a'.repeat(length) + ', ďalšia';
+        I.fillField(input, invalid(101));
+        I.pressKey('Enter');
+        I.see('Fráza č. 2 má 101 znakov', '.wj-editor-review__phrase-error');
+        I.seeElement(input + ':focus[aria-invalid=true]');
+        I.resizeWindow(375, 350);
+        // Wait for the resize observer to bring both the error and the input into view.
+        I.waitForFunction(() => {
+            const box = document.querySelector('.wj-editor-review__phrase').getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= innerHeight;
+        }, [], 5);
+        I.pressKey('Tab');
+        I.seeElement('.review-key:focus');
+        I.pressKey(['Shift', 'Tab']);
+        I.fillField(input, invalid(100));
+        I.seeElement(input + '[aria-invalid=false]');
+        I.seeTextEquals('', '.wj-editor-review__phrase-error');
+        I.resizeWindow(375, 667);
+        I.fillField(input, phrases);
+        I.pressKey('Enter');
+        I.waitForVisible(reviewed + ' ' + links, 45);
+        I.clickCss(links);
+        I.pressKey('Tab');
+        I.seeElement(recheck + ':focus');
+        // Let the browser deliver the user scroll before changing the viewport.
+        await I.executeScript(() => new Promise(resolve => {
+            const detail = document.querySelector('.wj-editor-review__sheet');
+            detail.scrollTop = detail.scrollHeight;
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }));
+        for (const width of [575, 576, 575, 375]) {
+            I.resizeWindow(width, 667);
+            // The same occurrence must remain at the bottom after the text reflows.
+            I.waitForFunction(() => {
+                const detail = document.querySelector('.wj-editor-review__sheet');
+                return detail.scrollTop > 0 && detail.scrollHeight - detail.scrollTop - detail.clientHeight <= 2;
+            }, [], 5);
+            I.assertTrue(await visible(recheck + ':focus'), 'The focused recheck button must stay visible');
+        }
+        I.seeNumberOfElements('.wj-editor-review', 1);
+        I.pressKey('Space');
+        I.waitForVisible(sheet + ' [data-state="updated"]', 45);
+        const jump = locate('.wj-editor-review__target').withText('Review autotest 9').find('.review-focus-source');
+        I.click(jump);
+        I.waitForInvisible('.wj-editor-review');
+        I.waitForVisible('.DTE_Field_Name_data .CodeMirror-focused');
+        const selection = await I.executeScript(() => {
+            const cm = window['codemirror_' + window.ckEditorInstance.id];
+            return [cm.getCursor('from').line, cm.getSelection(), cm.getValue()];
+        });
+        I.assertDeepEqual(selection, [9, '<a href="#">', draft]);
+        I.clickCss(toggle);
+        I.seeElement(sheet + ' .review-focus-source:focus');
+        I.pressKey('Escape');
+        I.seeElement(links + ':focus');
+        I.assertTrue(await visible(links), 'Return to the visible finding');
+        I.seeElement(seo + '[aria-pressed=true]');
+        I.seeInField(input, phrases);
+        I.pressKey('Escape');
+        I.seeElement(toggle + ':focus');
+        I.dontSeeElementInDOM('#datatableInit_modal .DTE_Body[inert]');
+        I.amAcceptingPopups();
+        DTE.cancel();
+        I.acceptPopup();
+    } finally {
+        await I.resizeWindow(...size);
+        Document.resetPageBuilderMode();
+    }
+});
+
 Scenario('Priority filters, keyboard folding and SEO field navigation preserve the unsaved draft', async ({ I, DTE, Document }) => {
     Document.setEditorMode('standard');
     I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + (process.env.CODECEPT_REVIEW_DOC || 57));
@@ -383,7 +513,7 @@ Scenario('Priority filters, keyboard folding and SEO field navigation preserve t
     DTE.fillField('htmlData', '');
     I.clickCss('#pills-dt-datatableInit-content-tab');
     await DTE.fillCkeditor('<h1>Review autotest</h1><p><a href="#">First autotest</a><a href="#">Second autotest</a></p>');
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     const snippet = '.wj-editor-review__snippet';
     I.waitForVisible(snippet, 45);
     const seo = '.review-tile[data-filter="seo"]';
@@ -464,7 +594,7 @@ for (const mode of ['standard', 'pageBuilder']) {
             return frame.CKEDITOR.instances[block.dataset.ckeditorInstance].getData();
         }, builder);
         const original = await content();
-        I.clickCss('.wj-editor-review-toggle');
+        await openReview(I);
         I.waitForVisible('.wj-editor-review__snippet', 45);
         I.clickCss('.review-key');
         I.seeElement(input + ':focus');
@@ -535,7 +665,7 @@ Scenario('Recheck updates the introduction, phrase matches and image rule withou
         I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
     };
     await draft(html);
-    I.clickCss('.wj-editor-review-toggle');
+    await openReview(I);
     I.waitForVisible(reviewed + ' .wj-editor-review__snippet', 45);
     I.clickCss('.review-key');
     I.fillField('.wj-editor-review__phrase input', 'Orange získal');
