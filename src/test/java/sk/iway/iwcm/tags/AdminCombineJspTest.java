@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -176,19 +177,31 @@ class AdminCombineJspTest extends BaseWebjetTest {
         when(prop.getText("components.appstore.insert")).thenReturn("Insert");
         when(prop.getText("components.appstore.category.discover.apps")).thenReturn("cmp_form,calendar:news,\"example\"&more");
         when(prop.getText("app.title")).thenReturn("News &amp; events");
+        when(prop.getText("app.desc")).thenReturn("Show <b>articles</b> &amp; events.\nUse &lt;news&gt;.");
+        when(prop.getText("missing.desc")).thenReturn("missing.desc");
         when(prop.getText(anyString(), isNull(), isNull(), isNull())).thenAnswer(call -> prop.getText((String) call.getArgument(0)));
         AppBean app = new AppBean("sk");
         app.setItemKey("cmp_content-block");
         app.setNameKey("app.title");
         app.setComponentClickAction("content-block");
-        var visible = List.of(app);
+        AppBean missing = new AppBean("sk");
+        missing.setNameKey("missing.title");
+        missing.setItemKey("cmp_missing");
+        missing.setComponentClickAction("missing");
+        AppBean custom = new AppBean("sk");
+        custom.setNameKey("custom.title");
+        custom.setItemKey("cmp_custom");
+        custom.setComponentClickAction("custom");
+        custom.setDescKey("Choose a <strong>layout</strong>.");
+        custom.setPriceEur(BigDecimal.TEN);
+        var visible = List.of(app, missing, custom);
         try (var props = mockStatic(Prop.class); var apps = mockStatic(AppManager.class)) {
             props.when(() -> Prop.getInstance(any(ServletContext.class), any(HttpServletRequest.class))).thenReturn(prop);
             props.when(() -> Prop.getInstance(Constants.getString("defaultLanguage", "sk"))).thenReturn(prop);
             props.when(() -> Prop.getInstance(any(ServletContext.class), nullable(String.class), anyBoolean())).thenReturn(prop);
             apps.when(() -> AppManager.getAppsList(any(HttpServletRequest.class), eq(true))).thenReturn(visible);
             apps.when(() -> AppManager.getCategories(visible)).thenReturn(List.of(
-                new AppManager.Category("search", "photo", 1, Set.of("cmp_content-block"), List.of("cmp_content-block"))));
+                new AppManager.Category("search", "photo", 1, Set.of("cmp_content-block", "cmp_missing", "cmp_custom"), List.of("cmp_content-block"))));
             var response = render("/admin/appstore/appstore.jsp", Map.of(), admin);
             var html = Jsoup.parse(response.getContentAsString());
             assertEquals(label, html.select(".catalog").attr("data-results-label"));
@@ -199,6 +212,13 @@ class AdminCombineJspTest extends BaseWebjetTest {
             assertEquals("Search \"apps\" & more", html.select("#search").attr("placeholder"));
             assertEquals(html.select("#search").attr("placeholder"), html.select("#search").attr("aria-label"));
             assertEquals("Insert – News & events", html.select(".promoApp .buy").attr("aria-label"));
+            assertEquals("Show articles & events.", html.select("[data-item-key=cmp_content-block] .subtitle").text());
+            assertTrue(html.select(".subtitle *").isEmpty());
+            assertEquals("articles", html.select(".description b").text());
+            assertEquals("Show articles & events. Use <news>.", html.select(".description").first().text());
+            assertEquals(label, html.select("[data-item-key=cmp_missing] .subtitle").text());
+            assertEquals("Choose a layout.", html.select("[data-item-key=cmp_custom] .subtitle").text());
+            assertEquals("· 10 €", html.select(".menu-app .price").text());
             assertEquals(1, html.select(".mobile-view option[value=search]").size());
             assertEquals("", html.select(".mobile-view option[disabled]").attr("value"));
         }

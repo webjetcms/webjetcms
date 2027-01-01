@@ -390,7 +390,7 @@ Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie fu
 
 ![Výsledky vyhľadávania výrazu map](appstore-search.png)
 
-Kliknutím na názov aplikácie otvoríte jej opis a ukážky. Tlačidlo **Vrátiť sa späť na zoznam** vás vráti na pôvodné miesto v zozname aj so zadaným vyhľadávaním. Ak máte v systéme zapnuté obmedzenie pohybu, kategórie aj detaily aplikácií sa otvoria bez animácií.
+Pod názvom aplikácie v zozname vidíte prvú vetu jej opisu. Ak sa nezmestí do jedného riadka, skráti sa výpustkou. Ak opis chýba, zobrazí sa kategória. Kliknutím na riadok otvoríte celý opis a ukážky. Tlačidlo **Vrátiť sa späť na zoznam** vás vráti na pôvodné miesto v zozname aj so zadaným vyhľadávaním. Ak máte v systéme zapnuté obmedzenie pohybu, kategórie aj detaily aplikácií sa otvoria bez animácií.
 
 ![Opis a ukážka aplikácie Mapa](appstore-insert.png)
 

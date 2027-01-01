@@ -1,4 +1,6 @@
 <%@page import="org.apache.commons.text.StringEscapeUtils"%>
+<%@page import="org.jsoup.Jsoup"%>
+<%@page import="java.text.BreakIterator"%>
 <%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
 <%@page import="sk.iway.iwcm.common.CloudToolsForCore"%>
 <%@page import="sk.iway.iwcm.common.DocTools"%>
@@ -28,10 +30,20 @@ private String firstPreview(AppBean app) {
 	return images.isEmpty() ? "" : images.get(0);
 }
 
-private String formatDesc(String desc) {
-	if (desc == null) return "";
-	desc = Tools.replace(desc, "\n", "<br/>");
-	return desc;
+private String appDescription(AppBean app, Prop prop) {
+	String key = app.getDescriptionKey();
+	if (key.contains(" ") && Tools.isNotEmpty(app.getDescKey())) return key;
+	String text = prop.getText(key);
+	return text == null || text.equals(key) ? "" : Tools.replace(text, "\n", "<br/>");
+}
+
+private String descriptionPreview(String description, BreakIterator sentences) {
+	String text = description.contains("<") || description.contains("&") ? Jsoup.parseBodyFragment(description).text() : description;
+	if (text.isBlank()) return "";
+	sentences.setText(text);
+	text = text.substring(0, sentences.next()).strip();
+	// Bound the accessible name even when the description contains no punctuation.
+	return text.length() > 160 ? Tools.truncateText(text, 160) + "…" : text;
 }
 
 private String appKey(AppBean app) {
@@ -80,6 +92,8 @@ private String editorUrl(AppBean app, String query) {
 		if (promoKeys.contains(app.getComponentClickAction()) || promoKeys.contains(app.getItemKey())) featuredApps.add(app);
 	}
 
+	BreakIterator sentences = BreakIterator.getSentenceInstance(Locale.ROOT);
+	List<String> descriptions = appsList.stream().map(app -> appDescription(app, prop)).toList();
 	Prop categoryProp = Prop.getInstance(Constants.getString("defaultLanguage", "sk"));
 	List<Category> availableCategories = AppManager.getCategories(appsList);
 	Map<String, List<Category>> memberships = new HashMap<>();
@@ -191,11 +205,16 @@ private String editorUrl(AppBean app, String query) {
 						String itemKey = app.getCategoryItemKey();
 						String thumb = PHOTO_APPS.contains(itemKey) ? firstPreview(app) : "";
 						List<Category> categories = memberships.get(itemKey);
-						String caption = CAPTION_KEYS.containsKey(itemKey) ? prop.getText("components.appstore.caption."+CAPTION_KEYS.get(itemKey)) : categories.get(0).label(prop);
+						String subtitle = descriptionPreview(descriptions.get(i), sentences);
+						if (Tools.isEmpty(subtitle)) subtitle = categories.get(0).label(prop);
 					%>
 					<button type="button" class="app-choice menu-app" id="<%=appKey(app)%>" aria-controls="app-detail-<%=i%>" data-item-key="<%=ResponseUtils.filter(itemKey)%>" data-app-action="<%=ResponseUtils.filter(app.getComponentClickAction())%>" data-categories="<%=categories.stream().map(Category::id).collect(java.util.stream.Collectors.joining(" "))%>">
 						<span class="icon-tile"><% if (!thumb.isEmpty()) { %><img class="thumb-photo" src="<%=ResponseUtils.filter(thumb)%>" loading="lazy" alt=""><% } else { %><%=appIcon(app)%><% } %></span>
-						<span class="info"><span class="title"><iwcm:text key="<%=app.getNameKey()%>"/></span><span class="subtitle"><%=ResponseUtils.filter(caption)%><% if (!app.isFree()) { %> · <%=app.getPriceEur()%> €<% } %></span></span>
+						<span class="info">
+							<span class="title"><iwcm:text key="<%=app.getNameKey()%>"/></span>
+							<span class="subtitle"><%=ResponseUtils.filter(subtitle)%></span>
+							<% if (!app.isFree()) { %><span class="price">· <%=app.getPriceEur()%> €</span><% } %>
+						</span>
 						<i class="ti ti-chevron-right" aria-hidden="true"></i>
 					</button>
 					<% } %>
@@ -248,12 +267,7 @@ private String editorUrl(AppBean app, String query) {
 								</div>
 							<% } %>
 							<div class="col-sm-4">
-								<div class="description">
-									<%
-									if(Tools.isNotEmpty(app.getDescriptionKey()) && app.getDescriptionKey().indexOf(" ") > -1) out.print(app.getDescriptionKey());
-									else out.print(formatDesc(prop.getText(app.getDescriptionKey())));
-									%>
-								</div>
+								<div class="description"><%=descriptions.get(i)%></div>
 							</div>
 						</div>
 					</div>

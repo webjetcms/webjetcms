@@ -75,6 +75,31 @@ Scenario('Recommend the standard form once in the Discover catalog', async ({ I 
     I.assertTrue(discover.includes(form), 'Discover must offer the standard form');
 });
 
+Scenario('Show a single-line description in catalog rows and keep the featured caption', async ({ I }) => {
+    I.resizeWindow(720, 600);
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.clickCss('.nav-choice[data-view="all"]');
+    const news = '.menu-app[data-item-key="cmp_news"]';
+    const summary = await I.executeScript(selector => {
+        const subtitle = document.querySelector(selector + ' .subtitle');
+        const style = getComputedStyle(subtitle);
+        return {
+            text: subtitle.textContent.trim(),
+            plain: subtitle.childElementCount === 0,
+            clipped: subtitle.clientWidth > 0 && subtitle.scrollWidth > subtitle.clientWidth,
+            singleLine: style.whiteSpace === 'nowrap' && style.overflowX === 'hidden' && style.textOverflow === 'ellipsis'
+        };
+    }, news);
+    I.assertTrue(summary.plain && summary.singleLine && summary.clipped, 'The long description must visibly overflow a single line with an ellipsis');
+    I.clickCss(news);
+    const description = await I.grabTextFrom('.app:visible .description');
+    I.assertTrue(description.trim().startsWith(summary.text) && summary.text.length < description.trim().length, 'Preview just the opening sentence, leaving the full description in the detail');
+    I.clickCss('.app:visible .button-back');
+    I.clickCss('.nav-choice[data-view="content"]');
+    const caption = await I.grabTextFrom('#promo-components-news-title .poster-caption');
+    I.assertTrue(caption.trim().length > 0 && caption.trim() !== summary.text, 'The featured card keeps its own caption');
+});
+
 Scenario('Search the application catalog and return from details with the keyboard', ({ I }) => {
     I.amOnPage('/admin/appstore/appstore.jsp');
     I.fillField('#search', 'FOTOGALERIA');
@@ -241,11 +266,11 @@ Scenario('spring - zoznam aplikacii', async ({ I, DT, DTE, Apps }) => {
     I.clickCss('.nav-choice[data-view="all"]');
     I.see("Demo komponenta", ".menu-app");
 
-    //klikni na demo komponentu
+    // The demo component supplies its short description directly in @WebjetAppStore.
+    const [demoDescription] = await I.grabTextFromAll("#demo-komponenta .subtitle");
+    I.assertTrue(demoDescription.trim().length > 0);
     I.clickCss("#demo-komponenta");
-    I.wait(3);
-
-    I.see("Demo komponenta nejaky dlhy opis");
+    I.waitForText(demoDescription, 5, ".app:visible .description");
 
     Apps.addAppToPage();
     DTE.waitForEditor("component-datatable");

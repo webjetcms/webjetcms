@@ -573,11 +573,13 @@ body {
 }
 
 .appStore .menu-app .info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     min-width: 0;
 }
 
 .appStore .menu-app .title {
-    display: block;
+    grid-column: 1 / -1;
     font-weight: 700;
     line-height: 1.25;
     overflow-wrap: anywhere;
@@ -586,6 +588,17 @@ body {
 .appStore .subtitle, .appStore .price {
     color: var(--wj-gray-text, #626b80);
     font-size: 12px;
+}
+
+.appStore .subtitle {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.appStore .menu-app .price {
+    white-space: nowrap;
+    margin-inline-start: 4px;
 }
 
 .appStore .menu-app > .ti {
