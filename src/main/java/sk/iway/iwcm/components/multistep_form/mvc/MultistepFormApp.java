@@ -52,6 +52,7 @@ import sk.iway.iwcm.users.UsersDB;
 @WebjetAppStore(
     nameKey = "multistep_form.title",
     descKey="components.multistep_form.desc",
+    helpLink = "/redactor/apps/multistep-form/README",
     itemKey= "cmp_form",
     imagePath = "ti ti-route",
     galleryImages = "/components/multistep-form/",

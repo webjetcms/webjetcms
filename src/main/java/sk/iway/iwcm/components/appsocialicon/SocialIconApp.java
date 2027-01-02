@@ -21,6 +21,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-social_icon.title",
     descKey = "components.app-social_icon.desc",
+    helpLink = "/redactor/apps/app-social_icon/README",
     itemKey = "cmp_app-social_icon",
     imagePath = "/components/app-social_icon/editoricon.png",
     galleryImages = "/components/app-social_icon/",

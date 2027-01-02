@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.RequestBean;
@@ -153,5 +154,31 @@ class AppStoreCategoryTest {
     @Test
     void appWithoutArtworkHasNoPreview() {
         assertTrue(new AppBean("sk").getGalleryImages().isEmpty());
+    }
+
+    /** Reopening a JSP editor uses its own guide, even for an explicit editor URL with parameters. */
+    @Test
+    void matchesHelpToTheRegisteredEditorPath() {
+        var request = new MockHttpServletRequest();
+        var visible = apps("cmp_basket", "cmp_custom");
+        AppBean basket = visible.get(0);
+        basket.setComponentClickAction("basket");
+        basket.setHelpLink("/redactor/apps/basket/README");
+        AppBean custom = visible.get(1);
+        custom.setComponentClickAction("/components/shop/editor.jsp?type=list");
+        custom.setHelpLink("/redactor/apps/eshop/invoice/README");
+        assertEquals("/components/basket/editor_component.jsp?docId=57", basket.getEditorUrl("?docId=57"));
+        assertEquals(custom.getComponentClickAction(), custom.getEditorUrl("?docId=57"));
+
+        try (var manager = mockStatic(AppManager.class)) {
+            manager.when(() -> AppManager.getAppsList(request)).thenReturn(visible);
+            manager.when(() -> AppManager.getJspEditorHelpLink(request)).thenCallRealMethod();
+            request.setAttribute("path_filter_orig_path", "/components/basket/editor_component.jsp");
+            assertEquals(basket.getHelpLink(), AppManager.getJspEditorHelpLink(request));
+            request.setAttribute("path_filter_orig_path", "/components/shop/editor.jsp");
+            assertEquals(custom.getHelpLink(), AppManager.getJspEditorHelpLink(request));
+            request.setAttribute("path_filter_orig_path", "/components/shop/editor.jspx");
+            assertEquals("", AppManager.getJspEditorHelpLink(request));
+        }
     }
 }

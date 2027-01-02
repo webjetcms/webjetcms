@@ -356,9 +356,10 @@ table.cke_dialog {
         }
 
         /**
-         * Maximize/Minimize buttons - positioned before close button
+         * Help and maximize/minimize buttons - positioned before close button
          * Uses tabler icons font for icons, shares common styling
          */
+        .cke_dialog_help_button,
         .cke_dialog_maximize_button,
         .cke_dialog_minimize_button {
             background: none !important;
@@ -393,6 +394,19 @@ table.cke_dialog {
                 .cke_label::before {
                     color: $white;
                 }
+            }
+        }
+
+        .cke_dialog_help_button {
+            right: 88px;
+
+            .cke_label::before {
+                content: $ti-icon-help;
+            }
+
+            &:focus-visible {
+                outline: 2px solid $primary;
+                outline-offset: 2px;
             }
         }
 
@@ -572,7 +586,7 @@ table.urlFormTable {
 }
 
 .DTE_nested_modal_open {
-    .cke_dialog_footer, .cke_dialog_title, .cke_dialog_close_button {
+    .cke_dialog_footer, .cke_dialog_title, .cke_dialog_close_button, .cke_dialog_help_button {
         pointer-events: none;
         opacity: 0.2;
     }

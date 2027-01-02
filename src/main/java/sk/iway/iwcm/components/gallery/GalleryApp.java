@@ -32,7 +32,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 import sk.iway.iwcm.system.datatable.annotations.DataTableTab;
 
 @WebjetComponent("sk.iway.iwcm.components.gallery.GalleryApp")
-@WebjetAppStore(nameKey = "components.gallery.title", descKey = "components.gallery.desc", itemKey="menuGallery", imagePath = "/components/gallery/editoricon.png", galleryImages = "/components/gallery/", componentPath = "/components/gallery/gallery.jsp")
+@WebjetAppStore(nameKey = "components.gallery.title", descKey = "components.gallery.desc", helpLink = "/redactor/apps/gallery/README", itemKey="menuGallery", imagePath = "/components/gallery/editoricon.png", galleryImages = "/components/gallery/", componentPath = "/components/gallery/gallery.jsp")
 @DataTableTabs(tabs = {
     @DataTableTab(id = "basic", title = "components.universalComponentDialog.title", selected = true),
     @DataTableTab(id = "componentIframe", title = "components.gallery.images", content = "")

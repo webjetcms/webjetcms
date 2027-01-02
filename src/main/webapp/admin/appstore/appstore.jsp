@@ -2,6 +2,7 @@
 <%@page import="org.jsoup.Jsoup"%>
 <%@page import="java.text.BreakIterator"%>
 <%@page import="sk.iway.iwcm.tags.support.ResponseUtils"%>
+<%@page import="sk.iway.iwcm.admin.DocumentationTools"%>
 <%@page import="sk.iway.iwcm.common.CloudToolsForCore"%>
 <%@page import="sk.iway.iwcm.common.DocTools"%>
 <%@page import="sk.iway.iwcm.editor.appstore.AppBean"%>
@@ -60,8 +61,7 @@ private String appIcon(AppBean app) {
 }
 
 private String editorUrl(AppBean app, String query) {
-	String action = app.getComponentClickAction();
-	return ResponseUtils.filter(action.startsWith("/") ? action : "/components/" + action + "/editor_component.jsp" + query);
+	return ResponseUtils.filter(app.getEditorUrl(query));
 }
 
 %><%
@@ -226,7 +226,7 @@ private String editorUrl(AppBean app, String query) {
 			</section>
 		</main>
 	</div>
-	<div class="store">
+	<div class="store" data-help-base="<%=ResponseUtils.filter(DocumentationTools.getBaseUrl())%>/latest/<%=DocumentationTools.normalizeLanguage(PageLng.getUserLng(request))%>/">
 		<% for (int i = 0; i < appsList.size(); i++) {
 			AppBean app = appsList.get(i); %>
 			<div id="app-detail-<%=i%>" class="app app-<%=appKey(app)%>">
@@ -268,6 +268,12 @@ private String editorUrl(AppBean app, String query) {
 							<% } %>
 							<div class="col-sm-4">
 								<div class="description"><%=descriptions.get(i)%></div>
+								<% if (Tools.isNotEmpty(app.getHelpLink())) { %>
+								<button type="button" class="button-help mt-3" data-help-link="<%=ResponseUtils.filter(app.getHelpLink())%>">
+									<i class="ti ti-external-link" aria-hidden="true"></i><iwcm:text key="components.appstore.moreInfo"/>
+									<span class="visually-hidden">(<iwcm:text key="admin.quickSearch.newTab.js"/>)</span>
+								</button>
+								<% } %>
 							</div>
 						</div>
 					</div>

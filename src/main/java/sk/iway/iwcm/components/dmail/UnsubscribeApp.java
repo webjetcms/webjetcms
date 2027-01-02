@@ -25,6 +25,7 @@ import sk.iway.iwcm.users.UsersDB;
 @WebjetAppStore(
     nameKey = "components.dmail.unsubscribe.title",
     descKey = "components.dmail.unsubscribe.desc",
+    helpLink = "/redactor/apps/dmail/form/README",
     itemKey = "cmp_dmail",
     variant = "unsubscribe",
     imagePath = "/components/dmail/editoricon.png",

@@ -183,9 +183,11 @@ class AdminCombineJspTest extends BaseWebjetTest {
         AppBean app = new AppBean("sk");
         app.setItemKey("cmp_content-block");
         app.setNameKey("app.title");
+        app.setHelpLink("/redactor/apps/news/README?id=articles&q=\"events\"");
         app.setComponentClickAction("content-block");
         AppBean missing = new AppBean("sk");
         missing.setNameKey("missing.title");
+        missing.setHelpLink("  ");
         missing.setItemKey("cmp_missing");
         missing.setComponentClickAction("missing");
         AppBean custom = new AppBean("sk");
@@ -216,6 +218,8 @@ class AdminCombineJspTest extends BaseWebjetTest {
             assertTrue(html.select(".subtitle *").isEmpty());
             assertEquals("articles", html.select(".description b").text());
             assertEquals("Show articles & events. Use <news>.", html.select(".description").first().text());
+            assertEquals(1, html.select("button[data-help-link]").size());
+            assertEquals(app.getHelpLink(), html.select(".description + button").attr("data-help-link"));
             assertEquals(label, html.select("[data-item-key=cmp_missing] .subtitle").text());
             assertEquals("Choose a layout.", html.select("[data-item-key=cmp_custom] .subtitle").text());
             assertEquals("· 10 €", html.select(".menu-app .price").text());

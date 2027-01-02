@@ -712,7 +712,7 @@ body {
     background: var(--wj-nice-gray, #f3f3f6);
 }
 
-.appStore .button-back {
+.appStore .button-back, .appStore .button-help {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -725,7 +725,7 @@ body {
     cursor: pointer;
 }
 
-.appStore .button-back:hover {
+.appStore .button-back:hover, .appStore .button-help:hover {
     background: var(--wj-nice-gray, #f3f3f6);
 }
 

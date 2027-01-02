@@ -25,6 +25,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.app-testimonials.title",
     descKey = "components.app-testimonials.desc",
+    helpLink = "/redactor/apps/app-testimonials/README",
     itemKey = "app-testimonials",
     imagePath = "/components/app-testimonials/editoricon.png",
     componentPath = "/components/app-testimonials/news.jsp",

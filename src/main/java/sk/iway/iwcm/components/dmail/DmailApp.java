@@ -21,6 +21,7 @@ import sk.iway.iwcm.users.UsersDB;
 @WebjetAppStore(
     nameKey = "components.dmail.title",
     descKey = "components.dmail.desc",
+    helpLink = "/redactor/apps/dmail/form/README",
     itemKey = "cmp_dmail",
     imagePath = "/components/dmail/editoricon.png",
     galleryImages = "/components/dmail/",

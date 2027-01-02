@@ -20,7 +20,7 @@ public class DemoComponent extends WebjetComponentAbstract {
 }
 
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "apps.contact.title", itemKey = "app-demo-contact", descKey = "apps.contact.desc", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "apps.contact.title", itemKey = "app-demo-contact", descKey = "apps.contact.desc", helpLink = "/redactor/apps/contact/README", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class ContactApp extends WebjetComponentAbstract {
 	...
 }
@@ -30,6 +30,7 @@ Anotácia má nasledovné parametre:
 
 - ```nameKey``` - prekladový kľúč **mena aplikácie** (v príklade Demo komponenta je priamo text, pri vlastnej aplikácii odporúčame použiť prekladový kľúč), napr. ```components.DemoComponent.title```.
 - `descKey` - prekladový kľúč **opisu aplikácie**. Ak ho nezadáte, WebJET k hodnote `nameKey` pridá príponu `.desc` alebo ňou nahradí koncovku `.title`. Zoznam aplikácií zobrazí prvú vetu opisu bez HTML značiek v jednom riadku. V prvej vete pomenujte konkrétny prínos pre redaktora alebo návštevníka. Napríklad pri aplikácii Novinky stačí „Nové články sa na titulke objavia automaticky.“ Ďalšie vety čitateľ uvidí v detaile. Tu môžete uviesť príklad použitia aj potrebné nastavenia. V prekladovom súbore oddeľte odseky pomocou `\n\n`. Ak opis chýba, v zozname sa zobrazí názov prvej kategórie.
+- `helpLink` - cesta k návodu pre redaktora bez jazyka a prípony `.md`, napríklad `/redactor/apps/news/README`. Ak ju zadáte, pod opisom aplikácie sa zobrazí tlačidlo **Viac informácií** a v hlavičke jej nastavení ikona **Pomocník**. Obe otvoria návod v jazyku administrácie. Každý variant aplikácie môže mať vlastnú cestu.
 - ```itemKey``` - unikátny identifikátor aplikácie pre prístupové práva, typicky ```cmp_app_name```.
 - ```variant``` - v zozname aplikácii sa štandardne zobrazuje len jedna aplikácia s rovnakým ```itemKey```. Ak je potrebné mať v zozname viac aplikácií s rovnakým ```itemKey```, môžete nastaviť rozdielnu variantu aplikácie, napriklad ```variant = "unsubscribe",``` pre variantu aplikácie na odhlásenie.
 - ```imagePath``` - cesta k obrázku **ikony** aplikácie. Môže sa jednať o súbor, alebo môže byť zadaná CSS trieda pre ikonu [TablerIcons](https://tabler.io/icons) ako ```ti ti-meno-ikony```.

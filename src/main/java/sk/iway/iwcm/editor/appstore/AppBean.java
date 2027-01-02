@@ -30,6 +30,7 @@ public class AppBean
 	//variant of the app, for multiple apps with same itemKey set different variant to keep them separate
 	private String variant = "";
     private String descKey;
+	private String helpLink = "";
 	private boolean custom = false;
 	//hide app in appstore, but you can still edit params if app is inserted another way (eg. via PageBuilder block)
 	private boolean hideInAppstore = false;
@@ -124,6 +125,13 @@ public class AppBean
 	{
 		this.componentClickAction = componentClickAction;
 	}
+
+	/** Explicit editor URLs already include their parameters. */
+	public String getEditorUrl(String query) {
+		if (componentClickAction.startsWith("/")) return componentClickAction;
+		return "/components/" + componentClickAction + "/editor_component.jsp" + query;
+	}
+
 	public String getImagePath()
 	{
 		return imagePath;
@@ -205,6 +213,14 @@ public class AppBean
     {
         this.descKey = descKey;
     }
+
+	public String getHelpLink() {
+		return helpLink;
+	}
+
+	public void setHelpLink(String helpLink) {
+		this.helpLink = helpLink;
+	}
 
     public void setGalleryImages(String images)
     {

@@ -27,6 +27,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.quiz.title",
     descKey = "components.quiz.desc",
+    helpLink = "/redactor/apps/quiz/README",
     itemKey = "cmp_quiz",
     imagePath = "/components/quiz/editoricon.png",
     componentPath = "/components/quiz/quiz.jsp"

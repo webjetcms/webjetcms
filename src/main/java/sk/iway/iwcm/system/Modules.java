@@ -350,6 +350,7 @@ public class Modules
 								m.setLeftMenuLink(sTmp.trim());
 								m.setShowInLeftMenu(true);
 							}
+							m.setHelpLink(prop.getProperty("helpLink", "").trim());
 							sTmp = prop.getProperty("leftMenuNameKey");
 							if (Tools.isNotEmpty(sTmp))
 							{

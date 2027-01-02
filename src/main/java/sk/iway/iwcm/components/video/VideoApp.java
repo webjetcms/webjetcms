@@ -31,7 +31,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditor;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 
 @WebjetComponent("sk.iway.iwcm.components.video.VideoApp")
-@WebjetAppStore(nameKey = "components.video.title", descKey = "components.video.desc", itemKey = "cmp_video", imagePath = "/components/video/editoricon.png", galleryImages = "/components/video/", componentPath = "/components/video/video_player.jsp", customHtml = "/apps/video/admin/editor-component.html")
+@WebjetAppStore(nameKey = "components.video.title", descKey = "components.video.desc", helpLink = "/redactor/apps/video/README", itemKey = "cmp_video", imagePath = "/components/video/editoricon.png", galleryImages = "/components/video/", componentPath = "/components/video/video_player.jsp", customHtml = "/apps/video/admin/editor-component.html")
 @Getter
 @Setter
 public class VideoApp extends WebjetComponentAbstract {

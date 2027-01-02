@@ -217,6 +217,16 @@ export class DatatablesCkEditor {
 						maximizeButton.insertBefore(closeButton);
 						minimizeButton.insertBefore(closeButton);
 
+						// Only the loaded settings frame knows which application is being edited.
+						if (dialogName === "webjetcomponentsDialog" || dialogName === "webjethtmlboxDialog") {
+							const label = WJ.translate("button.help");
+							const helpButton = $('<button type="button" class="cke_dialog_help_button" hidden><span class="cke_label" aria-hidden="true"></span></button>')
+								.attr({ title: label, "aria-label": label, "data-toggle": "tooltip" })
+								.on("click", function() { WJ.showHelpWindow(this.dataset.helpLink); })
+								.insertBefore(maximizeButton);
+							helpButton.tooltip?.({ container: tooltipContainer, animation: false });
+						}
+
 						//add bootstrap tooltip
 						try {
 							maximizeButton.tooltip({ container: tooltipContainer, animation: false });
@@ -513,8 +523,8 @@ export class DatatablesCkEditor {
 						}, 0);
 					}
 
-					//remove maximize/minimize buttons so they get recreated fresh on next show
-					$dialogElement.find(".cke_dialog_maximize_button, .cke_dialog_minimize_button").each(function() {
+					// Recreate the header controls on each show so help cannot point to the previous app.
+					$dialogElement.find(".cke_dialog_help_button, .cke_dialog_maximize_button, .cke_dialog_minimize_button").each(function() {
 						window.bootstrap?.Tooltip.getInstance(this)?.dispose();
 					}).remove();
 				});

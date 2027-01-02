@@ -91,6 +91,8 @@ block content
                 window.appAfterXhr(response);
             }
 
+            const helpLink = response.helpLink?.trim();
+            if (helpLink) window.helpLink = helpLink;
             componentColumns = response.columns;
 
             componentColumns.push({
@@ -197,7 +199,7 @@ block content
                 $("#modalIframe").off(".componentDialog").on("show.bs.modal.componentDialog hidden.bs.modal.componentDialog", function(event) {
                     const open = event.type === "show";
                     dialogBodyElements.toggleClass("DTE_nested_modal_open", open);
-                    dialogBodyElements.find(".cke_dialog_footer, .cke_dialog_close_button").prop("inert", open);
+                    dialogBodyElements.find(".cke_dialog_footer, .cke_dialog_close_button, .cke_dialog_help_button").prop("inert", open);
                 });
                 //iterate over if and try to find one with iframe
                 dialogBodyElements.each(function(index, element) {
@@ -207,6 +209,7 @@ block content
                         var titleElement = $this.find(".cke_dialog_title");
                         if (titleElement.length > 0) {
                             titleElement.text(response.title);
+                            $this.find(".cke_dialog_help_button").attr("data-help-link", helpLink || null).prop("hidden", !helpLink);
                             foundParentTitle = true;
                             //remove top border and hide title in this window
                             titleElement.parent().find("table.cke_dialog_contents tr:first-child td.cke_dialog_contents_body:first-child")[0].style.setProperty("border-top-width", "0px", "important");

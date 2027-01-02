@@ -16,6 +16,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.app-impress_slideshow.title",
     descKey = "components.app-impress_slideshow.desc",
+    helpLink = "/redactor/apps/app-impress_slideshow/README",
     itemKey = "cmp_app-impress_slideshow",
     imagePath = "/components/app-impress_slideshow/editoricon.png",
     galleryImages = "/components/app-impress_slideshow/",

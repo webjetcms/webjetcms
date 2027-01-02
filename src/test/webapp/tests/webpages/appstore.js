@@ -100,6 +100,86 @@ Scenario('Show a single-line description in catalog rows and keep the featured c
     I.assertTrue(caption.trim().length > 0 && caption.trim() !== summary.text, 'The featured card keeps its own caption');
 });
 
+const dialogHelp = '.cke_dialog_help_button';
+
+async function checkApplicationHelp(I, selector, path) {
+    I.waitForVisible(selector, 10);
+    I.seeAttributesOnElements(selector, { 'data-help-link': path });
+    // Capture the real help window destination without contacting the documentation server.
+    const opened = await I.executeScript((selector, frameSelector) => {
+        const admin = window.top;
+        const open = admin.open;
+        let destination;
+        try {
+            admin.open = (...args) => { destination = args; };
+            // In an iframe CodeceptJS passes the frame root before the selector.
+            document.querySelector(frameSelector ?? selector).click();
+            return { destination, origin: admin.adminHelpContext.documentationBaseUrl };
+        } finally {
+            admin.open = open;
+        }
+    }, selector);
+    I.assertDeepEqual(opened.destination, [opened.origin + '/latest/sk' + path, '_blank', 'noopener']);
+}
+
+Scenario('Open the application guide from Page Builder without leaving the detail', async ({ I, DTE, Document, Apps }) => {
+    Document.resetPageBuilderMode();
+    I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=57');
+    DTE.waitForEditor();
+    I.waitForVisible('#DTE_Field_data-pageBuilderIframe', 20);
+    I.switchTo('#DTE_Field_data-pageBuilderIframe');
+    I.waitForVisible('.wj-cke-toolbar', 20);
+    I.click(locate('[contenteditable="true"] h3').first());
+    Apps.openAppPicker();
+    Apps.openAppDetail('.menu-app[data-item-key="cmp_news"]', 'Novinky');
+    const help = '.app:visible .description + button[data-help-link]';
+    I.see('Viac informácií', help);
+    await checkApplicationHelp(I, '.app-components-news-title button[data-help-link]', '/redactor/apps/news/README');
+    I.see('Novinky', '.app:visible h2');
+    Apps.addAppToPage();
+    DTE.waitForEditor('component-datatable');
+    I.switchTo();
+    I.switchTo('#DTE_Field_data-pageBuilderIframe');
+    I.seeElement(dialogHelp + ':visible + .cke_dialog_maximize_button');
+    I.seeAttributesOnElements(dialogHelp, { 'aria-label': 'Pomocník' });
+    await checkApplicationHelp(I, dialogHelp, '/redactor/apps/news/README');
+    I.seeElement('.cke_dialog_container:visible');
+    I.clickCss('.cke_dialog_container:visible .cke_dialog_ui_button_cancel');
+    I.switchTo();
+    DTE.cancel();
+});
+
+Scenario('Refresh the dialog guide when switching between existing, JSP and undocumented apps', async ({ I, DTE, Apps }) => {
+    Apps.openAppEditor(25210);
+    I.switchTo();
+    await checkApplicationHelp(I, dialogHelp, '/redactor/apps/app-cookiebar/README');
+    Apps.cancel();
+
+    Apps.openAppPicker();
+    Apps.openAppDetail('.menu-app[data-item-key="cmp_basket"]');
+    Apps.addAppToPage();
+    I.switchTo();
+    await checkApplicationHelp(I, dialogHelp, '/redactor/apps/basket/README');
+    Apps.cancel();
+
+    Apps.openAppPicker();
+    Apps.openAppDetail('#demo-komponenta', 'Demo komponenta');
+    Apps.addAppToPage();
+    DTE.waitForEditor('component-datatable');
+    I.switchTo();
+    I.dontSeeElement(dialogHelp);
+    Apps.cancel();
+    DTE.cancel();
+});
+
+Scenario('Show documentation for JSP apps and omit it for apps without a guide', ({ I }) => {
+    I.amOnPage('/admin/appstore/appstore.jsp');
+    I.waitForVisible('.see-all');
+    I.seeElementInDOM('.app-components-basket-title button[data-help-link="/redactor/apps/basket/README"]');
+    I.seeElementInDOM('.app-demo-komponenta .description');
+    I.dontSeeElementInDOM('.app-demo-komponenta button[data-help-link]');
+});
+
 Scenario('Search the application catalog and return from details with the keyboard', ({ I }) => {
     I.amOnPage('/admin/appstore/appstore.jsp');
     I.fillField('#search', 'FOTOGALERIA');

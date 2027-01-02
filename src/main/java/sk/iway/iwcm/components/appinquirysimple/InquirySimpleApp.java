@@ -24,6 +24,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
         nameKey = "components.inquirysimple.title",
         descKey = "components.inquirysimple.desc",
+        helpLink = "/redactor/apps/inquiry/inquiry-simple",
         itemKey = "menuInquiry",
         imagePath = "/components/inquirysimple/editoricon.png",
         galleryImages = "/components/inquirysimple",

@@ -16,6 +16,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-facebook_like_box.title",
     descKey = "components.app-facebook_like_box.desc",
+    helpLink = "/redactor/apps/app-facebook_like_box/README",
     itemKey = "cmp_app-facebook_like_box",
     imagePath = "/components/app-facebook_like_box/editoricon.png",
     galleryImages = "/components/app-facebook_like_box/",

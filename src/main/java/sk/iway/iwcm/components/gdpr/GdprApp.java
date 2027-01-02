@@ -12,6 +12,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.gdpr.title",
     descKey = "components.gdpr.desc",
+    helpLink = "/redactor/apps/gdpr/README",
     itemKey = "cmp_gdpr",
     imagePath = "/components/gdpr/editoricon.png",
     galleryImages = "/components/gdpr/",

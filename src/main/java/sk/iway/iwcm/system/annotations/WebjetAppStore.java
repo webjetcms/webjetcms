@@ -11,6 +11,8 @@ import java.lang.annotation.RetentionPolicy;
 public @interface WebjetAppStore {
     String nameKey() default "";
     String descKey() default "";
+    /** Documentation path without the language or .md extension, e.g. /redactor/apps/news/README. */
+    String helpLink() default "";
     String imagePath() default "";
     String galleryImages() default "";
     String domainName() default "";

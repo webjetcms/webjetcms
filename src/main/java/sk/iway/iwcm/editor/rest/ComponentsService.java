@@ -88,6 +88,7 @@ public class ComponentsService {
             if (bean.getClass().isAnnotationPresent(WebjetAppStore.class)) {
                 WebjetAppStore appStore = bean.getClass().getAnnotation(WebjetAppStore.class);
                 componentPath = appStore.componentPath();
+                result.put("helpLink", appStore.helpLink());
             }
             result.put("componentPath", componentPath);
         }

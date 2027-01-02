@@ -24,6 +24,7 @@ import sk.iway.spirit.model.MediaGroupBean;
 @WebjetAppStore(
     nameKey = "components.media.title",
     descKey = "components.media.desc",
+    helpLink = "/redactor/webpages/media",
     itemKey = "menuWebpages",
     imagePath = "/components/media/editoricon.png",
     galleryImages = "/components/media/",

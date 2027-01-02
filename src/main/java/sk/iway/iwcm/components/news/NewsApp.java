@@ -38,6 +38,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.news.title",
     descKey = "components.news.desc",
+    helpLink = "/redactor/apps/news/README",
     itemKey = "cmp_news",
     imagePath = "/components/news/editoricon.png",
     galleryImages = "/components/news/screenshot-1.jpg,/components/news/screenshot-2.jpg,/components/news/screenshot-3.jpg,/components/news/screenshot-4.jpg",

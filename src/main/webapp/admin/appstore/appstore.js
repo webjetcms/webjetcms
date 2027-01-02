@@ -233,7 +233,18 @@ $(() => {
             enter(activeDetail.querySelector(".button-back"), -24, 0, 225, 0);
             enter(activeDetail.querySelector(".app-name"), 0, 16, 225, 45);
             enter(activeDetail.querySelector(".app-buy"), 18, 0, 225, 68);
-            enter(activeDetail.querySelector(".description"), 0, 18, 225, 105);
+            enter(activeDetail.querySelector(".description").parentElement, 0, 18, 225, 105);
+        }
+    });
+
+    $(".store").on("click", "button[data-help-link]", function () {
+        const path = this.dataset.helpLink;
+        if (window.top.WJ?.showHelpWindow) {
+            window.top.WJ.showHelpWindow(path);
+        } else {
+            // The standalone catalog does not load the administration shell.
+            const base = this.closest(".store").dataset.helpBase;
+            window.open(base + path.trim().replace(/^\/+/, ""), "_blank", "noopener");
         }
     });
 

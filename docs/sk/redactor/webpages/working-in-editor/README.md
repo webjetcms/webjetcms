@@ -392,13 +392,15 @@ Do poľa **Hľadať** zadajte časť názvu, napríklad `map`. Vyhľadávanie fu
 
 Pod názvom aplikácie v zozname vidíte prvú vetu jej opisu. Ak sa nezmestí do jedného riadka, skráti sa výpustkou. Ak opis chýba, zobrazí sa kategória. Kliknutím na riadok otvoríte celý opis a ukážky. Tlačidlo **Vrátiť sa späť na zoznam** vás vráti na pôvodné miesto v zozname aj so zadaným vyhľadávaním. Ak máte v systéme zapnuté obmedzenie pohybu, kategórie aj detaily aplikácií sa otvoria bez animácií.
 
+Ak má aplikácia návod, pod opisom nájdete tlačidlo **Viac informácií**. Návod sa otvorí na novej karte v jazyku administrácie. Po návrate môžete pokračovať vo vkladaní aplikácie.
+
 ![Opis a ukážka aplikácie Mapa](appstore-insert.png)
 
-Tlačidlom **Vložiť do stránky** otvoríte nastavenia mapy. Potvrdením nastavení vložíte mapu do editora.
+Tlačidlom **Vložiť do stránky** otvoríte nastavenia mapy. Ikonou **Pomocník** vedľa tlačidla maximalizácie otvoríte rovnaký návod ako v detaile aplikácie. Potvrdením nastavení vložíte mapu do editora.
 
 ![Nastavenia mapy pred vložením](appstore-editorcomponent.png)
 
-Ak už je aplikácia vložená v stránke kliknutím do vnútra aplikácie sa vám zobrazí rovnaké okno nastavenia aplikácie. Môžete tak jednoducho upraviť jej existujúce nastavenia.
+Ak chcete neskôr zmeniť nastavenia alebo sa vrátiť k návodu, v editore kliknite na vloženú aplikáciu.
 
 ### Karta zobrazenie
 

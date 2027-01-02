@@ -27,6 +27,7 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.LabelValueDetails;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
@@ -238,6 +239,7 @@ public class AppManager
 					app = new AppBean(lng);
 					app.setItemKey(mi.getItemKey());
 					app.setNameKey(mi.getNameKey());
+					app.setHelpLink(mi.getHelpLink());
 					app.setComponentClickAction(mi.getPath().substring(mi.getPath().lastIndexOf("/") + 1));
 					app.setImagePath(imgPath);
 
@@ -251,6 +253,7 @@ public class AppManager
 						app = new AppBean(lng);
 						app.setItemKey(mi.isUserItem() ? mi.getItemKey() : "");
 						app.setNameKey(lvd.getLabel());
+						app.setHelpLink(mi.getHelpLink());
 						if("cloud".equals(Constants.getInstallName())) app.setComponentClickAction(lvd.getValue().substring(lvd.getValue().lastIndexOf("cloud")+6,lvd.getValue().lastIndexOf('/')));
 						else app.setComponentClickAction(lvd.getValue());
 						app.setImagePath(lvd.getValue2());
@@ -295,6 +298,17 @@ public class AppManager
 		}
 
 		return filterUserAppList(appsList, request);
+	}
+
+	/** Resolve the actual JSP editor even when an existing include opens it without the catalog. */
+	public static String getJspEditorHelpLink(HttpServletRequest request) {
+		String path = PathFilter.getOrigPath(request);
+		for (AppBean app : getAppsList(request)) {
+			if (Tools.isEmpty(app.getHelpLink())) continue;
+			String editorUrl = app.getEditorUrl("");
+			if (editorUrl.equals(path) || editorUrl.startsWith(path + "?")) return app.getHelpLink();
+		}
+		return "";
 	}
 
 	private static boolean isVariantSame(String variant1, String variant2) {
@@ -348,6 +362,7 @@ public class AppManager
 					app.setComponentClickAction(cl.getCanonicalName());
 					app.setNameKey(appStore.nameKey());
 					app.setDescKey(appStore.descKey());
+					app.setHelpLink(appStore.helpLink());
 					app.setItemKey(itemKey);
 					app.setImagePath(appStore.imagePath());
 					app.setDomainName(appStore.domainName());
