@@ -4,37 +4,21 @@ Before(({ I, login }) => {
     login('admin');
 });
 
-Scenario('Hiding/showing CommonSetting tab in Spring based application', ({I, DTE, Document}) => {
+Scenario('Hiding/showing CommonSetting tab in Spring based application', ({I, DTE, Apps}) => {
 
     I.say("Check that CommonSettings tab is visible for Spring based application Demo komponenta");
-    checkCommonSettingsTab(I, DTE, "Demo komponenta", "#demo-komponenta", true);
+    checkCommonSettingsTab(I, DTE, Apps, "Demo komponenta", "#demo-komponenta", true);
 
-    I.say("Check that CommonSettings tab is MOT visible for Spring based application Kontakty");
-    checkCommonSettingsTab(I, DTE, "Kontakty", "#apps-contact-title", false);
+    I.say("Check that CommonSettings tab is hidden for Spring based application Kontakty");
+    checkCommonSettingsTab(I, DTE, Apps, "Kontakty", "#apps-contact-title", false);
 });
 
-function checkCommonSettingsTab(I, DTE, searchText, appId, shouldBeVisible) {
+function checkCommonSettingsTab(I, DTE, Apps, searchText, appId, shouldBeVisible) {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=79733");
     DTE.waitForEditor();
 
-    I.clickCss("#pills-dt-datatableInit-content-tab");
-    I.waitForElement("a.cke_button__components", 10);
-    I.clickCss("a.cke_button__components");
-
-    //1. iframe
-    I.waitForElement("div.cke_dialog_body > table.cke_dialog_contents > tbody > tr > td.cke_dialog_contents_body > div > table > tbody > tr > td > iframe", 5);
-    I.switchTo("div.cke_dialog_body > table.cke_dialog_contents > tbody > tr > td.cke_dialog_contents_body > div > table > tbody > tr > td > iframe");
-
-    //2. iframe
-    I.switchTo("iframe#editorComponent");
-
-    I.seeElement("input#search");
-    I.fillField("input#search", searchText);
-    I.seeElement(appId);
-    I.clickCss(appId);
-
-    I.clickCss("body > div > div.store > div.promo > div > div.content.app-info > div > div > div.app-buy > a");
-    I.waitForElement("#component-datatable_modal", 10);
+    DTE.waitForCkeditor();
+    Apps.openAppForInsert(searchText, appId);
 
     if(shouldBeVisible) {
         I.seeElement("#pills-dt-component-datatable-commonSettings-tab");

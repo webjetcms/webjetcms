@@ -1,6 +1,12 @@
 # Zoznam objednávok
 
-Aplikácia Zoznam objednávok poskytuje prehľad všetkých vytvorených objednávok pomocou elektronického obchodu, s možnosťou ich spravovania.
+## Objednávky zákazníka na webovej stránke
+
+Do stránky v zákazníckej zóne [vložte aplikáciu](../../../webpages/working-in-editor/README.md#vloženie-aplikácie) **Elektronický obchod - zoznam objednávok**. Stránku alebo jej priečinok sprístupnite iba prihláseným používateľom. Každý zákazník uvidí svoje objednávky od najnovšej spolu s cenou a stavom. Kliknutím na riadok otvorí detail objednávky, ktorý si môže stiahnuť ako PDF.
+
+## Správa objednávok v administrácii
+
+V administrácii môžete prezerať a spravovať všetky objednávky vytvorené v elektronickom obchode.
 
 Aplikácia neumožňuje pridávanie nových objednávok pomocou vytvorenia/duplikovania/importovania. Povolené akcie sú iba úprava/mazanie/exportovanie.
 

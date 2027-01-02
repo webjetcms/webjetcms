@@ -46,6 +46,8 @@ import sk.iway.iwcm.system.datatable.OptionDto;
 @WebjetAppStore(
     nameKey = "components.reservation.my_reservations.title",
     descKey="components.reservation.my_reservations.desc",
+    helpLink = "/redactor/apps/reservation/my-reservations-app/README",
+    itemKey = "app-my-reservations",
     imagePath = "ti ti-calendar-user text-success bg-light",
     galleryImages = "/apps/reservation/mvc/my-reservations-app-page.png",
     commonSettings = true

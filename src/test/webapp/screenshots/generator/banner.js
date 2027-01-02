@@ -70,7 +70,7 @@ Scenario('Video banner', ({ I, Document, Browser }) => {
     Document.screenshot("/redactor/apps/banner/banner-video.png", 1000, 800);
 });
 
-Scenario('Device type specific banner screens', ({ I, DTE, Document }) => {
+Scenario('Device type specific banner screens', ({ I, DTE, Document, Apps }) => {
     //
     I.amOnPage("/test-stavov/device_specific_baner/multi_devices_banner.html?forceBrowserDetector=pc");
     Document.screenshot("/redactor/apps/banner/pc-only-banner.png");
@@ -86,22 +86,8 @@ Scenario('Device type specific banner screens', ({ I, DTE, Document }) => {
     I.wait(4);
     Document.screenshot("/redactor/apps/banner/multiple-devieces-banner-edit.png");
 
-        //Open banner setting
-        I.waitForElement(".cke_wysiwyg_frame.cke_reset", 30);
-        I.switchTo("iframe.cke_reset");
-        I.wait(1);
-        I.waitForElement("iframe.wj_component", 10);
-        I.switchTo(locate("iframe.wj_component").first());
-        I.wait(1);
-            I.forceClick("div.inlineComponentButtons > a:nth-child(1)");
-        I.switchTo("");
-        I.switchTo("");
-
-        I.waitForElement("table.cke_dialog");
-
-        I.switchTo('iframe[src$="webjetcomponet.jsp"]'); //iframe
-        I.switchTo("#editorComponent") //iframe
-        I.clickCss("#pills-dt-component-datatable-commonSettings-tab");
+    Apps.openCurrentAppEditor("component-datatable_modal", true);
+    I.clickCss("#pills-dt-component-datatable-commonSettings-tab");
 
     Document.screenshot("/redactor/apps/banner/banner-device-setting-tab.png");
 });

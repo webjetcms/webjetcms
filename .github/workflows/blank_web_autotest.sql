@@ -4934,6 +4934,10 @@ ALTER TABLE templates_group ADD COLUMN statistics_mode INT NOT NULL DEFAULT 0;
 ALTER TABLE templates ADD COLUMN heatmap_container_selector VARCHAR(255);
 ALTER TABLE templates_group ADD COLUMN heatmap_container_selector VARCHAR(255);
 ALTER TABLE gallery_dimension ADD COLUMN resize_mode_normal VARCHAR(1) NULL;
+ALTER TABLE seo_keywords ADD domain_id INT DEFAULT 1 NOT NULL;
+ALTER TABLE seo_keywords ADD doc_id INT NULL;
+ALTER TABLE seo_keywords ADD track_position TINYINT(1) DEFAULT 1 NOT NULL;
+CREATE INDEX ix_seo_keywords_page ON seo_keywords (domain_id, doc_id);
 
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

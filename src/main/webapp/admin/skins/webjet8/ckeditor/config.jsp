@@ -1,4 +1,4 @@
-<%@page import="sk.iway.iwcm.Tools"%><%@page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.Constants,sk.iway.iwcm.JsonTools,java.util.List,java.util.ArrayList"%><%@ page import="sk.iway.iwcm.components.dictionary.DictionaryDB"%><%@ page import="sk.iway.iwcm.editor.InlineEditor"%><%
+<%@page import="sk.iway.iwcm.Tools"%><%@page import="sk.iway.iwcm.FileTools,sk.iway.iwcm.Constants,sk.iway.iwcm.JsonTools,java.util.List,java.util.ArrayList"%><%@ page import="sk.iway.iwcm.components.dictionary.DictionaryDB"%><%
 	sk.iway.iwcm.Encoding.setResponseEnc(request, response, "text/javascript");
 	sk.iway.iwcm.PathFilter.setStaticContentHeaders("/_tmp_/ckeditor/custom/config.js", null, request, response);
 %><%@ page pageEncoding="utf-8" contentType="text/javascript" %><%@
@@ -173,7 +173,20 @@ CKEDITOR.editorConfig = function( config )
 		config.extraPlugins = "codemirror,codesnippet<% if (extraPlugins.size() > 0) { out.print(","+Tools.join(extraPlugins, ",")); } %>";
 		config.removePlugins = 'floatingspace,sharedspace';
 	<% } %>
-	config.magicline_color="#F7CA18";
+	config.magicline_color="#f7ca18";
+	config.magicline_initTooltip = function(handle, container) {
+		// Page Builder uses the parent administration window's Bootstrap instance.
+		const cms = config.magicline_id === "pb-wjmagicline" && window.WJ && window.parent !== window ? window.parent : window;
+		if (!cms.WJ?.initTooltip || !cms.bootstrap?.Tooltip) return;
+		const control = cms.jQuery(handle);
+		control.attr("data-bs-title", handle.getAttribute("aria-label")).removeAttr("title");
+		control.attr("data-bs-placement", "bottom").attr("data-bs-animation", "false");
+		cms.WJ.initTooltip(control, "wj-magicline-tooltip", container);
+		return function() {
+			cms.bootstrap.Tooltip.getInstance(handle)?.dispose();
+			control.off(".wjTooltipA11y").removeAttr("aria-describedby");
+		};
+	};
 	config.magicline_triggers = { <%=Constants.getString("editorMagiclineElements")%> };
 	config.magicline_id="";
 	config.magicline_plusIcon='+';
@@ -190,16 +203,13 @@ CKEDITOR.editorConfig = function( config )
 	config.fontAwesomeCustomIcons = "<%=Constants.getString("editorFontAwesomeCustomIcons").replaceAll("\r", "\\\\r").replaceAll("\n", "\\\\n")%>";
 
 	config.toolbar = [
-		<% if ("true".equals(Tools.getRequestParameter(request, "inline"))) { %>
-           //{ name: 'publish', items: ['InlinePublish']},
-		<% } %>
 		<%
-		if ("pageBuilder".equals(Tools.getRequestParameter(request, "inlineMode")))
-		{
-			//toto nam ziadno nepomoze: toolbar += ",{ name: 'Layout', items: ['layout-desktop',';','layout-tablet','layout-mobile']}";
+		// Only the legacy inline toolbar provides GridEditorInit and the layout commands.
+		String inlineMode = Tools.getRequestParameter(request, "inlineMode");
+		if ("true".equals(Tools.getRequestParameter(request, "inline")) && !"pageBuilder".equals(inlineMode)
+				&& (Constants.getBoolean("gridEditorEnabled") || "gridEditor".equals(inlineMode))) {
+			toolbar += ",{ name: 'Layout', items: ['GridEditor','layout-desktop',';','layout-tablet','layout-mobile']}";
 		}
-		else if( Constants.getBoolean("gridEditorEnabled") || InlineEditor.EditingMode.gridEditor.toString().equals(Tools.getRequestParameter(request, "inlineMode")) ) toolbar += ",{ name: 'Layout', items: ['GridEditor','layout-desktop',';','layout-tablet','layout-mobile']}";
-
 		toolbar += ",{ name: 'AI', items: ['Aibutton']}";
 
 		if (Tools.isNotEmpty(Constants.getString("ckeditor_pictureDialogBreakpoints")) && toolbar.contains("WebjetPicture")==false)

@@ -833,6 +833,70 @@ input[type="checkbox"] {
   font-size: 1.1rem;
 }
 
+/* Non-interactive examples of the page editor's toolbar and dialog buttons. */
+.editor-button {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #f8f9fc;
+  color: #303b4d;
+  font-size: 17px;
+  line-height: 1;
+  opacity: 1;
+  print-color-adjust: exact;
+}
+.editor-button .ti {
+  font-size: inherit;
+  line-height: 1;
+}
+.editor-button--muted {
+  color: #9ba4b4;
+}
+.editor-button--menu {
+  min-width: 36px;
+  gap: 3px;
+}
+.editor-button--menu::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin: -2px 1px 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.editor-button--large {
+  width: 42px;
+  height: 46px;
+  border-radius: 7px;
+  font-size: 30px;
+}
+.editor-button--paste { color: #855917; background: #fff8e9; border-color: #ecdfc5; }
+.editor-button--image { color: #176c88; background: #edf8fb; border-color: #cee6ef; }
+.editor-button--apps { color: #13151b; background: #f3f3f6; border-color: #dddfe6; }
+.editor-button--blocks { color: #9b4668; background: #fff1f5; border-color: #eed4df; }
+
+.editor-button--action {
+  min-width: 36px;
+  height: 32px;
+  border-radius: 6px;
+  background: white;
+  border-color: #b3b8c7;
+  color: #13151b;
+  font-size: 18px;
+}
+.editor-button--add { background: #00be9f; border-color: transparent; }
+.editor-button--edit { background: #fabd00; border-color: transparent; }
+.editor-button--delete { background: #ff4b58; border-color: transparent; }
+
 .btn-sm {
   padding: 6px 8px 2px 8px;
   font-size: 14px;

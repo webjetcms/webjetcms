@@ -1,5 +1,47 @@
 # Zoznam zmien verzia 2026
 
+## SNAPSHOT
+
+### Prelomové zmeny pre programátorov
+
+- **Štatistiky a SEO** – odstránili sme triedy `StatGraphNewDB` a `sk.iway.iwcm.components.seo.Bot` aj staršie metódy na čítanie štatistík a správu kľúčových slov. Vo vlastných aplikáciách a JSP použite na graf najnavštevovanejších stránok `StatNewDB.getTopPagesTimeData(...)` a na správu kľúčových slov `ManagementKeywordsRepository` a `PageKeywordsService`. Ďalšie zmeny nájdete v [prehľade odstránených metód a ich náhrad](#náhrady-metód-štatistík-a-seo) (#58890) (#429).
+
+### Editor stránok
+
+- Editor stránok - nový panel [Kontrola prístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-prístupnosti-a-seo) vyhodnocuje neuložený náhľad stránky. Výsledky môžete filtrovať podľa priority. Z náhľadu vo vyhľadávaní prejdete ceruzkou priamo na príslušné pole v editore. V [prehľade obsahu](redactor/webpages/editor/README.md#prehľad-obsahu) si pozriete zoznam odkazov, obrázkov a dlhých viet a zvýrazníte príslušný prvok v editore. Pri problémových prvkoch panel zobrazí ukážku HTML. Kliknutím na číslo riadka otvoríte celý zdrojový kód náhľadu so zvýrazneným prvkom. Panel obsahuje aj odporúčania a ukážku výsledku vyhľadávania s URL podľa aktuálne zvoleného priečinka a nastavení adresy (#58890) (#429).
+- Editor stránok - v [Kontrole stránky](redactor/webpages/editor/README.md#kľúčové-frázy) môžete zadať viac fráz. Stránka má jeden zoznam pre všetky verzie a zmeny platia hneď po uložení. Prehľad obsahu ukáže výskyty každej frázy a zvýrazní vybranú zhodu v editore. V [Kľúčových slovách](redactor/apps/seo/README.md#správa-kľúčových-slov) môžete zmeniť priradenie stránky a zapnúť sledovanie pozície domény. Presun do koša pozastaví meranie a zachová frázy pre prípad obnovy. Pri zmene domény alebo vyhľadávača zostanú doterajšie pozície pri pôvodnom zázname. Pri oddelených doménach nájdete [pôvodné výrazy po aktualizácii](redactor/apps/seo/README.md#prechod-zo-staršej-verzie) v doméne s ID 1 (#58890) (#429).
+- Editor stránok má jednotné ikony, panely nástrojov, ponuky a dialógové okná. Skupiny, ktoré sa nezmestia na lištu, otvoríte tlačidlom **… Ďalšie nástroje** (#429).
+- V [dialógu na vloženie aplikácie](redactor/webpages/working-in-editor/README.md#vloženie-aplikácie) si môžete vybrať aplikáciu podľa ukážky alebo kategórie a z vybranej karty priamo otvoriť jej nastavenia. Krátky opis pod názvom aplikácie vám pomôže vybrať si podľa toho, čo chcete na stránke dosiahnuť. V detaile nájdete príklady použitia a možnosti nastavenia. Návod v jazyku administrácie otvoríte tlačidlom **Viac informácií** pod opisom alebo ikonou **Pomocník** v hlavičke nastavení aplikácie. Prepínanie kategórií, otvorenie detailu a návrat do zoznamu sprevádzajú krátke animácie, ktoré rešpektujú systémové nastavenie obmedzenia pohybu. Cez prekladové kľúče nastavíte [kategórie, ich obsah a najviac dve veľké karty v každej kategórii](custom-apps/appstore/README.md#kategórie-aplikácií). Na úvodnej obrazovke **Objavovať** môžete nastaviť aj výber a poradie položiek v zozname **Ďalšie aplikácie** (#429).
+
+### Náhrady metód štatistík a SEO
+
+| Odstránené volanie | Ako upraviť vlastný kód |
+| --- | --- |
+| `StatNewDB.getTopPages`, `getHours`, `getDayViews`, `getWeekViews`, `getMonthViews`, `StatTableDB.getCountry`, `getNamedCountries`, `getBrowser` a `StatGraphDB.getBrowserTimeData` bez filtra robotov | Pridajte posledný parameter `false`, napríklad `StatNewDB.getDayViews(from, to, groupId, false)`. Hodnota `true` vylúči roboty. |
+| `StatGraphNewDB.getTimeData` | Pre najnavštevovanejšie stránky použite `StatNewDB.getTopPagesTimeData(maxSize, from, to, rootGroupId, withoutBots)`. Výber konkrétnych stránok cez `docList` nemá priamu náhradu. |
+| `StatGraphDB.getCountryTimeData`, `COUNTRY_NAMES_AS_TLD`, `FULL_COUNTRY_NAMES` | Volajte `StatGraphDB.getCountryTimeData(maxRows, from, to, groupIdsQuery, request, withoutBots)`. Graf používa preložené názvy krajín. Kódy krajín získate cez `StatTableDB.getCountry`. |
+| `StatGraphDB.getInquiryTimeData`, `getInquiryPieData` | Z údajov tabuľky ankety vytvorte graf cez `InquiryStatService.getLineChartData(page, dayDate)` alebo `getPieChartData(page)`. |
+| `StatGraphNewDB.getBotsTimeData` a trieda `Bot` | Pre graf použite `SeoService.getLineChartData(from, to, groupId)`, pre tabuľku `SeoService.getBotsTableData(from, to, groupId)`. Dátum poslednej návštevy v tabuľke vracia `BotsDTO.getDayDate()`. |
+| `StatTableDB.getSearchEnginesQuery`, `getQueries(from, to, query)` | Obdobie a priečinok nastavte v `FilterHeaderDto`. Volajte `StatTableDB.getSearchEnginesQuery(maxRows, filter)`. Pre detail nastavte aj `filter.setUrl(query)` a volajte `StatTableDB.getQueries(filter, currentDomainOnly)`. |
+| `StatTableDB.getSearchEnginesCount` s piatym parametrom `seoKeyword` | Pre konkrétny výraz v aktuálnej doméne nastavte `filter.setUrl(seoKeyword)` a použite `SeoService.getStatKeywordsDetailsTableData(filter)`. Pre súhrn za všetky výrazy vynechajte piaty parameter. |
+| `StatTableDB.getSearchEnginesNames`, `getDocTitleId` | Zoznam vyhľadávačov pre filter získate cez `SeoService.getSearchEnginesSelectValues(...)`, stránky vybraného priečinka cez `SeoService.getWebPageSelectValues(...)`. |
+| `SeoManager.getSeoKeyword`, `getSeoKeywordName`, `getSeoKeywords`, `getSameSeoKeywords`, `getSeoKeywordId` | V `ManagementKeywordsRepository` použite `findFirstByIdAndDomainId(id, domainId)` alebo `findAllByDomainId(domainId)`. Pri filtrovaní podľa názvu počítajte s tým, že rovnaký výraz môže mať viac ID. |
+| `SeoKeyword.getAuthor`, `setAuthor`, `getCreatedTime`, `setCreatedTime` | Použite `ManagementKeywordsEntity`. Metóda `getAuthor()` vracia ID používateľa typu `Integer` namiesto objektu `UserDetails`. |
+| `SeoManager.saveSeoKeyword`, `deleteSeoKeyword` | Po overení domény a práv na stránku použite `PageKeywordsService.saveKeyword(...)` a `retire(...)`. Pri zmene meraného výrazu pracujte s vráteným ID. Vyradenie výrazu s históriou meraní vypne sledovanie a zachová záznam. |
+| `SeoManager.getUniqueAuthors`, `getUniqueDomains`, `getUniqueSearchBots` | V `ManagementKeywordsRepository` použite `getDistinctUserIds(domainId)`, `getDistinctDomainsLike(domainId, "%")` a `getMostUsedBotsLike(domainId, "%")`. |
+| `SeoManager.getKeywordNames`, `getKeywordsNameInArray` | `SeoManager.getDistinctSeoKeywords()` vráti zoznam názvov v aktuálnej doméne. Podľa potreby ich spojte alebo preveďte na pole. |
+| `SeoManager.getNumberSubstringNoBoundary(src, text)` | Použite `StringUtils.countMatches(src, text)` z Apache Commons Lang. Ak potrebujete zachovať pôvodný výsledok `-1` pre `src == null`, ošetrite túto hodnotu pred volaním. |
+| `SeoManager.getActualPosition`, `StatTableDB.getGooglePositionsList`, `StatGraphNewDB.getPositionHistoryData` | Poslednú pozíciu čítajte z `ManagementKeywordsEntity.getActualPosition()`. Po overení príslušnosti výrazu k doméne získate históriu cez `GooglePositionRepository.findAllByKeywordIdAndDayDateBetween(...)`. |
+| `SeoManager.getFilterSeoKeywords`, `getNumberSeoKeywordsOnPage` | Použite `SeoService.getStatKeywordsTableData(filter)` pre vyhľadávania a `SeoService.getNumberKeywordsTableData(filter)` pre výskyty na stránkach. |
+| `SeoService.getNumberKeywordsBarChartData` a `NumberKeywordsRestController.getLineChartData` | Použite `SeoService.getNumberKeywordsTableData(filter)`. Vo vlastnej šablóne vynechajte volanie `/admin/rest/seo/number-keywords/barChartData` a pre graf zoraďte kópiu údajov tabuľky zostupne podľa `numberOfKeywords`. |
+| `StatDB.sortByKey` | Pre pôvodné zostupné poradie kľúčov skopírujte položky do `TreeMap` s komparátorom `Comparator.reverseOrder()`. |
+
+**Metódy bez priamej náhrady**
+
+- `StatNewDB` – `getTopPagesIn`, `getTopPagesOut`, `getUniqueUsersFromStatViews`, `getMonthViewsForDoc`, `amChartsData`.
+- `StatDB.getSearchCloudTags`, `StatTableDB.getSearchDocId`, `StatGraphNewDB.getMonitoringViewsTimeData` a `StatGraphNewDB.getViewMonthsTimeData`.
+- `SeoManager` – `getSearchEngineName`, `getKeywordsInQuery`, `isKeywordNonExist`, `cleanupDomain`.
+
 ## 2026.53
 
 > WebJET CMS 2026.53 prináša [**tvorbu a úpravu stránok priamo v AI Čete**](#tvorba-webových-stránok-priamo-v-ai-Čete). Požiadajte asistenta napríklad o pracovnú verziu pozvánky na školenie. Z četu ju otvoríte v editore a po kontrole môžete ďalšou správou naplánovať jej zverejnenie.

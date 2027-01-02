@@ -29,6 +29,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.banner.title",
     descKey = "components.banner.desc",
+    helpLink = "/redactor/apps/banner/README",
     itemKey= "menuBanner",
     imagePath = "/components/banner/editoricon.png",
     galleryImages = "/components/banner/",

@@ -25,6 +25,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.app-slit_slider.title",
     descKey = "components.app-slit_slider.desc",
+    helpLink = "/redactor/apps/app-slit_slider/README",
     itemKey = "app-slit_slider",
     imagePath = "/components/app-slit_slider/editoricon.png",
     galleryImages = "/components/app-slit_slider/",

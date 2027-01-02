@@ -14,13 +14,13 @@ Aby sa aplikácia zobrazila v zozname je potrebné aby jej trieda mala anotáciu
 
 ```java
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "V náhľade uvidíte hodnoty z polí editora. Zadajte text, nastavte dátum alebo vyberte priečinok a porovnajte výsledok na stránke.", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class DemoComponent extends WebjetComponentAbstract {
 	...
 }
 
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "Kontakty", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "apps.contact.title", itemKey = "app-demo-contact", descKey = "apps.contact.desc", helpLink = "/redactor/apps/contact/README", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class ContactApp extends WebjetComponentAbstract {
 	...
 }
@@ -28,8 +28,9 @@ public class ContactApp extends WebjetComponentAbstract {
 
 Anotácia má nasledovné parametre:
 
-- ```nameKey``` - prekladový kľúč **mena aplikácie** (v príkladoch je priamo text, odporúčame ale použiť prekladový kľúč), napr. ```components.DemoComponent.title```.
-- ```descKey``` - prekladový kľúč **opisu aplikácie**, ak nie je zadaný hľadá sa prekladový kľúč zadaný ako ```nameKey.desc``` (ak ```nameKey``` končí na ```.title``` nahradí sa ```.title``` za ```.desc```).
+- ```nameKey``` - prekladový kľúč **mena aplikácie** (v príklade Demo komponenta je priamo text, pri vlastnej aplikácii odporúčame použiť prekladový kľúč), napr. ```components.DemoComponent.title```.
+- `descKey` - prekladový kľúč **opisu aplikácie**. Ak ho nezadáte, WebJET k hodnote `nameKey` pridá príponu `.desc` alebo ňou nahradí koncovku `.title`. Zoznam aplikácií zobrazí prvú vetu opisu bez HTML značiek v jednom riadku. V prvej vete pomenujte konkrétny prínos pre redaktora alebo návštevníka. Napríklad pri aplikácii Novinky stačí „Nové články sa na titulke objavia automaticky.“ Ďalšie vety čitateľ uvidí v detaile. Tu môžete uviesť príklad použitia aj potrebné nastavenia. V prekladovom súbore oddeľte odseky pomocou `\n\n`. Ak opis chýba, v zozname sa zobrazí názov prvej kategórie.
+- `helpLink` - cesta k návodu pre redaktora bez jazyka a prípony `.md`, napríklad `/redactor/apps/news/README`. Ak ju zadáte, pod opisom aplikácie sa zobrazí tlačidlo **Viac informácií** a v hlavičke jej nastavení ikona **Pomocník**. Obe otvoria návod v jazyku administrácie. Každý variant aplikácie môže mať vlastnú cestu.
 - ```itemKey``` - unikátny identifikátor aplikácie pre prístupové práva, typicky ```cmp_app_name```.
 - ```variant``` - v zozname aplikácii sa štandardne zobrazuje len jedna aplikácia s rovnakým ```itemKey```. Ak je potrebné mať v zozname viac aplikácií s rovnakým ```itemKey```, môžete nastaviť rozdielnu variantu aplikácie, napriklad ```variant = "unsubscribe",``` pre variantu aplikácie na odhlásenie.
 - ```imagePath``` - cesta k obrázku **ikony** aplikácie. Môže sa jednať o súbor, alebo môže byť zadaná CSS trieda pre ikonu [TablerIcons](https://tabler.io/icons) ako ```ti ti-meno-ikony```.
@@ -53,9 +54,48 @@ Anotácia je prehľadávaná v nasledovných packages (vrátane pod packages):
 
 Aplikácie s package začínajúcim na ```sk.iway.iwcm``` sú umiestnené na koniec zoznamu aplikácií, ostatné sú umiestnené na jej začiatok. Predpokladá sa, že zákaznícke aplikácie chcete mať zobrazené na začiatku zoznamu aplikácií.
 
-Ak chcete umiestniť aplikáciu aj do promo zoznamu (v hornej časti) upravte konf. premennú ```appstorePromo```, ktorá obsahuje zoznam kľúčov promo aplikácií.
+Aplikácie bez priradenej kategórie nájdete v časti **Ostatné**.
 
 !>**Upozornenie:** aplikácia je do stránky vložená ako `@Scope(value = WebApplicationContext.SCOPE_REQUEST, proxyMode = ScopedProxyMode.TARGET_CLASS)`, ak sa v stránke nachádza viac krát, je trieda znova použitá a jej atribúty a premenné sú zachované počas vykonania HTTP požiadavky.
+
+## Kategórie aplikácií
+
+V časti **Nastavenia → Prekladové kľúče** vyberte v strome prefix `components.appstore.category`. Pri každej kategórii nájdete jej názov a kľúč s príponou `.apps`, ktorý obsahuje zoznam aplikácií. Členstvo zmeníte úpravou tohto zoznamu. Po uložení znova otvorte dialóg **Aplikácie**.
+
+Na úvodnej obrazovke **Objavovať** nastavíte obe časti samostatne.
+
+- **Veľké karty** určuje konfiguračná premenná `appstorePromo`. Zadajte kľúče aplikácií oddelené čiarkou, napríklad `cmp_form,menuGallery,cmp_video`. Karta používa prvú ukážku z detailu aplikácie. Ak ukážka chýba, zobrazí sa ikona.
+- **Ďalšie aplikácie** a ich poradie určuje prekladový kľúč `components.appstore.category.discover.apps`. Zobrazí sa najviac šesť dostupných aplikácií zo zoznamu. Dialóg preskočí opakované kľúče, aplikácie z veľkých kariet aj tie, ku ktorým redaktor nemá prístup. Na koniec zoznamu preto môžete pridať náhradné aplikácie. Hodnotou `-` zoznam skryjete. Tlačidlo **Zobraziť všetky** zostane dostupné.
+
+Pri predvolenom zozname nižšie a veľkých kartách z príkladu vyššie sa zoznam začne aplikáciami **Novinky** a **Mapa**. **Formulár** (`cmp_form`) sa zobrazí iba na veľkej karte.
+
+```properties
+components.appstore.category.discover.apps=menuGallery,cmp_video,cmp_news,app-map,cmp_form,cmp_calendar,menuBanner,cmp_content-block,cmp_search
+```
+
+Napríklad kategóriu **Portfólio** s fotogalériou a videom vytvoríte týmito kľúčmi:
+
+```properties
+components.appstore.category.portfolio=Portfólio
+components.appstore.category.portfolio.apps=menuGallery,cmp_video
+components.appstore.category.portfolio.featured=menuGallery
+components.appstore.category.portfolio.icon=photo
+components.appstore.category.portfolio.order=25
+```
+
+- **Názov** zadajte pre každý jazyk, v ktorom ho chcete zobraziť. Identifikátor kategórie (v príklade `portfolio`) môže obsahovať malé písmená bez diakritiky, číslice, spojovník a podčiarkovník. Musí začínať písmenom alebo číslicou. Identifikátory `discover`, `all` a `other` používa samotný dialóg.
+- **Aplikácie** v `.apps` zadajte ako zoznam hodnôt `itemKey` z anotácie `@WebjetAppStore` oddelených čiarkami. Napríklad bannerový systém má kľúč `menuBanner`. Ak aplikácia používa aj `variant`, zadajte `itemKey:variant`. Kalendár má kľúč `cmp_calendar`, kalendár noviniek `cmp_calendar:news`. Pri aplikáciách bez variantu stačí samotný `itemKey`. Rovnakú aplikáciu môžete zaradiť do viacerých kategórií.
+- Kľúč overíte v dialógu **Všetky aplikácie** v atribúte `data-item-key` tlačidla aplikácie. Staršie JSP aplikácie používajú `itemKey` svojho modulu. Aplikácie bez kľúča zostanú v časti **Ostatné**. Ak už máte vlastné zoznamy `.apps` alebo `.featured` s hodnotami `nameKey`, nahraďte ich príslušnými hodnotami `itemKey`.
+- **Vybrané aplikácie** v `.featured` sa zobrazia ako veľké karty nad zoznamom. Zadajte jeden alebo dva kľúče z `.apps` v poradí, v akom majú byť karty zobrazené. V príklade bude mať fotogaléria veľkú kartu a video zostane v zozname. Karta používa obrázok z detailu aplikácie, pri chýbajúcom obrázku jej ikonu. Aplikácie mimo kategórie alebo bez oprávnenia redaktora sa preskočia. Ak nechcete žiadne veľké karty, nastavte `.featured` na `-`. Pre kategóriu **Ostatné** použite `components.appstore.category.other.featured`.
+- **Ikona** a **poradie** sú voliteľné. Do `.icon` zadajte názov ikony Tabler bez prefixu `ti-`. Bez tejto hodnoty sa použije ikona `apps`. Nižšie číslo v `.order` zobrazí kategóriu skôr. Kategórie bez poradia nasledujú za očíslovanými. Pri rovnakom poradí rozhoduje identifikátor.
+- **Spoločné nastavenia** (`.apps`, `.featured`, `.icon`, `.order`) stačí v administrácii zadať v poli predvoleného jazyka (`defaultLanguage`). Ak nie je nastavený, použite slovenské pole. Pri zmene predvolených hodnôt v zdrojovom kóde udržujte tieto nastavenia rovnaké v súboroch `text-webjet9.properties`, `text_en-webjet9.properties` a `text_cz-webjet9.properties`. Názvy kategórií preložte do každého jazyka.
+- **Nastavenia pre jednu doménu** môžete zadať pri zapnutom `constantsAliasSearch`. Napríklad `demo-components.appstore.category.media.featured=cmp_video` vyberie pre doménu s aliasom `demo` ako veľkú kartu iba Video. Ostatné nastavenia kategórie zostanú spoločné. Ak doména nemá alias, ako prefix použite jej doménové meno.
+
+Ak má viacero dostupných JSP aplikácií rovnaký kľúč modulu, zápis v `.apps` ich zaradí do kategórie všetky. V `.featured` sa taký kľúč preskočí a použije sa ďalší jednoznačný kľúč zo zoznamu. Zoradenie podľa preložených názvov tak neovplyvní výber veľkej karty.
+
+Redaktor vidí iba kategórie, v ktorých má aspoň jednu dostupnú aplikáciu. Na skrytie dodanej kategórie nastavte jej `.apps` na `-`. Aplikácie, ktoré nie sú zaradené inde, sa zobrazia v časti **Ostatné**. Zaradenie do kategórie nemení prístupové práva.
+
+![Fotogaléria a Video ako veľké karty v kategórii Obrázky a video](category-featured.png)
 
 ## Parametre aplikácie
 
@@ -64,7 +104,7 @@ Každá aplikácia môže mať nastaviteľné parametre. Tie sú definované pri
 ```java
 
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "fti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "V náhľade uvidíte hodnoty z polí editora. Zadajte text, nastavte dátum alebo vyberte priečinok a porovnajte výsledok na stránke.", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 public class DemoComponent extends WebjetComponentAbstract {
 
 	private String stringField;
@@ -107,7 +147,7 @@ import java.util.Date;
 import java.util.List;
 
 @WebjetComponent("sk.iway.demo8.DemoComponent")
-@WebjetAppStore(nameKey = "Demo komponenta", descKey = "Demo komponenta nejaky dlhy opis", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "Demo komponenta", itemKey = "app-demo-component", descKey = "V náhľade uvidíte hodnoty z polí editora. Zadajte text, nastavte dátum alebo vyberte priečinok a porovnajte výsledok na stránke.", imagePath = "ti ti-snowflake text-danger", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 @Getter
 @Setter
 public class DemoComponent extends WebjetComponentAbstract {
@@ -302,7 +342,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
  * @see sk.iway.iwcm.system.spring.services.WebjetSecurityService
  */
 @WebjetComponent("sk.iway.basecms.contact.ContactApp")
-@WebjetAppStore(nameKey = "Kontakty", descKey = "Ukazkova aplikacia so zoznamom kontaktov", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
+@WebjetAppStore(nameKey = "apps.contact.title", itemKey = "app-demo-contact", descKey = "apps.contact.desc", imagePath = "ti ti-id", galleryImages = "/components/map/screenshot-1.jpg,/components/gdpr/screenshot-2.png,/components/gallery/screenshot-3.jpg")
 @Getter
 @Setter
 public class ContactApp extends WebjetComponentAbstract {

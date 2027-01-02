@@ -3,7 +3,12 @@ package sk.iway.iwcm.components.seo.rest;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
@@ -15,11 +20,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.validation.ConstraintViolationException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.client.RestTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,10 +33,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DB;
-import sk.iway.iwcm.JsonTools;
+import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.components.seo.SeoKeyword;
 import sk.iway.iwcm.components.seo.SeoManager;
+import sk.iway.iwcm.components.seo.SeoTools;
 import sk.iway.iwcm.components.seo.jpa.BotsDTO;
 import sk.iway.iwcm.components.seo.jpa.BotsDetailsDTO;
 import sk.iway.iwcm.components.seo.jpa.NumberKeywordsDTO;
@@ -44,6 +52,7 @@ import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
 import sk.iway.iwcm.stat.StatDB;
 import sk.iway.iwcm.stat.StatNewDB;
+import sk.iway.iwcm.stat.StatTableDB;
 import sk.iway.iwcm.stat.jpa.SearchEnginesDTO;
 import sk.iway.iwcm.stat.rest.StatService;
 import sk.iway.iwcm.users.UserDetails;
@@ -197,85 +206,58 @@ public class SeoService {
 		return getNumberSeoKeywordsOnPage(filter);
 	}
 
-	public static List<NumberKeywordsDTO> getNumberKeywordsBarChartData(FilterHeaderDto filter) {
-		List<NumberKeywordsDTO> barChartData = getNumberKeywordsTableData(filter);
-		//Neded soft (for better overal look)
-		Collections.sort(barChartData, new Comparator<NumberKeywordsDTO>() {
-			public int compare(NumberKeywordsDTO nkA, NumberKeywordsDTO nkB) {
-				return nkB.getNumberOfKeywords() - nkA.getNumberOfKeywords();
-			}
-		});
-		return barChartData;
-	}
-
 	private static String getNumberSeoKeywordsOnPageSql(FilterHeaderDto filter) {
-		StringBuilder sql = new StringBuilder("SELECT data_asc, title FROM documents WHERE (data_asc LIKE ? OR title LIKE ?) ");
+		StringBuilder sql = new StringBuilder("SELECT data, title FROM documents WHERE 1=1 ").append(StatTableDB.currentDomainQuery());
 
 		if(filter.getWebPageId() > 0)
 			sql.append(" AND doc_id = ").append(filter.getWebPageId()).append(" ");
-		else if (Tools.isNotEmpty(filter.getRootGroupIdQuery()))
+		if (Tools.isNotEmpty(filter.getRootGroupIdQuery()))
 			sql.append(" ").append(filter.getRootGroupIdQuery());
 
 		return sql.toString();
 	}
 
 	private static List<NumberKeywordsDTO> getNumberSeoKeywordsOnPage(FilterHeaderDto filter) {
-		List<NumberKeywordsDTO> filterSeoKeywords = new ArrayList<>();
+        record KeywordMatch(NumberKeywordsDTO row, String literal, Pattern whole) {}
+        List<KeywordMatch> keywords = new ArrayList<>();
+        for (String name : getDistinctSeoKeywords()) {
+            var row = new NumberKeywordsDTO(keywords.size() + 1, name, 0, 0, 0);
+            String literal = foldKeyword(StringUtils.normalizeSpace(name));
+            keywords.add(new KeywordMatch(row, literal, wholePhrase(literal)));
+        }
+        if (keywords.isEmpty()) return new ArrayList<>();
+        // Scan each selected document once. Punctuation, % and _ are ordinary characters.
+        new ComplexQuery().setSql(getNumberSeoKeywordsOnPageSql(filter)).list(rs -> {
+            String title = foldKeyword(StringUtils.normalizeSpace(DB.getDbString(rs, "title")));
+            String body = keywordText(DB.getDbString(rs, "data"));
+            for (var keyword : keywords) {
+                int occurrences = StringUtils.countMatches(title, keyword.literal()) + StringUtils.countMatches(body, keyword.literal());
+                if (occurrences == 0) continue;
+                var row = keyword.row();
+                row.setNumberOfPages(row.getNumberOfPages() + 1);
+                int whole = (int)(keyword.whole().matcher(title).results().count() + keyword.whole().matcher(body).results().count());
+                row.setNumberOfKeywords(row.getNumberOfKeywords() + whole);
+                row.setNumberOfKeywordsSubstring(row.getNumberOfKeywordsSubstring() + occurrences);
+            }
+            return null;
+        });
+        return keywords.stream().map(KeywordMatch::row).collect(Collectors.toCollection(ArrayList::new));
+    }
 
-		int order = 1;
-		for (String seoKeyword : getDistinctSeoKeywords()) {
+    private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
+    // Keep in sync with review-seo.js. Folding affects matches, never the saved names.
+    private static String foldKeyword(String text) {
+        return ACCENTS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
+    }
 
-			String sql = getNumberSeoKeywordsOnPageSql(filter);
-			Object[] params = {
-				"%" + DB.internationalToEnglish(seoKeyword.toLowerCase()) + "%",
-				"%" + seoKeyword + "%"
-			};
+    // The full-text index can append the title, perex and attributes. Count only the saved body.
+    private static String keywordText(String html) {
+        return foldKeyword(SeoTools.keywordText(SeoTools.visibleBody(html)));
+    }
 
-			List<Integer> counter = Arrays.asList(0);
-			List<Integer> tempCount = Arrays.asList(0);
-			List<Integer> counterB = Arrays.asList(0);
-			new ComplexQuery().setSql(sql).setParams(params).list(new Mapper<NumberKeywordsDTO>() {
-				@Override
-				public NumberKeywordsDTO map(ResultSet rs) throws SQLException {
-					int counterValue = Tools.getNumberSubstring((DB.internationalToEnglish(rs.getString("title")) + " " + DB.getDbString(rs, "data_asc")), DB.internationalToEnglish(seoKeyword.toLowerCase()));
-					counter.set(0, counter.get(0) + counterValue);
-
-					int counterValueB = getNumberSubstringNoBoundary((DB.internationalToEnglish(rs.getString("title")) + " " + DB.getDbString(rs, "data_asc")), DB.internationalToEnglish(seoKeyword.toLowerCase()));
-					counterB.set(0, counterB.get(0) + counterValueB);
-
-					tempCount.set(0, tempCount.get(0) + 1);
-					return null;
-				}
-			});
-
-			filterSeoKeywords.add(
-				new NumberKeywordsDTO(
-					order++,
-					seoKeyword.toLowerCase(),
-					tempCount.get(0),
-					counter.get(0),
-					counterB.get(0)
-				)
-			);
-		}
-		return filterSeoKeywords;
-	}
-
-	private static int getNumberSubstringNoBoundary(String src, String subString) {
-		if (src == null)
-			return (-1);
-
-		if (src.indexOf(subString) == -1 || src.isEmpty() || subString.isEmpty())
-			return (0);
-
-	   	int counter = 0;
-	   	Pattern p = Pattern.compile(subString);
-	   	Matcher m = p.matcher(src); // v com sa to ma matchovat
-
-	   	while(m.find())	counter++;
-
-		return (counter);
-	}
+    static Pattern wholePhrase(String phrase) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}]['’-]?)" + Pattern.quote(phrase) + "(?!['’-]?[\\p{L}\\p{N}])");
+    }
 
 	/********************************** SEO - STAT KEYWORDS  SECTIONS **************************************************/
 	public static List<StatKeywordsDTO> getStatKeywordsTableData(FilterHeaderDto filter) {
@@ -309,55 +291,38 @@ public class SeoService {
 		return listData;
 	}
 
+	// Use the join's collation also for grouping. PostgreSQL unaccent can merge several spellings.
+	private static String statKeywordNamesSql() {
+		return "SELECT MIN(LOWER(name)) AS name FROM seo_keywords WHERE domain_id = ? GROUP BY " + DB.fixAiCiCol("name");
+	}
+
 	private static String getFilterSeoKeywordsSql(FilterHeaderDto filter, String suffix) {
-		StringBuilder sql = new StringBuilder("SELECT query, COUNT(query) AS total FROM stat_searchengine");
-		sql.append(suffix);
-		sql.append(" WHERE doc_id >= 0 AND "+DB.fixAiCiCol("query")+" = ?");
-		sql.append(" AND search_date >= ? AND search_date <= ? ");
-
-		if(Tools.isNotEmpty(filter.getSearchEngineName()))
-			sql.append(" AND server = '").append(filter.getSearchEngineName()).append("' ");
-
-		if (filter.getWebPageId() > 0)
-			sql.append(" AND doc_id = ").append(filter.getWebPageId()).append(" ");
-
-		sql.append(filter.getRootGroupIdQuery());
-
-		sql.append(" GROUP BY query");
-		sql.append(" ORDER BY total DESC");
-		return sql.toString();
+		StringBuilder sql = new StringBuilder("SELECT k.name, COUNT(*) AS total FROM stat_searchengine");
+		sql.append(suffix).append(" s JOIN (").append(statKeywordNamesSql()).append(") k ON ");
+		sql.append(DB.fixAiCiCol("s.query")).append(" = ").append(DB.fixAiCiCol("k.name"));
+		sql.append(" WHERE search_date >= ? AND search_date <= ? ");
+		return sql.append(StatTableDB.searchEngineScope(filter, true)).append(" GROUP BY k.name").toString();
 	}
 
 	private static Map<String, StatKeywordsDTO> getFilterSeoKeywords(FilterHeaderDto filter) {
 		Map<String, StatKeywordsDTO> mapData = new HashMap<>();
-		List<String> seoKeywords = getDistinctSeoKeywords();
-		Object[] params = {"", filter.getDateFrom(), filter.getDateTo()};
+		for (String name : new SimpleQuery().forListString(statKeywordNamesSql(), CloudToolsForCore.getDomainId())) {
+			if (Tools.isNotEmpty(name)) mapData.put(name, new StatKeywordsDTO(name, 0));
+		}
+		if (mapData.isEmpty()) return mapData;
+
+		List<Object> params = new ArrayList<>();
+		params.add(CloudToolsForCore.getDomainId());
+		params.add(filter.getDateFrom());
+		params.add(filter.getDateTo());
+		if (Tools.isNotEmpty(filter.getSearchEngineName())) params.add(filter.getSearchEngineName());
 
 		for (String suffix : StatNewDB.getTableSuffix("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
-			for (String seoKeyword : seoKeywords) {
-
-				String sql = getFilterSeoKeywordsSql(filter, suffix);
-				params[0] = DB.fixAiCiValue(seoKeyword);
-				String key = seoKeyword.toLowerCase();
-
-				new ComplexQuery().setSql(sql).setParams(params).list(new Mapper<StatKeywordsDTO>() {
-					@Override
-					public StatKeywordsDTO map(ResultSet rs) throws SQLException {
-						if(mapData.get(key) == null) mapData.put(key, new StatKeywordsDTO(key, rs.getInt("total")));
-						else {
-							StatKeywordsDTO tmp = mapData.get(key);
-							tmp.setQueryCount( tmp.getQueryCount() + rs.getInt("total") );
-							mapData.put(key, tmp);
-						}
-
-						return null;
-					}
-				});
-
-				//If there was no data for this seoKeyword
-				if(mapData.get(key) == null)
-					mapData.put(key, new StatKeywordsDTO(key, 0));
-			}
+			new ComplexQuery().setSql(getFilterSeoKeywordsSql(filter, suffix)).setParams(params.toArray()).list(rs -> {
+				var row = mapData.get(rs.getString("name").toLowerCase(Locale.ROOT));
+				if (row != null) row.setQueryCount(row.getQueryCount() + rs.getInt("total"));
+				return row;
+			});
 		}
 		return mapData;
 	}
@@ -395,23 +360,14 @@ public class SeoService {
 	}
 
 
-	private static String getSearchEnginesCountSql(FilterHeaderDto filter, String suffix) {
-		StringBuilder sql = new StringBuilder("SELECT server, COUNT(server) AS total FROM stat_searchengine");
-		sql.append(suffix);
-		sql.append(" WHERE doc_id >= 0 ").append(filter.getRootGroupIdQuery());
-		sql.append(" AND search_date >= ? AND search_date <= ? ");
-		sql.append(" AND "+DB.fixAiCiCol("query")+" = ? ");
-		sql.append(" GROUP BY server");
-		return sql.toString();
-	}
-
 	private static Map<String, SearchEnginesDTO> getStatKeywordsDetails(FilterHeaderDto filter) {
 		Map<String, SearchEnginesDTO> mapData = new HashMap<>();
 
 		for (String suffix : StatNewDB.getTableSuffix("stat_searchengine", filter.getDateFrom().getTime(), filter.getDateTo().getTime())) {
-			String sql = getSearchEnginesCountSql(filter, suffix);
+			String sql = "SELECT server, COUNT(*) AS total FROM stat_searchengine" + suffix + " s "
+				+ StatTableDB.searchQueryWhere(filter, true) + " GROUP BY server";
 
-			new ComplexQuery().setSql(sql).setParams(filter.getDateFrom(), filter.getDateTo(), DB.fixAiCiValue(filter.getUrl())).setMaxSize(MAX_ROWS).list(new Mapper<SearchEnginesDTO>() {
+			new ComplexQuery().setSql(sql).setParams(StatTableDB.searchQueryParams(filter)).list(new Mapper<SearchEnginesDTO>() {
 				@Override
 				public SearchEnginesDTO map(ResultSet rs) throws SQLException {
 					String serverName =  DB.prepareString(DB.getDbString(rs, "server"), 25);
@@ -513,9 +469,14 @@ public class SeoService {
 	}
 
 	public static List<String> getSearchEnginesSelectValues(String dayDate, Integer rootDir, Integer webPageId) {
+		return getSearchEnginesSelectValues(dayDate, rootDir, webPageId, true);
+	}
+
+	public static List<String> getSearchEnginesSelectValues(String dayDate, Integer rootDir, Integer webPageId, boolean currentDomainOnly) {
 		Set<String> finalList = new LinkedHashSet<>();
 		Date[] dateRangeArr = StatService.processDateRangeString(dayDate);
 		String rootGroupIdQuery = FilterHeaderDto.groupIdToQuery(rootDir);
+		if (currentDomainOnly) rootGroupIdQuery += StatTableDB.currentDomainQuery();
 		webPageId = Tools.getIntValue(webPageId, -1);
 
 		String[] suffixis = StatNewDB.getTableSuffix("stat_searchengine", dateRangeArr[0].getTime(), dateRangeArr[1].getTime());
@@ -529,9 +490,13 @@ public class SeoService {
 	}
 
 	public static Map<Integer, String> getWebPageSelectValues(int rootGroupId, DocDetailsRepository repo) {
+		return getWebPageSelectValues(rootGroupId, repo, true);
+	}
+
+	public static Map<Integer, String> getWebPageSelectValues(int rootGroupId, DocDetailsRepository repo, boolean currentDomainOnly) {
 		Map<Integer, String> webPagesSelectData = new HashMap<>();
-        rootGroupId = Tools.getIntValue(rootGroupId, -1);
-        if(rootGroupId == -1) return webPagesSelectData;
+        if (rootGroupId < 1) return webPagesSelectData;
+        if (currentDomainOnly && !Objects.equals(CloudToolsForCore.findDomainIdForGroup(rootGroupId), CloudToolsForCore.getDomainId())) return webPagesSelectData;
 
         List<DocDetails> webPages = repo.findAllByGroupId(rootGroupId);
         for(DocDetails webpage : webPages)
@@ -550,19 +515,31 @@ public class SeoService {
 	}
 
 	private static List<String> getDistinctSeoKeywords() {
-		return new SimpleQuery().forListString("SELECT DISTINCT name FROM seo_keywords");
+		return SeoManager.getDistinctSeoKeywords().stream().filter(Tools::isNotEmpty)
+            .map(name -> name.toLowerCase(Locale.ROOT)).distinct().toList();
 	}
 
 
 	public static void saveKeywordsPositions() {
 		if (Tools.isEmpty(Constants.getString("seo.serpApiKey"))) return;
 
-		for(SeoKeyword keyword : SeoManager.getSeoKeywords(-1)) {
+        // The default MySQL and SQL Server collations can equate different accented phrases.
+        String name = switch (Constants.DB_TYPE) {
+            case Constants.DB_MYSQL -> "CAST(name AS BINARY)";
+            case Constants.DB_MSSQL -> "name COLLATE Latin1_General_100_BIN2";
+            default -> "name";
+        };
+        String enabled = " WHERE seo_keyword_id=? AND track_position=? AND " + name + "=? AND domain=? AND search_bot=?";
+		for(SeoKeyword keyword : SeoManager.getTrackedKeywords()) {
 			Integer position = getSeoKeywordActualPosition(keyword);
-			//Add new seo_google_position record
-			(new SimpleQuery()).execute("INSERT INTO seo_google_position (keyword_id, position, search_datetime) VALUES (?, ?, ?)", keyword.getSeoKeywordId(), position, new Date());
-			//Update seo_keywords, set new actual position
-			(new SimpleQuery()).execute("UPDATE seo_keywords SET actual_position=? WHERE seo_keyword_id=?", position, keyword.getSeoKeywordId());
+            if (position == null) continue;
+            // Until the first measurement even a rename can keep the same ID.
+            SimpleQuery sql = new SimpleQuery();
+            sql.execute("INSERT INTO seo_google_position (keyword_id, position, search_datetime) "
+                + "SELECT seo_keyword_id, ?, ? FROM seo_keywords" + enabled,
+                position, new Date(), keyword.getSeoKeywordId(), true, keyword.getName(), keyword.getDomain(), keyword.getSearchBot());
+            sql.execute("UPDATE seo_keywords SET actual_position=?" + enabled,
+                position, keyword.getSeoKeywordId(), true, keyword.getName(), keyword.getDomain(), keyword.getSearchBot());
 		}
 	}
 
@@ -575,7 +552,7 @@ public class SeoService {
 	}
 
 	private static EngineType getEngineType(String searchBot) {
-		if(searchBot == null || searchBot.isEmpty()) return EngineType.NOT_SUPPORTED;
+		if(!searchBot.matches("[a-z0-9.-]+")) return EngineType.NOT_SUPPORTED;
 
 		if(searchBot.indexOf("google") != -1)
 			return EngineType.GOOGLE;
@@ -586,14 +563,14 @@ public class SeoService {
 		return EngineType.NOT_SUPPORTED;
 	}
 
-	private static String prepareUrlForRequest(SeoKeyword keyword) {
-		String searchBot = keyword.getSearchBot();
+	static String prepareUrlForRequest(SeoKeyword keyword) {
+		String searchBot = StringUtils.trimToEmpty(keyword.getSearchBot()).toLowerCase(Locale.ROOT);
 		EngineType engineType = getEngineType(searchBot);
 
 		//For example is we have seynam.cz (SerpAPI does NOT support seznam.cz)
 		if(engineType == EngineType.NOT_SUPPORTED) return null;
 
-		String query = keyword.getName();
+		String query = URLEncoder.encode(keyword.getName(), StandardCharsets.UTF_8);
 		StringBuilder url = new StringBuilder("https://serpapi.com/search.json?");
 
 		if(engineType == EngineType.GOOGLE) {
@@ -662,7 +639,7 @@ public class SeoService {
 			url.append("&cc=").append( getBingCountry( Constants.getString("defaultLanguage") ) );
 		}
 		//Set API key
-		url.append("&api_key=").append(Constants.getString("seo.serpApiKey"));
+		url.append("&api_key=").append(URLEncoder.encode(Constants.getString("seo.serpApiKey"), StandardCharsets.UTF_8));
 		return url.toString();
 	}
 
@@ -677,36 +654,49 @@ public class SeoService {
 		return "us";
 	}
 
-	private static Integer getSeoKeywordActualPosition(SeoKeyword keyword) {
-		RestTemplate restTemplate = new RestTemplate();
-		ObjectMapper objectMapper = new ObjectMapper();
-		Integer position = -1;
+    /** Standalone keywords may contain a pasted URL. Preserve the stored value for the conditional write. */
+    static String measuredHost(String domain) {
+        String value = StringUtils.trimToEmpty(domain);
+        if (!value.contains("://") && !value.startsWith("//")) value = "//" + value;
+        try {
+            return StringUtils.lowerCase(URI.create(value).getHost(), Locale.ROOT);
+        } catch (IllegalArgumentException invalidAddress) {
+            return null;
+        }
+    }
 
+    /** Null means the lookup failed. Only a successful search without a match records -1. */
+	private static Integer getSeoKeywordActualPosition(SeoKeyword keyword) {
+		String domain = measuredHost(keyword.getDomain());
+		if (domain == null) return null;
 		String url = prepareUrlForRequest(keyword);
-		if(url == null) return position;
+		if (url == null) return null;
 
 		try {
-			String response = restTemplate.getForObject(url, String.class);
-			String resultsStringArr = JsonTools.getValue(response, "organic_results");
-
-			//JsonTools.getValue can return null is parsing JSON gone wrong
-			if(resultsStringArr == null) return position;
-
-			JsonNode rootNode = objectMapper.readTree(resultsStringArr);
+			String response = new RestTemplate().getForObject(URI.create(url), String.class);
+			JsonNode result = new ObjectMapper().readTree(response);
+			JsonNode rootNode = result.path("organic_results");
+			if (result.hasNonNull("error") || !rootNode.isArray()) return null;
+			boolean validResults = rootNode.isEmpty();
 			for(JsonNode node : rootNode) {
-				//If node has NOT "link" or "position" param, it's useless for us, skip this node
-				if(!node.has("link") || !node.has("position")) continue;
+				if (!node.path("link").isTextual() || node.path("position").asInt() < 1) continue;
 
-				String link = node.get("link").toString();
-				if(link != null && (link.indexOf(keyword.getDomain()) != -1)) {
-					position = node.get("position").intValue();
-					break;
+				String host;
+				try {
+					host = URI.create(node.get("link").asText()).getHost();
+				} catch (IllegalArgumentException invalidLink) {
+					continue;
+				}
+				if (host == null) continue;
+				validResults = true;
+				if (host.equalsIgnoreCase(domain) || host.toLowerCase(Locale.ROOT).endsWith("." + domain)) {
+					return node.get("position").asInt();
 				}
 			}
+			return validResults ? -1 : null;
 		} catch(Exception e) {
-			e.printStackTrace();
+			Logger.warn(SeoService.class, "Position lookup failed for keyword " + keyword.getSeoKeywordId() + " (" + e.getClass().getSimpleName() + ")");
+            return null;
 		}
-
-		return position;
 	}
 }

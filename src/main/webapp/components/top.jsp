@@ -172,7 +172,11 @@ if ((new File(sk.iway.iwcm.Tools.getRealPath(iconLink))).isFile()==false)
 
 			if (typeof window.parent.parent.CKEDITOR != "undefined") {
 				var currentDialog = window.parent.parent.CKEDITOR.dialog.getCurrent();
-				//window.alert(currentDialog);
+				<% if (!"universalComponentDialog".equals(cmpName)) {
+					String helpLink = sk.iway.iwcm.editor.appstore.AppManager.getJspEditorHelpLink(request);
+					if (sk.iway.iwcm.Tools.isNotEmpty(helpLink)) { %>
+					$(currentDialog.getElement().$).find(".cke_dialog_help_button").attr("data-help-link", <%=org.json.JSONObject.quote(helpLink)%>).prop("hidden", false);
+				<% } } %>
 
 				//zrus padding
 				var dialogElement = currentDialog.getElement().getFirst().$;

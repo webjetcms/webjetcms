@@ -15,6 +15,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @WebjetAppStore(
     nameKey = "components.menu.title",
     descKey = "components.menu.desc",
+    helpLink = "/redactor/apps/menu/README",
     itemKey = "cmp_menu",
     imagePath = "/components/menu/editoricon.png",
     galleryImages = "/components/menu/",

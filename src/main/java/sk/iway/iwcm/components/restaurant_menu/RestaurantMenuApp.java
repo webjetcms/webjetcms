@@ -23,6 +23,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.restaurant_menu.title",
     descKey = "components.restaurant_menu.desc",
+    helpLink = "/redactor/apps/restaurant-menu/README",
     itemKey = "cmp_restaurant_menu",
     imagePath = "/components/restaurant_menu/editoricon.png",
     galleryImages = "/components/restaurant_menu/",

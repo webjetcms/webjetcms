@@ -12,6 +12,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-smartsupp.title",
     descKey = "components.app-smartsupp.desc",
+    helpLink = "/redactor/apps/app-smartsupp/README",
     itemKey = "cmp_smartsupp",
     imagePath = "/components/app-smartsupp/editoricon.png",
     galleryImages = "/components/app-smartsupp/",

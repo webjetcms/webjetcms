@@ -16,6 +16,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
         nameKey = "components.app-carousel_slider.title",
         descKey = "components.app-carousel_slider.desc",
+        helpLink = "/redactor/apps/carousel_slider/README",
         itemKey = "carousel_slider",
         imagePath = "/components/carousel_slider/editoricon.png",
         galleryImages = "/components/carousel_slider/",

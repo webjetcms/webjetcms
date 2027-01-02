@@ -8,8 +8,7 @@ Scenario('video app screens', ({ I, DT, Document, Apps }) => {
 
     Apps.insertApp('Video', '#components-video-title', null, false);
 
-    I.switchTo('iframe[src$="webjetcomponet.jsp"]');
-    I.switchTo('#editorComponent');
+    Apps.switchToAppDialog();
 
     Document.screenshot("/redactor/apps/video/editor-source.png");
 

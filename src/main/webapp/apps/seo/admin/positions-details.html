@@ -49,6 +49,10 @@
             }
         });
 
+        WJ.DataTable.mergeColumns(columns, {
+            name: "position",
+            render: (value, type) => type === "display" && !(value > 0) ? "–" : value
+        });
         googlePoitionDataTable = WJ.DataTable({
             url: url,
             serverSide: true,
@@ -73,11 +77,19 @@
 
         ChartTools.bindFilter(getDataAndUpdateAmcharts);
 
+        function positionSeries(result) {
+            // Keep the date of a successful lookup without a match, but never plot -1 as a rank.
+            for (const rows of Object.values(result)) {
+                for (const row of rows) if (!(row.position > 0)) row.position = null;
+            }
+            return ChartTools.convertDataForLineChart(result);
+        }
+
         async function createAmcharts() {
             window.initAmcharts().then(module => {
 
                 $.ajax({url: getGraphUrl(), success: function(result) {
-                    lineChartPosition = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["position"], [undefined]), "dayDate", '[[#{components.stat.seo.google.position.graph.title}]]', "googlePosition-lineChartPosition", ChartTools.convertDataForLineChart(result), ChartTools.DateType.Auto);
+                    lineChartPosition = new ChartTools.LineChartForm(ChartTools.getLineChartYAxeNameObjs(["position"], [undefined]), "dayDate", '[[#{components.stat.seo.google.position.graph.title}]]', "googlePosition-lineChartPosition", positionSeries(result), ChartTools.DateType.Auto);
                     ChartTools.createAmchart(lineChartPosition);
 
                     //After last load data
@@ -89,7 +101,7 @@
         async function getDataAndUpdateAmcharts() {
             WJ.showLoader();
             await $.ajax({url: getGraphUrl(), success: function(result) {
-                lineChartPosition.chartData = ChartTools.convertDataForLineChart(result);
+                lineChartPosition.chartData = positionSeries(result);
                 ChartTools.updateChart(lineChartPosition);
             }});
             WJ.hideLoader();

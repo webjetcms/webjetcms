@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import jakarta.persistence.Column;
@@ -17,6 +18,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.json.JSONObject;
 import org.springframework.beans.BeanWrapperImpl;
 import org.springframework.beans.DirectFieldAccessor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +27,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.Errors;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,6 +41,7 @@ import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.InitServlet;
 import sk.iway.iwcm.PathFilter;
 import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.DocTools;
@@ -47,6 +51,7 @@ import sk.iway.iwcm.doc.DocDetails;
 import sk.iway.iwcm.doc.DocDetailsRepository;
 import sk.iway.iwcm.doc.DocEditorFields;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.doc.MultigroupMappingDB;
 import sk.iway.iwcm.doc.attributes.jpa.DocAtrDefRepository;
 import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.EditorForm;
@@ -62,12 +67,14 @@ import sk.iway.iwcm.system.datatable.DatatableResponse;
 import sk.iway.iwcm.system.datatable.DatatableRestControllerV2;
 import sk.iway.iwcm.system.datatable.NotifyBean;
 import sk.iway.iwcm.system.datatable.ProcessItemAction;
+import sk.iway.iwcm.users.UsersDB;
 import sk.iway.iwcm.users.UserDetails;
 import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
 /**
- * Base for all REST controlers for webpages/based on web-pages-datatable.js
+ * Shared REST handlers for modules using the page editor. Inherited preview handlers
+ * need method-level {@code @PreAuthorize} checks because each module has its own permissions.
  */
 public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Long> {
 
@@ -88,13 +95,84 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     }
 
     /**
-     * Previews headers for unsaved editor values without saving or publishing the page.
-     * Method-level @PreAuthorize is required: Spring Security does not apply the class-level
-     * annotation of the subclass (e.g. menuWebpages, cmp_news) to handlers inherited from this class.
+     * Evaluates header rules for the unsaved page in its selected folder.
+     *
+     * @param doc submitted editor values
+     * @param request current editor request
+     * @param response response wrapped to collect the preview headers
+     * @return applicable robots, referrer policy and redirect headers
+     * @throws AccessDeniedException if the user cannot preview the page in this folder
      */
     @PreAuthorize(value = "@WebjetSecurityService.checkAccessAllowedOnController(this)")
     @PostMapping("/http-headers")
     public Map<String, String> httpHeaders(@RequestBody DocDetails doc, HttpServletRequest request, HttpServletResponse response) {
+        return withPreviewDomain(doc, request, domain -> PathFilter.previewPageHeaders(resolvePreviewPath(doc), doc, request, response));
+    }
+
+    /**
+     * Checks access and temporarily applies the selected folder's domain to this request.
+     * The editor session may also serve tabs open on other domains.
+     *
+     * @param <T> result type of the preview operation
+     * @param doc submitted page whose selected folder replaces its original group ID
+     * @param request request identifying the current user
+     * @param action operation to run with the destination domain
+     * @return result of the preview operation
+     * @throws AccessDeniedException if the page or destination is outside the user's scope
+     */
+    private <T> T withPreviewDomain(DocDetails doc, HttpServletRequest request, Function<String, T> action) {
+        if (doc.getEditorFields() != null && doc.getEditorFields().getGroupDetails() != null) {
+            doc.setGroupId(doc.getEditorFields().getGroupDetails().getGroupId());
+        }
+        if (!canPreview(UsersDB.getCurrentUser(request), doc.getDocId(), doc.getGroupId())) {
+            throw new AccessDeniedException("Access Denied");
+        }
+        String domain = GroupsDB.getInstance().getDomain(doc.getGroupId());
+        RequestBean bean = SetCharacterEncodingFilter.getCurrentRequestBean();
+        if (bean == null || Tools.isEmpty(domain) || domain.equalsIgnoreCase(bean.getDomain())) return action.apply(domain);
+        String previousDomain = bean.getDomain();
+        try {
+            bean.setDomain(domain);
+            return action.apply(domain);
+        } finally {
+            bean.setDomain(previousDomain);
+        }
+    }
+
+    /**
+     * Checks the stored page and any proposed move. A multigroup copy may use its master's
+     * folder through a page grant, subject to the master's access group restrictions.
+     *
+     * @param user current editor
+     * @param docId requested page ID, or a nonpositive value for a new page
+     * @param groupId selected destination folder
+     * @return whether the user may preview the page in that folder
+     */
+    private static boolean canPreview(Identity user, int docId, int groupId) {
+        if (user == null || groupId < 1 || GroupsDB.getInstance().getGroup(groupId) == null) return false;
+        if (docId < 1) return GroupsDB.isGroupEditable(user, groupId);
+        DocDetails original = DocDB.getInstance().getDoc(docId, -1, false);
+        if (!canAccessPage(user, original)) return false;
+        if (original.getGroupId() == groupId) return true;
+
+        // A multigroup editor uses the slave ID with the master's fields, including its folder.
+        int masterId = MultigroupMappingDB.getMasterDocId(docId);
+        if (masterId > 0) {
+            DocDetails master = DocDB.getInstance().getDoc(masterId, -1, false);
+            if (master != null && master.getGroupId() == groupId) {
+                return !Constants.getBoolean("adminCheckUserGroups") || DocDB.canAccess(master, user, true);
+            }
+        }
+        return GroupsDB.isGroupEditable(user, groupId);
+    }
+
+    /**
+     * Uses the editor's save rules for generated, inherited and explicit paths.
+     *
+     * @param doc unsaved page with the selected folder already applied
+     * @return virtual path, falling back to the document servlet URL
+     */
+    private static String resolvePreviewPath(DocDetails doc) {
         cleanSubmittedVirtualPaths(doc);
         EditorForm form = new EditorForm(doc);
         if (Boolean.TRUE.equals(doc.getGenerateUrlFromTitle())) form.setVirtualPath("");
@@ -102,7 +180,7 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         EditorDB.setVirtualPath(form);
         String path = form.getVirtualPath();
         if (path == null || path.isEmpty()) path = "/showdoc.do?docid=" + doc.getDocId();
-        return PathFilter.previewPageHeaders(path, doc, request, response);
+        return path;
     }
 
     @Override
@@ -475,21 +553,34 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
     }
 
     /**
-     * Ulozi do session DocDetails vytvoreny z JSON objektu, ktory sa nasledne pouzije
-     * v PreviewController pre vytvorenie nahladu web stranky
-     * Je to takto, lebo inak som nevedel preniest JSON data z editora priamo do
-     * PreviewControllera
-     * Method-level @PreAuthorize is required: Spring Security does not apply the class-level
-     * annotation of the subclass (e.g. menuWebpages, cmp_news) to handlers inherited from this class.
+     * Stores an unsaved page for {@link PreviewController}. Requests with
+     * {@code X-WebJET-Review: true} keep their marked content separate from the regular preview.
+     *
+     * @param entity submitted page and editor fields
+     * @param request editor request carrying the session and optional review header
+     * @return JSON with the resolved path, domain and optional review ID, or {@code ok=false}
+     *         when the editor omits the destination folder
+     * @throws AccessDeniedException if the user cannot preview the page in this folder
      */
     @PreAuthorize(value = "@WebjetSecurityService.checkAccessAllowedOnController(this)")
     @PostMapping(value="/preview/", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public String preview(@RequestBody DocDetails entity, HttpServletRequest request) {
 
+        if (entity.getEditorFields() == null || entity.getEditorFields().getGroupDetails() == null) {
+            return new JSONObject().put("ok", false).toString();
+        }
         entity.getEditorFields().toDocDetails(entity);
-
-        setPreviewObject(entity, request);
-        return "{\"ok\": true}";
+        JSONObject result = withPreviewDomain(entity, request, domain -> {
+            String path = resolvePreviewPath(entity);
+            entity.setVirtualPath(path);
+            return new JSONObject().put("ok", true).put("virtualPath", path).put("domainName", domain == null ? "" : domain);
+        });
+        if ("true".equals(request.getHeader("X-WebJET-Review"))) {
+            result.put("reviewId", PreviewController.storeReview(request, entity));
+        } else {
+            setPreviewObject(entity, request);
+        }
+        return result.toString();
     }
 
     @Override
@@ -605,12 +696,16 @@ public class WebpagesDatatable extends DatatableRestControllerV2<DocDetails, Lon
         if (entity == null) return Long.valueOf(-1L).equals(id);
         if (entity.getDocId()>0) {
             DocDetails original = DocDB.getInstance().getDoc(entity.getDocId(), -1, false);
-            if (original == null) return false;
-            if (InitServlet.isTypeCloud() && !GroupsDB.isGroupEditable(getUser(), original.getGroupId())) return false;
-            // Check object access without requiring pageSave merely to open an editor or delete a page.
-            return EditorService.hasPagePermission(getUser(), original);
+            return canAccessPage(getUser(), original);
         }
         return true;
+    }
+
+    private static boolean canAccessPage(Identity user, DocDetails original) {
+        if (original == null) return false;
+        if (InitServlet.isTypeCloud() && !GroupsDB.isGroupEditable(user, original.getGroupId())) return false;
+        // Check object access without requiring pageSave merely to open an editor or delete a page.
+        return EditorService.hasPagePermission(user, original);
     }
 
     /**

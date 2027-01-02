@@ -8,11 +8,9 @@ import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.GregorianCalendar;
-import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -944,77 +942,6 @@ public class StatDB extends DB
 	}
 
 	/**
-	 * Gets map of <query,count> from specified timespan
-	 * @param from time from
-	 * @param to time to
-	 * @param maxSize max number of returned entries
-	 * @param addToQuery query string added to query (must start with AND, ...)
-	 * @param groupIdsQuery groupIdsQuery (like AND group_id = 122,...)
-	 * @return
-	 */
-	private static Map<String, Number> getSearchQueriesData(java.util.Date from, java.util.Date to, int maxSize, String addToQuery, String groupIdsQuery)
-	{
-		Logger.debug(StatDB.class, "Getting search queries data...");
-		if (groupIdsQuery==null) groupIdsQuery = "";
-		int i;
-
-		Map<String, Number> map = new HashMap<>();
-
-		String[] suffixes = StatNewDB.getTableSuffix("stat_searchengine", from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
-				String sql = "SELECT query, COUNT(query) AS total FROM stat_searchengine"+suffixes[s]+" WHERE doc_id >= 0 " + groupIdsQuery;
-			   sql += " AND search_date >= ? AND search_date <= ? ";
-
-				if(addToQuery!=null)	sql += addToQuery;
-
-				sql += " GROUP BY query";
-				sql += " ORDER BY total DESC";
-
-
-				ps = StatNewDB.prepareStatement(db_conn, sql);
-
-				ps.setTimestamp(1, new Timestamp(from.getTime()));
-				ps.setTimestamp(2, new Timestamp(to.getTime()));
-
-				rs = ps.executeQuery();
-
-				i = 0;
-				while (rs.next() && i++ < maxSize)
-				{
-					String key = DB.prepareString(getDbString(rs, "query"), 25);
-					Number currentValue = map.get(key);
-
-					if (currentValue == null) map.put(key, Integer.valueOf(rs.getInt("total")));
-					else map.put(key, Integer.valueOf(rs.getInt("total")+currentValue.intValue()));
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				db_conn = null;
-				rs = null;
-				ps = null;
-			}
-			catch (Exception ex){sk.iway.iwcm.Logger.error(ex);}
-			finally{
-				try{
-					if (rs != null) rs.close();
-					if (ps != null) ps.close();
-					if (db_conn != null) db_conn.close();
-				}catch (Exception e) {sk.iway.iwcm.Logger.error(e);}
-			}
-		}
-		Logger.debug(StatDB.class, "Done Getting search queries data. Dataset size: " + map.size());
-		return map;
-	}
-
-	/**
 	 * Funkcia, ktora vrati ciselny identifikator pouzivatela, zapisuje sa do databazy na rozlisenie roznych pouzivatelov <br />
 	 * Ak je to prihlaseny pouzivatel, vrati jeho (userId + konstanta {@link Constants}.getInt("loggedUserBrowserId")) <br />
 	 * Ak je to vyhladavaci stroj, vrati sa jeho Id z tabulky seo_bots <br />
@@ -1393,77 +1320,6 @@ public class StatDB extends DB
 			result.put(entry.getKey(), entry.getValue());
 		}
 		return result;
-	}
-
-	/**
-	 * Metoda vrati mapu usporiadanu podla klucov (key) od A po Z
-	 */
-	@SuppressWarnings("java:S2293")
-	public static <K extends Comparable<K>, V> Map<K, V> sortByKey(Map<K, V> map)
-	{
-		List<Map.Entry<K, V>> list = new LinkedList<Map.Entry<K, V>>(map.entrySet());
-		Collections.sort(list, new Comparator<Map.Entry<K, V>>()
-		{
-			@Override
-			public int compare(Map.Entry<K, V> o1, Map.Entry<K, V> o2)
-			{
-				return (o2.getKey().compareTo(o1.getKey()));
-			}
-		});
-		Map<K, V> result = new LinkedHashMap<K, V>();
-		for (Map.Entry<K, V> entry : list)
-		{
-			result.put(entry.getKey(), entry.getValue());
-		}
-		return result;
-	}
-
-	/**
-	 * Gets max x tags for opencloud from daysFrom ago till now
-	 * @param maxTags max tags returned
-	 * @param daysFrom number of days from now to past
-	 * @param searchUrlBase base url for search (i.e.: "/showdoc.do?docid=36&amp;words=")
-	 * @return collection of max maxTags tags from daysFrom days till now
-	 *
-	 * @throws IllegalArgumentException when maxTags or daysFrom are negative or zero, or searchUrlBase is null
-	 */
-	public static Collection<Column> getSearchCloudTags(int maxTags, int daysFrom, String searchUrlBase) throws IllegalArgumentException
-	{
-		if(maxTags < 1)
-		{
-			throw new IllegalArgumentException("maxTags must be positive number");
-		}
-		if(daysFrom < 1)
-		{
-			throw new IllegalArgumentException("daysFrom must be positive number");
-		}
-		if(searchUrlBase == null)
-		{
-			throw new IllegalArgumentException("searchUrlBase must not be null");
-		}
-
-		Collection<Column> tags = Collections.emptyList();
-
-		Calendar to = Calendar.getInstance();
-		Calendar from = Calendar.getInstance();
-		from.add(Calendar.DAY_OF_YEAR, -daysFrom);
-
-		Map<String, Number> map = getSearchQueriesData(from.getTime(), to.getTime(), maxTags, "", "");
-
-		if(map.size() > 0)
-		{
-			tags = new ArrayList<>(map.size());
-			for(Map.Entry<String, Number> entry : map.entrySet())
-			{
-				Column col = new Column();
-				col.setColumn1(entry.getKey());
-				col.setColumn2(searchUrlBase+entry.getKey());
-				col.setDoubleColumn1(entry.getValue().doubleValue());
-				tags.add(col);
-			}
-		}
-
-		return tags;
 	}
 
 	/**

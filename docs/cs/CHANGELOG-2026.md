@@ -1,5 +1,13 @@
 # Seznam změn verze 2026
 
+## SNAPSHOT
+
+### Editor stránek
+
+- Nový panel [Kontrola přístupnosti a SEO](redactor/webpages/editor/README.md#kontrola-přístupnosti-a-seo) v editoru stránek kontroluje neuložený náhled. U problematických prvků zobrazí ukázku HTML. Kliknutím na číslo řádku otevřete celý zdrojový kód náhledu se zvýrazněným prvkem. Panel obsahuje také doporučení a náhled výsledku vyhledávání s URL podle vybrané složky a nastavení adresy (#58890) (#429).
+- Editor stránek má jednotné ikony, panely nástrojů, nabídky a dialogová okna. Skupiny, které se nevejdou na lištu, otevřete tlačítkem **… Další nástroje** (#429).
+- V [dialogu pro vložení aplikace](redactor/webpages/working-in-editor/README.md#vložení-aplikace) můžete vybrat aplikaci podle náhledu nebo kategorie a přímo z karty otevřít její nastavení. Pomocí překladových klíčů můžete [nastavit kategorie, jejich obsah a až dvě aplikace s velkou kartou v každé kategorii](custom-apps/appstore/README.md#kategorie-aplikací) (#429).
+
 ## 2026.53
 
 > WebJET CMS 2026.53 přináší [**tvorbu a úpravu stránek přímo v AI Četě**](#tvorba-webových-stránek-přímo-v-ai-Četě). Požádejte asistenta například o pracovní verzi pozvánky na školení. Z četu ji otevřete v editoru a po kontrole můžete další zprávou naplánovat její zveřejnění.

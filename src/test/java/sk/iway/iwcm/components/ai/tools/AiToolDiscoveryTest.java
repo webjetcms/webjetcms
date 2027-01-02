@@ -129,6 +129,7 @@ import sk.iway.iwcm.doc.GroupDetails;
 import sk.iway.iwcm.doc.GroupEditorField;
 import sk.iway.iwcm.doc.GroupPublisher;
 import sk.iway.iwcm.doc.GroupsDB;
+import sk.iway.iwcm.editor.EditorDB;
 import sk.iway.iwcm.editor.approve.ApproveService;
 import sk.iway.iwcm.editor.facade.EditorFacade;
 import sk.iway.iwcm.editor.rest.GroupSchedulerDto;
@@ -1432,10 +1433,21 @@ class AiToolDiscoveryTest {
         assertNull(registry.lookup("webpages_preview"));
         permissions.add("menuWebpages");
 
-        var response = perform(post("/admin/rest/web-pages/preview/").contentType(MediaType.APPLICATION_JSON).content("""
-                {"title":"Editor preview","editorFields":{"groupDetails":{"groupId":25}}}
-                """), 200);
-        assertTrue(json.readTree(response.getContentAsByteArray()).path("ok").asBoolean());
+        var folder = new GroupDetails();
+        folder.setGroupId(25);
+        var admin = (Identity) session.getAttribute(Constants.USER_KEY);
+        admin.setEditableGroups("25");
+        try (var access = mockStatic(GroupsDB.class); var editor = mockStatic(EditorDB.class)) {
+            var groups = mock(GroupsDB.class);
+            access.when(GroupsDB::getInstance).thenReturn(groups);
+            when(groups.getGroup(25)).thenReturn(folder);
+            access.when(() -> GroupsDB.isGroupEditable(admin, 25)).thenCallRealMethod();
+
+            var response = perform(post("/admin/rest/web-pages/preview/").contentType(MediaType.APPLICATION_JSON).content("""
+                    {"title":"Editor preview","editorFields":{"groupDetails":{"groupId":25}}}
+                    """), 200);
+            assertTrue(json.readTree(response.getContentAsByteArray()).path("ok").asBoolean());
+        }
         var preview = assertInstanceOf(DocDetails.class, session.getAttribute("ShowdocAction.showDocData"));
         assertEquals("Editor preview", preview.getTitle());
     }

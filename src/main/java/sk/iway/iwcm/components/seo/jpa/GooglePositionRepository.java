@@ -11,5 +11,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 
 public interface GooglePositionRepository extends JpaRepository<GooglePositionEntity, Long>, JpaSpecificationExecutor<GooglePositionEntity> {
+    boolean existsByKeywordId(Integer keywordId);
     Page<GooglePositionEntity> findAllByKeywordIdAndDayDateBetween(Integer keywordId, Date from, Date to, Pageable  pageable);
 }

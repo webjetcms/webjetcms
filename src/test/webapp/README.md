@@ -24,6 +24,23 @@ npx codeceptjs run --steps -p pauseOnFail --grep "@current"
 npx codeceptjs run --override '{ "tests": "./screenshots/generator/**/*.js"}' --steps
 ```
 
+## Regenerate page editor and app picker screenshots
+
+With the local CMS and documentation fixtures running, use the `@editor-docs` tag
+to refresh the editor and app picker images in the redactor and developer guides.
+Run the commands from `src/test/webapp`. Each command writes to its own language directory.
+
+Use screenshots for editor windows, menus and dialogs. For an individual toolbar
+button, use the `editor-button` HTML examples in the
+[editor guide](../../../docs/en/redactor/webpages/working-in-editor/README.md)
+with the matching Tabler icon and a localized `aria-label`.
+
+```sh
+npm run scr -- --grep @editor-docs
+npm run scr:cs -- --grep @editor-docs
+npm run scr:en -- --grep @editor-docs
+```
+
 ## Optimize AppStore screenshots and image previews
 
 After generating screenshots for all required languages, run the standalone optimizer from this directory:

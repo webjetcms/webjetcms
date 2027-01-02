@@ -17,12 +17,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringTokenizer;
-import java.util.TreeMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -844,12 +844,6 @@ public class StatNewDB
 		return(sql);
 	}
 
-
-	public static List<Column> getTopPages(int max_size, java.util.Date from, java.util.Date to, int rootGroupId, String skipDocIds)
-	{
-		return getTopPages(max_size, from, to, rootGroupId, skipDocIds, false);
-	}
-
 	/**
 	 * Vygeneruje tabulku videni, sedeni, roznych userov pre top stranky za zvolene obdobie
 	 *
@@ -1015,323 +1009,89 @@ public class StatNewDB
 		return (ret2);
 	}
 
-	public static List<Column> getTopPagesIn(int max_size, java.util.Date from, java.util.Date to, int rootGroupId, String skipDocIds)
-	{
-		return getTopPagesIn(max_size, from, to, rootGroupId, skipDocIds, false);
-	}
-
 	/**
-	 * Vrati zoznam nanavstevovanejsich vstupnych stranok
-	 * @param max_size
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @param skipDocIds
-	 * @return
+	 * Returns daily view counts by page title for the most visited pages in the reporting scope.
+	 * The ranking and the daily series must use the same folder and browser filters.
 	 */
-	public static List<Column> getTopPagesIn(int max_size, java.util.Date from, java.util.Date to, int rootGroupId, String skipDocIds, boolean withoutBots)
+	public static Map<String, Map<Date, Number>> getTopPagesTimeData(int maxSize, Date from, Date to, int rootGroupId, boolean withoutBots)
 	{
-		//pri rozdeleni statistik nemusi byt presne z dovodu max_size citaneho podla prveho obdobia
-
-		List<Column> ret = new ArrayList<>();
-
-		DebugTimer timer = new DebugTimer("StatNewDB.getTopPagesIn");
-
-		Column col;
-		int count = 0;
-		GroupsDB groupsDB = GroupsDB.getInstance();
-		int docId;
-		DocDB docDB = DocDB.getInstance();
-		DocDetails bdd;
-
-		Map<Integer, Column> colTable = new Hashtable<>();
-
-		String whitelistedQuery = "";
-		if(withoutBots)
-			whitelistedQuery = getWhiteListedUAQuery();
-
+		String filters = StatDB.getRootGroupWhere("s.group_id", rootGroupId);
+		if (withoutBots) filters += getWhiteListedUAQuery();
 		String[] suffixes = getTableSuffix(from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
+		Timestamp start = new Timestamp(from.getTime());
+		Timestamp end = new Timestamp(to.getTime());
+
+		// Preserve the first-seen order for ties when combining the top pages from each partition.
+		Map<Integer, Integer> viewsByPage = new LinkedHashMap<>();
+		for (String suffix : suffixes)
 		{
-			count = 0;
-
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-
-			try
+			String sql = "SELECT s.doc_id, COUNT(s.doc_id) AS views FROM stat_views" + suffix + " s"
+				+ " WHERE s.view_time>=? AND s.view_time<=?" + filters
+				+ " GROUP BY s.doc_id ORDER BY views DESC";
+			Logger.debug(StatNewDB.class, sql);
+			try (Connection connection = DBPool.getConnection();
+				 PreparedStatement ps = prepareStatement(connection, sql))
 			{
-				db_conn = DBPool.getConnectionReadUncommited();
-
-				//pocet sedeni
-				//sql = "SELECT DISTINCT doc_id, COUNT(DISTINCT session_id) AS pocet_sedeni FROM stat_ views GROUP BY doc_id ORDER BY pocet_sedeni DESC";
-
-				//pocet videni
-				//sql = "SELECT s.doc_id, d.title, d.group_id, count(view_time) as pocet_videni FROM stat_ views s, documents d WHERE s.doc_id=d.doc_id GROUP BY s.doc_id ORDER BY pocet_videni DESC";
-
-				//spolocny vypis
-
-				//SQL robime na 2x - najskor zoznam a az potom join na documents, inak to v MySQL pri velkom pocte zaznamov trvalo strasne dlho
-				String sql = "SELECT s.doc_id, COUNT(s.doc_id) as views, COUNT(DISTINCT s.session_id) AS sessions," +
-						" COUNT(DISTINCT s.browser_id) AS unique_users" +
-						" FROM stat_views"+suffixes[s]+" s" +
-						" WHERE s.view_time>=? AND s.view_time<=? AND last_doc_id=-1";
-
-				/*sql = "SELECT s.doc_id, s.group_id, COUNT(s.doc_id) as views, COUNT(s.session_id) AS sessions," +
-				" COUNT(s.browser_id) AS unique_users" +
-				" FROM stat_ views s" +
-				" WHERE s.view_time>=? AND s.view_time<=?";*/
-
-				if (skipDocIds != null && skipDocIds.length() > 0)
+				ps.setTimestamp(1, start);
+				ps.setTimestamp(2, end);
+				try (ResultSet rs = ps.executeQuery())
 				{
-					sql += " AND s.doc_id NOT IN ("+skipDocIds+") ";
+					for (int i = 0; i < maxSize && rs.next(); i++)
+						viewsByPage.merge(rs.getInt("doc_id"), rs.getInt("views"), Integer::sum);
 				}
-				sql += StatDB.getRootGroupWhere("s.group_id", rootGroupId);
-				sql += whitelistedQuery;
-				sql += " GROUP BY s.doc_id";
-				sql += " ORDER BY views DESC";
-
-				Logger.debug(StatNewDB.class,"GetTopPages: "+sql);
-
-				ps = prepareStatement(db_conn, sql);
-				ps.setTimestamp(1, new Timestamp(from.getTime()));
-				ps.setTimestamp(2, new Timestamp(to.getTime()));
-
-				timer.diff("before RS");
-				rs = ps.executeQuery();
-				timer.diff("after RS");
-
-				//iteruj cez riadky
-				while (rs.next() && count < max_size)
-				{
-					docId = rs.getInt("doc_id");
-					col = colTable.get(docId);
-					if (col == null)
-					{
-						col = new Column();
-						col.setColumn1(Integer.toString(docId));
-						bdd = docDB.getBasicDocDetails(docId, true);
-						col.setColumn2(bdd.getTitle());
-						col.setIntColumn3(rs.getInt("views"));
-						col.setIntColumn4(rs.getInt("sessions"));
-						col.setIntColumn5(rs.getInt("unique_users"));
-						col.setColumn6(groupsDB.getPath(bdd.getGroupId())+"/"+col.getColumn2());
-						col.setColumn7("/apps/stat/admin/top-details/?docId="+docId+"&title="+Tools.URLEncode(col.getColumn6()));//link
-						ret.add(col);
-						colTable.put(docId, col);
-					}
-					else
-					{
-						//zvys hodnoty
-						col.setIntColumn3(col.getIntColumn3()+rs.getInt("views"));
-						col.setIntColumn4(col.getIntColumn4()+rs.getInt("sessions"));
-						col.setIntColumn5(col.getIntColumn5()+rs.getInt("unique_users"));
-					}
-					count++;
-				}
-
-				rs.close();
-				ps.close();
-				db_conn.close();
-				rs = null;
-				ps = null;
-				db_conn = null;
 			}
 			catch (Exception ex)
 			{
-				if (!createStatTablesFromError(ex.getMessage(), suffixes[s])) sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
+				if (!createStatTablesFromError(ex.getMessage(), suffix)) Logger.error(ex);
 			}
 		}
 
-		//usporiadaj podla poctu videni
-		Collections.sort(ret, new Comparator<Column>() {
-			@Override
-			public int compare(Column c1, Column c2)
-			{
-				return (c2.getIntColumn3() - c1.getIntColumn3());
-			}
-
-		});
-
-		timer.diff("done");
-
-		//orez to na max pocet zaznamov
-		List<Column> ret2 = new ArrayList<>();
-		count = 0;
-		Iterator<Column> iter = ret.iterator();
-		while (iter.hasNext() && count++<max_size)
+		List<Map.Entry<Integer, Integer>> topPages = new ArrayList<>(viewsByPage.entrySet());
+		topPages.sort(Map.Entry.comparingByValue(Comparator.reverseOrder()));
+		Map<String, Map<Date, Number>> series = new Hashtable<>();
+		try
 		{
-			ret2.add(iter.next());
+			DocDB docDB = DocDB.getInstance();
+			Calendar day = Calendar.getInstance();
+			for (int i = 0; i < maxSize && i < topPages.size(); i++)
+			{
+				int docId = topPages.get(i).getKey();
+				Map<Date, Number> dailyViews = new HashMap<>();
+				for (String suffix : suffixes)
+				{
+					String sql = "SELECT s.doc_id, COUNT(s.doc_id) AS views, " + getDMYSelect("s.view_time")
+						+ " FROM stat_views" + suffix + " s WHERE s.doc_id=? AND s.view_time>=? AND s.view_time<=?" + filters
+						+ " GROUP BY s.doc_id, " + getDMYGroupBy("s.view_time") + " ORDER BY views DESC";
+					Logger.debug(StatNewDB.class, sql);
+					try (Connection connection = DBPool.getConnection();
+						 PreparedStatement ps = prepareStatement(connection, sql))
+					{
+						ps.setInt(1, docId);
+						ps.setTimestamp(2, start);
+						ps.setTimestamp(3, end);
+						try (ResultSet rs = ps.executeQuery())
+						{
+							while (rs.next())
+							{
+								day.clear();
+								day.set(rs.getInt("vt_year"), rs.getInt("vt_month") - 1, rs.getInt("vt_day"));
+								dailyViews.put(day.getTime(), rs.getInt("views"));
+							}
+						}
+					}
+					catch (Exception ex)
+					{
+						Logger.error(ex);
+					}
+				}
+				series.put(docDB.getBasicDocDetails(docId, true).getTitle(), dailyViews);
+			}
 		}
-
-		return (ret2);
-	}
-
-	public static List<Column> getTopPagesOut(int max_size, java.util.Date from, java.util.Date to, int rootGroupId, String skipDocIds)
-	{
-		return getTopPagesOut(max_size, from, to, rootGroupId, skipDocIds, false);
-	}
-
-	/**
-	 * Ziska z databazy zoznam stranok, ktore boli posledne vramci session
-	 * @param max_size
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @param skipDocIds
-	 * @return
-	 */
-	public static List<Column> getTopPagesOut(int max_size, java.util.Date from, java.util.Date to, int rootGroupId, String skipDocIds, boolean withoutBots)
-	{
-		DebugTimer timer = new DebugTimer("StatNewDB.getTopPagesOut");
-
-		Map<Long, Integer> sessionsTable = new Hashtable<>();
-
-		String whitelistedQuery = "";
-		if(withoutBots)
-			whitelistedQuery = getWhiteListedUAQuery();
-
-		String[] suffixes = getTableSuffix(from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
+		catch (Exception ex)
 		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-
-			try
-			{
-				db_conn = DBPool.getConnectionReadUncommited();
-
-				String sql = "SELECT session_id, doc_id" +
-						" FROM stat_views"+suffixes[s]+" s" +
-						" WHERE s.view_time>=? AND s.view_time<=? AND last_doc_id=-1";
-
-				if (skipDocIds != null && skipDocIds.length() > 0)
-				{
-					sql += " AND s.doc_id NOT IN ("+skipDocIds+") ";
-				}
-				sql += StatDB.getRootGroupWhere("s.group_id", rootGroupId);
-				sql += whitelistedQuery;
-				sql += " ORDER BY view_id ASC";
-
-				Logger.debug(StatNewDB.class,"GetTopPagesOut: "+sql);
-
-				ps = prepareStatement(db_conn, sql);
-				ps.setTimestamp(1, new Timestamp(from.getTime()));
-				ps.setTimestamp(2, new Timestamp(to.getTime()));
-
-				timer.diff("before RS");
-				rs = ps.executeQuery();
-				timer.diff("after RS");
-
-				//iteruj cez riadky
-				while (rs.next())
-				{
-					Long sessionId = rs.getLong("session_id");
-					int docId = rs.getInt("doc_id");
-
-					sessionsTable.put(sessionId, docId);
-				}
-
-				rs.close();
-				ps.close();
-				db_conn.close();
-				rs = null;
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				if (!createStatTablesFromError(ex.getMessage(), suffixes[s])) sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
-			}
+			Logger.error(ex);
 		}
-
-		GroupsDB groupsDB = GroupsDB.getInstance();
-		DocDB docDB = DocDB.getInstance();
-		DocDetails bdd;
-
-		//v hashtable mame zoznam vsetkych objektov, treba spocitat podla poctu jednotlivych kusov
-		Map<Integer, Column> colTable = new Hashtable<>();
-		List<Column> ret = new ArrayList<>();
-		Column col;
-		for (Map.Entry<Long, Integer> entry : sessionsTable.entrySet())
-		{
-			Integer docId = entry.getValue();
-
-			col = colTable.get(docId);
-			if (col == null)
-			{
-				col = new Column();
-				col.setColumn1(Integer.toString(docId));
-				bdd = docDB.getBasicDocDetails(docId, true);
-				col.setColumn2(bdd.getTitle());
-				col.setIntColumn5(1);
-				col.setColumn6(groupsDB.getPath(bdd.getGroupId())+"/"+col.getColumn2());
-				col.setColumn7("/apps/stat/admin/top-details/?docId="+docId+"&title="+Tools.URLEncode(col.getColumn6()));//link
-				ret.add(col);
-				colTable.put(docId, col);
-			}
-			else
-			{
-				//zvys hodnoty
-				col.setIntColumn5(col.getIntColumn5()+1);
-			}
-		}
-
-		//usporiadaj podla poctu videni
-		Collections.sort(ret, new Comparator<Column>() {
-			@Override
-			public int compare(Column c1, Column c2)
-			{
-				return (c2.getIntColumn5() - c1.getIntColumn5());
-			}
-
-		});
-
-		timer.diff("done");
-
-		//orez to na max pocet zaznamov
-		List<Column> ret2 = new ArrayList<>();
-		int count = 0;
-		Iterator<Column> iter = ret.iterator();
-		while (iter.hasNext() && count++<max_size)
-		{
-			ret2.add(iter.next());
-		}
-
-		return (ret2);
+		return series;
 	}
 
 	/**
@@ -1436,26 +1196,9 @@ public class StatNewDB
 		return (ret);
 	}
 
-	/**
-	 * Vrati statistiku podla tyzdnov za dane obdobie a adresar
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @return
-	 */
-	public static List<Column> getWeekViews(java.util.Date from, java.util.Date to, int rootGroupId)
-	{
-		return getWeekViews(from, to, String.valueOf(rootGroupId), false);
-	}
-
 	public static List<Column> getWeekViews(java.util.Date from, java.util.Date to, int rootGroupId, boolean withoutBots)
 	{
 		return getWeekViews(from, to, String.valueOf(rootGroupId), withoutBots);
-	}
-
-	public static List<Column> getWeekViews(java.util.Date from, java.util.Date to, String groupIds)
-	{
-		return getWeekViews(from, to, groupIds, false);
 	}
 
 	/**
@@ -1574,27 +1317,9 @@ public class StatNewDB
 		return (ret);
 	}
 
-	/**
-	 * Vrati statistiku podla dni za dane obdobie
-	 *
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @return
-	 */
-	public static List<Column> getDayViews(java.util.Date from, java.util.Date to, int rootGroupId)
-	{
-		return getDayViews(from, to, String.valueOf(rootGroupId));
-	}
-
 	public static List<Column> getDayViews(java.util.Date from, java.util.Date to, int rootGroupId, boolean filterBotsOut)
 	{
 		return getDayViews(from, to, String.valueOf(rootGroupId), filterBotsOut);
-	}
-
-	public static List<Column> getDayViews(java.util.Date from, java.util.Date to, String groupIds)
-	{
-		return getDayViews(from, to, groupIds, false);
 	}
 
 	/**
@@ -1742,27 +1467,9 @@ public class StatNewDB
 		return (ret);
 	}
 
-	/**
-	 * Vrati statistiku podla hodin za dane obdobie
-	 *
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @return
-	 */
-	public static List<Column> getHours(java.util.Date from, java.util.Date to, int rootGroupId)
-	{
-		return getHours(from, to, String.valueOf(rootGroupId), false);
-	}
-
 	public static List<Column> getHours(java.util.Date from, java.util.Date to, int rootGroupId, boolean withoutBots)
 	{
 		return getHours(from, to, String.valueOf(rootGroupId), withoutBots);
-	}
-
-	public static List<Column> getHours(java.util.Date from, java.util.Date to, String groupIds)
-	{
-		return getHours(from, to, groupIds, false);
 	}
 
 	/**
@@ -1886,27 +1593,9 @@ public class StatNewDB
 		return (ret);
 	}
 
-	/**
-	 * Vrati statistiku podla dni za dane obdobie
-	 *
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @return
-	 */
-	public static List<Column> getMonthViews(java.util.Date from, java.util.Date to, int rootGroupId)
-	{
-		return getMonthViews(from, to, String.valueOf(rootGroupId), false);
-	}
-
 	public static List<Column> getMonthViews(java.util.Date from, java.util.Date to, int rootGroupId, boolean withoutBots)
 	{
 		return getMonthViews(from, to, String.valueOf(rootGroupId), withoutBots);
-	}
-
-	public static List<Column> getMonthViews(java.util.Date from, java.util.Date to, String groupIds)
-	{
-		return getMonthViews(from, to, groupIds, false);
 	}
 
 	/**
@@ -2159,106 +1848,6 @@ public class StatNewDB
 	}
 
 	/**
-	 * Vrati pocet unikatnych pouzivatelov za stanovene obdobie z tab. stat_ views
-	 *
-	 * @param from
-	 * @param to
-	 * @param rootGroupId
-	 * @return
-	 */
-	public static int getUniqueUsersFromStatViews(java.util.Date from, java.util.Date to, int rootGroupId)
-	{
-		return getUniqueUsersFromStatViews(from, to, String.valueOf(rootGroupId), false);
-	}
-
-	public static int getUniqueUsersFromStatViews(java.util.Date from, java.util.Date to, int rootGroupId, boolean withoutBots)
-	{
-		return getUniqueUsersFromStatViews(from, to, String.valueOf(rootGroupId), withoutBots);
-	}
-
-	public static int getUniqueUsersFromStatViews(java.util.Date from, java.util.Date to, String groupIds)
-	{
-		return getUniqueUsersFromStatViews(from, to, groupIds, false);
-	}
-
-	/**
-	 * Vrati pocet unikatnych pouzivatelov za stanovene obdobie z tab. stat_ views
-	 *
-	 * @param from
-	 * @param to
-	 * @param groupIds
-	 * @param withoutBots
-	 * @return
-	 */
-	public static int getUniqueUsersFromStatViews(java.util.Date from, java.util.Date to, String groupIds, boolean withoutBots)
-	{
-		int ret = 0;
-		String[] suffixes = getTableSuffix(from.getTime(), to.getTime());
-		for (int s=0; s<suffixes.length; s++)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
-
-				String whitelistedQuery = "";
-				if(withoutBots)
-					whitelistedQuery = getWhiteListedUAQuery();
-
-				String sql = "SELECT COUNT(DISTINCT s.browser_id) AS unique_users" +
-	 			" FROM stat_views"+suffixes[s]+" s" +
-				" WHERE s.view_time>=? AND s.view_time<=?";
-
-				sql += StatDB.getRootGroupWhere("s.group_id", groupIds);
-				sql += whitelistedQuery;
-
-				Logger.debug(StatNewDB.class, "getUniqueUsersFromStatViews sql:"+sql);
-
-				ps = prepareStatement(db_conn, sql);
-				ps.setTimestamp(1, new Timestamp(from.getTime()));
-				ps.setTimestamp(2, new Timestamp(to.getTime()));
-				rs = ps.executeQuery();
-
-				while (rs.next())
-				{
-					int uniq = rs.getInt("unique_users");
-					ret += uniq;
-					//Logger.debug(StatNewDB.class, "uniq="+uniq+" ret="+ret);
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				rs = null;
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				if (!createStatTablesFromError(ex.getMessage(), suffixes[s])) sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
-			}
-		}
-		return (ret);
-	}
-
-	/**
 	 * Vygeneruje pre zvolene docID tabulku videni, sedeni, roznych userov za zvolene obdobie
 	 * podla TYZDNOV
 	 *
@@ -2357,130 +1946,6 @@ public class StatNewDB
 		return (ret);
 	}
 
-
-	/**
-	 * Vygeneruje pre zvolenu rootGroupID tabulku videni, sedeni, roznych userov za zvolene obdobie
-	 *
-	 * @param backInterval - pocet mesiacov spat, za ktore sa ma vygenerovat statistika
-	 * @param docId
-	 * @return
-	 */
-	public static List<Column> getMonthViewsForDoc(int backInterval, int docId)
-	{
-		List<Column> ret = new ArrayList<>();
-
-		Calendar cal = Calendar.getInstance();
-		long to = cal.getTimeInMillis();
-		cal.set(Calendar.DATE, 1);
-		cal.set(Calendar.HOUR, 0);
-		cal.set(Calendar.MINUTE, 0);
-		cal.set(Calendar.SECOND, 0);
-
-		cal.add(Calendar.MONTH, -backInterval);
-		long from = cal.getTimeInMillis();
-
-		Column col;
-		Map<String, Column> colTable = new Hashtable<>();
-
-		String[] suffixes = getTableSuffix(from, to);
-		for (int s=0; s<suffixes.length; s++)
-		{
-			Connection db_conn = null;
-			PreparedStatement ps = null;
-			ResultSet rs = null;
-			try
-			{
-				db_conn = DBPool.getConnection();
-
-				String sql = "SELECT "+getYMSelect("s.view_time")+", COUNT(s.doc_id) AS views, COUNT(DISTINCT s.session_id) AS sessions, COUNT(DISTINCT s.browser_id) AS unique_users" +
-	 			" FROM stat_views"+suffixes[s]+" s" +
-				" WHERE s.view_time>=? AND s.view_time<=? AND s.doc_id=?";
-
-				sql += " GROUP BY "+getYMGroupBy("s.view_time")+" ORDER BY  vt_year DESC, vt_month DESC";
-
-				Logger.debug(StatNewDB.class, "getMonthViewsForDoc sql:"+sql);
-
-				ps = prepareStatement(db_conn, sql);
-				ps.setTimestamp(1, new Timestamp(cal.getTimeInMillis()));
-				ps.setTimestamp(2, new Timestamp(Tools.getNow()));
-				ps.setInt(3, docId);
-
-				rs = ps.executeQuery();
-				//iteruj cez riadky
-
-				while (rs.next())
-				{
-					int month = rs.getInt("vt_month");
-					int year = rs.getInt("vt_year");
-					String key = year+"-"+month;
-
-					col = new Column();
-					col.setIntColumn1(year);
-					col.setIntColumn2(month);
-					col.setIntColumn3(rs.getInt("views"));
-					col.setIntColumn4(rs.getInt("sessions"));
-					col.setIntColumn5(rs.getInt("unique_users"));
-
-					colTable.put(key, col);
-				}
-				rs.close();
-				ps.close();
-				db_conn.close();
-				rs = null;
-				ps = null;
-				db_conn = null;
-			}
-			catch (Exception ex)
-			{
-				if (!createStatTablesFromError(ex.getMessage(), suffixes[s])) sk.iway.iwcm.Logger.error(ex);
-			}
-			finally
-			{
-				try
-				{
-					if (rs != null)
-						rs.close();
-					if (ps != null)
-						ps.close();
-					if (db_conn != null)
-						db_conn.close();
-				}
-				catch (Exception ex2)
-				{
-					sk.iway.iwcm.Logger.error(ex2);
-				}
-			}
-		}
-
-		//vytvorime list a doplnime chybajuce (ak nejake su) mesiace
-		try
-		{
-			while (cal.getTimeInMillis() < to)
-			{
-				String key = cal.get(Calendar.YEAR)+"-"+(cal.get(Calendar.MONTH)+1);
-				col = colTable.get(key);
-
-				if (col == null)
-				{
-					col = new Column();
-					col.setIntColumn1(cal.get(Calendar.YEAR));
-					col.setIntColumn2(cal.get(Calendar.MONTH)+1);
-					col.setIntColumn3(0);
-					col.setIntColumn4(0);
-					col.setIntColumn5(0);
-				}
-
-				ret.add(col);
-				cal.add(Calendar.MONTH, 1);
-			}
-		}
-		catch (Exception ex)
-		{
-			sk.iway.iwcm.Logger.error(ex);
-		}
-
-		return (ret);
-	}
 	/**
 	 * Vygeneruje pre zvolene docID tabulku kolko na dane docId prislo navstev z ktoreho docId
 	 *
@@ -2957,72 +2422,6 @@ public class StatNewDB
 			}
 		}
 		return found;
-	}
-
-	public static String amChartsData(Map<String, Map<Date, Number>> data)
-	{
-		return amChartsData(data, false);
-	}
-
-	public static String amChartsData(Map<String, Map<Date, Number>> data, boolean monitoring)
-	{
-		String chartData = "[]";
-		if(data!=null && data.size()>0)
-		{
-			Map<Date, Number[]> graph = new TreeMap<>();
-
-			int i = 0;
-			for(Map.Entry<String, Map<Date, Number>> e : data.entrySet())
-			{
-				for(Map.Entry<Date, Number> n : e.getValue().entrySet())
-				{
-					Date day = n.getKey();
-
-					Number[] storedValues = graph.get(day);
-					if(storedValues == null)
-					{
-						Number[] newValues = new Number[data.size()];
-						newValues[i] = n.getValue();
-						graph.put(day, newValues);
-					}
-					else
-					{
-						storedValues[i] = n.getValue();
-						graph.put(day, storedValues);
-					}
-				}
-				i++;
-			}
-
-			chartData = "[";
-			for(Map.Entry<Date, Number[]> e : graph.entrySet())
-			{
-				chartData += "{\"date\": \"";
-				if(monitoring)
-					chartData += Tools.formatDateTime(e.getKey());
-				else
-					chartData += Tools.formatDate(e.getKey());
-				chartData += "\"";
-
-				for(int k=0; k<e.getValue().length; k++)
-				{
-					if(e.getValue()[k] != null)
-					{
-						chartData += ",\"value" + k + "\": ";
-						if(monitoring)
-							chartData += e.getValue()[k].intValue();
-						else
-							chartData += e.getValue()[k];
-					}
-				}
-
-				chartData += "},";
-			}
-			if (chartData.endsWith(",")) chartData = chartData.substring(0, chartData.length()-1);
-			chartData += "]";
-		}
-
-		return chartData;
 	}
 
 	/**

@@ -27,6 +27,7 @@ import sk.iway.iwcm.users.UsersDB;
 @WebjetAppStore(
     nameKey = "components.qa.title",
     descKey = "components.qa.desc",
+    helpLink = "/redactor/apps/qa/README",
     itemKey = "cmp_qa",
     imagePath = "/components/qa/editoricon.png",
     galleryImages = "/components/qa/",

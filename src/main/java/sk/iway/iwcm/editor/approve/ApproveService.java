@@ -809,7 +809,7 @@ public class ApproveService {
 				GroupDetails groupToSave = GroupSchedulerDtoMapper.INSTANCE.groupSchedulerDtoToGroup(dto);
 
 				//addGroupSchedulerRecord MUST be false, we are handlikng scheduler record here
-				groupsDB.setGroup(groupToSave, true, false);
+				if (!groupsDB.publishGroupChange(groupToSave, false)) return new Pair<>(Boolean.FALSE, prop.getText("approve.group.failed"));
 
 				dto.setApprovedBy(currentUser.getUserId());
 				dto.setDisapprovedBy(null);

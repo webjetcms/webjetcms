@@ -25,7 +25,7 @@ import sk.iway.iwcm.users.UserGroupDetails;
 import sk.iway.iwcm.users.UserGroupsDB;
 
 @WebjetComponent("sk.iway.iwcm.components.appuser.UserApp")
-@WebjetAppStore(nameKey = "menu.users", descKey = "components.user.desc", itemKey = "cmp_user", imagePath = "/components/user/editoricon.png", galleryImages = "/components/user/", componentPath = "/components/user/newuser.jsp,/components/user/logon.jsp,/components/user/forget_password.jsp", customHtml = "/apps/user/admin/editor-component.html")
+@WebjetAppStore(nameKey = "menu.users", descKey = "components.user.desc", helpLink = "/redactor/apps/user/README", itemKey = "cmp_user", imagePath = "/components/user/editoricon.png", galleryImages = "/components/user/", componentPath = "/components/user/newuser.jsp,/components/user/logon.jsp,/components/user/forget_password.jsp", customHtml = "/apps/user/admin/editor-component.html")
 @DataTableTabs(tabs = {
         @DataTableTab(id = "basic", title = "datatable.tab.basic", selected = true),
         @DataTableTab(id = "advanced", title = "datatable.tab.advanced"),

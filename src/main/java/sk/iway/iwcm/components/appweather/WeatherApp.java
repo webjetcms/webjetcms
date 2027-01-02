@@ -14,6 +14,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-weather.title",
     descKey = "components.app-weather.desc",
+    helpLink = "/redactor/apps/app-weather/README",
     itemKey = "cmp_pocasie",
     imagePath = "/components/app-weather/editoricon.png",
     galleryImages = "/components/app-weather/",

@@ -1,0 +1,427 @@
+{
+  "lang": "sk",
+  "checks": {
+    "abstractrole": {
+      "fail": {
+        "singular": "Abstraktné roly nemožno použiť priamo: ${data.values}",
+        "plural": "Abstraktné roly nemožno použiť priamo: ${data.values}"
+      }
+    },
+    "alt-space-value": {
+      "fail": "Atribút alt obsahuje iba medzeru. Nie všetky čítačky obrazovky ju ignorujú."
+    },
+    "aria-allowed-attr": {
+      "fail": {
+        "singular": "Nepovolené atribúty ARIA: ${data.values}",
+        "plural": "Nepovolené atribúty ARIA: ${data.values}"
+      },
+      "incomplete": "Overte, či ignorovanie atribútu ARIA na tomto prvku nespôsobí problém: ${data.values}"
+    },
+    "aria-conditional-attr": {
+      "fail": {
+        "checkbox": "Odstráňte aria-checked alebo nastavte hodnotu \"${data.checkState}\" podľa skutočného stavu začiarkavacieho políčka.",
+        "rowSingular": "Tieto atribúty podporujú riadky treegrid, nie však ${data.ownerRole}: ${data.invalidAttrs}",
+        "rowPlural": "Tieto atribúty podporujú riadky treegrid, nie však ${data.ownerRole}: ${data.invalidAttrs}"
+      }
+    },
+    "aria-errormessage": {
+      "fail": {
+        "singular": "Hodnoty aria-errormessage `${data.values}` musia používať spôsob oznámenia správy, napríklad aria-live, aria-describedby alebo role=alert.",
+        "plural": "Hodnoty aria-errormessage `${data.values}` musia používať spôsob oznámenia správy, napríklad aria-live, aria-describedby alebo role=alert.",
+        "hidden": "Hodnota aria-errormessage `${data.values}` nesmie odkazovať na skrytý prvok."
+      },
+      "incomplete": {
+        "singular": "Overte, či aria-errormessage odkazuje na existujúce prvky: ${data.values}",
+        "plural": "Overte, či aria-errormessage odkazuje na existujúce prvky: ${data.values}",
+        "idrefs": "Overte, či aria-errormessage odkazuje na existujúce prvky: ${data.values}"
+      }
+    },
+    "aria-hidden-body": {
+      "fail": "Telo dokumentu nesmie mať atribút aria-hidden=true."
+    },
+    "aria-label": {
+      "fail": "Atribút aria-label chýba alebo je prázdny."
+    },
+    "aria-labelledby": {
+      "fail": "Atribút aria-labelledby chýba alebo odkazuje na neexistujúce či prázdne prvky.",
+      "incomplete": "Overte, či aria-labelledby odkazuje na existujúci prvok."
+    },
+    "aria-level": {
+      "incomplete": "Hodnoty aria-level väčšie ako 6 nepodporujú všetky kombinácie čítačiek obrazovky a prehliadačov."
+    },
+    "aria-prohibited-attr": {
+      "fail": {
+        "hasRoleSingular": "Atribúty ${data.prohibited} nemožno použiť s rolou \"${data.role}\".",
+        "hasRolePlural": "Atribúty ${data.prohibited} nemožno použiť s rolou \"${data.role}\".",
+        "noRoleSingular": "Atribúty ${data.prohibited} nemožno použiť na prvku ${data.nodeName} bez platného atribútu role.",
+        "noRolePlural": "Atribúty ${data.prohibited} nemožno použiť na prvku ${data.nodeName} bez platného atribútu role."
+      },
+      "incomplete": {
+        "hasRoleSingular": "Atribúty ${data.prohibited} nemajú dostatočnú podporu s rolou \"${data.role}\".",
+        "hasRolePlural": "Atribúty ${data.prohibited} nemajú dostatočnú podporu s rolou \"${data.role}\".",
+        "noRoleSingular": "Atribúty ${data.prohibited} nemajú dostatočnú podporu na prvku ${data.nodeName} bez platného atribútu role.",
+        "noRolePlural": "Atribúty ${data.prohibited} nemajú dostatočnú podporu na prvku ${data.nodeName} bez platného atribútu role."
+      }
+    },
+    "aria-required-attr": {
+      "fail": {
+        "singular": "Chýbajú povinné atribúty ARIA: ${data.values}",
+        "plural": "Chýbajú povinné atribúty ARIA: ${data.values}"
+      }
+    },
+    "aria-required-children": {
+      "fail": {
+        "singular": "Chýbajú vnorené prvky s požadovanou rolou ARIA: ${data.values}",
+        "plural": "Chýbajú vnorené prvky s požadovanou rolou ARIA: ${data.values}",
+        "unallowed": "Prvok obsahuje nepovolené vnorené prvky: ${data.values}"
+      },
+      "incomplete": {
+        "singular": "Overte doplnenie vnorených prvkov s rolou ARIA: ${data.values}",
+        "plural": "Overte doplnenie vnorených prvkov s rolou ARIA: ${data.values}"
+      }
+    },
+    "aria-required-parent": {
+      "fail": {
+        "singular": "Chýbajú nadradené prvky s požadovanou rolou ARIA: ${data.values}",
+        "plural": "Chýbajú nadradené prvky s požadovanou rolou ARIA: ${data.values}"
+      }
+    },
+    "aria-roledescription": {
+      "incomplete": "Overte, či podporované čítačky obrazovky oznamujú aria-roledescription.",
+      "fail": "Priraďte prvku rolu podporujúcu aria-roledescription."
+    },
+    "aria-unsupported-attr": {
+      "fail": "Atribút ARIA nie je bežne podporovaný čítačkami obrazovky a asistenčnými technológiami: ${data.values}"
+    },
+    "aria-valid-attr": {
+      "fail": {
+        "singular": "Neplatné názvy atribútov ARIA: ${data.values}",
+        "plural": "Neplatné názvy atribútov ARIA: ${data.values}"
+      }
+    },
+    "aria-valid-attr-value": {
+      "fail": {
+        "singular": "Neplatné hodnoty atribútov ARIA: ${data.values}",
+        "plural": "Neplatné hodnoty atribútov ARIA: ${data.values}"
+      },
+      "incomplete": {
+        "noId": "ID prvku z atribútu ARIA na stránke neexistuje: ${data.needsReview}",
+        "noIdShadow": "ID prvku z atribútu ARIA na stránke neexistuje alebo patrí do iného stromu shadow DOM: ${data.needsReview}",
+        "ariaCurrent": "Neplatná hodnota atribútu ARIA sa vyhodnotí ako \"aria-current=true\": ${data.needsReview}",
+        "idrefs": "Existenciu ID prvku z atribútu ARIA sa nepodarilo overiť: ${data.needsReview}",
+        "empty": "Prázdna hodnota atribútu ARIA sa ignoruje: ${data.needsReview}",
+        "controlsWithinPopup": "Pri použití aria-haspopup sa nepodarilo overiť existenciu ID z aria-controls: ${data.needsReview}"
+      }
+    },
+    "autocomplete-valid": {
+      "fail": "Atribút autocomplete má nesprávny formát.",
+      "incomplete": "Atribút autocomplete má neštandardnú hodnotu. Overte, či ju možno nahradiť štandardnou."
+    },
+    "braille-label-equivalent": {
+      "fail": "Prvok s aria-braillelabel nemá prístupný text.",
+      "incomplete": "Prístupný text sa nepodarilo určiť."
+    },
+    "braille-roledescription-equivalent": {
+      "fail": {
+        "noRoleDescription": "Prvok s aria-brailleroledescription nemá aria-roledescription.",
+        "emptyRoleDescription": "Prvok s aria-brailleroledescription má prázdny atribút aria-roledescription."
+      }
+    },
+    "button-has-visible-text": {
+      "fail": "Prvok nemá vnútorný text dostupný čítačkám obrazovky.",
+      "incomplete": "Vnorené prvky sa nepodarilo overiť."
+    },
+    "caption": {
+      "incomplete": "Overte dostupnosť titulkov média."
+    },
+    "caption-faked": {
+      "fail": "Prvým vnoreným prvkom tabuľky má byť názov <caption>, nie bunka tabuľky."
+    },
+    "color-contrast": {
+      "fail": {
+        "default": "Prvok má nedostatočný kontrast ${data.contrastRatio} : 1 (farba textu: ${data.fgColor}, farba pozadia: ${data.bgColor}, veľkosť písma: ${data.fontSize}, hrúbka písma: ${data.fontWeight}). Požadovaný kontrast je ${data.expectedContrastRatio}.",
+        "fgOnShadowColor": "Prvok má nedostatočný kontrast textu voči tieňu ${data.contrastRatio} : 1 (farba textu: ${data.fgColor}, farba tieňa: ${data.shadowColor}, veľkosť písma: ${data.fontSize}, hrúbka písma: ${data.fontWeight}). Požadovaný kontrast je ${data.expectedContrastRatio}.",
+        "shadowOnBgColor": "Prvok má nedostatočný kontrast tieňa voči pozadiu ${data.contrastRatio} : 1 (farba tieňa: ${data.shadowColor}, farba pozadia: ${data.bgColor}, veľkosť písma: ${data.fontSize}, hrúbka písma: ${data.fontWeight}). Požadovaný kontrast je ${data.expectedContrastRatio}."
+      },
+      "incomplete": {
+        "default": "Kontrastný pomer sa nepodarilo určiť.",
+        "bgImage": "Farbu pozadia sa nepodarilo určiť pre obrázok na pozadí.",
+        "bgGradient": "Farbu pozadia sa nepodarilo určiť pre farebný prechod na pozadí.",
+        "imgNode": "Farbu pozadia sa nepodarilo určiť, pretože prvok obsahuje obrázok.",
+        "bgOverlap": "Farbu pozadia sa nepodarilo určiť, pretože prvok prekrýva iný prvok.",
+        "complexTextShadows": "Kontrast sa nepodarilo určiť pre zložité tiene textu.",
+        "fgAlpha": "Farbu textu sa nepodarilo určiť pre priehľadnosť.",
+        "elmPartiallyObscured": "Farbu pozadia sa nepodarilo určiť, pretože prvok čiastočne zakrýva iný prvok.",
+        "elmPartiallyObscuring": "Farbu pozadia sa nepodarilo určiť, pretože prvok čiastočne prekrýva iné prvky.",
+        "outsideViewport": "Farbu pozadia sa nepodarilo určiť, pretože prvok je mimo viditeľnej oblasti.",
+        "equalRatio": "Prvok má voči pozadiu kontrastný pomer 1 : 1.",
+        "shortTextContent": "Obsah prvku je príliš krátky na overenie, či ide o skutočný text.",
+        "nonBmp": "Obsah prvku obsahuje iba netextové znaky.",
+        "pseudoContent": "Farbu pozadia sa nepodarilo určiť pre pseudoprvok.",
+        "colorParse": "Hodnotu farby sa nepodarilo spracovať: ${data.colorParse}"
+      }
+    },
+    "css-orientation-lock": {
+      "fail": "CSS zamyká orientáciu a znemožňuje ovládanie zobrazenia.",
+      "incomplete": "Uzamknutie orientácie pomocou CSS sa nepodarilo overiť."
+    },
+    "deprecatedrole": {
+      "fail": "Použitá rola je zastaraná: ${data}"
+    },
+    "dlitem": {
+      "fail": "Položka zoznamu popisov nemá nadradený prvok <dl>."
+    },
+    "doc-has-title": {
+      "fail": "Dokument nemá vyplnený prvok <title>."
+    },
+    "duplicate-id-aria": {
+      "fail": "Viaceré prvky, na ktoré odkazujú atribúty ARIA, majú rovnaký atribút id: ${data}"
+    },
+    "exists": {
+      "incomplete": "Prvok je na stránke prítomný; overte ho ručne."
+    },
+    "explicit-label": {
+      "fail": "Prvok nemá priradený popis <label>.",
+      "incomplete": "Priradenie popisu <label> k formulárovému prvku sa nepodarilo overiť."
+    },
+    "focusable-content": {
+      "fail": "Prvok má obsahovať obsah dostupný klávesnicou."
+    },
+    "focusable-disabled": {
+      "incomplete": "Overte, či prvky dostupné klávesnicou okamžite presúvajú fokus.",
+      "fail": "Obsah dostupný klávesnicou treba zakázať alebo odstrániť z DOM."
+    },
+    "focusable-element": {
+      "fail": "Prvok má byť dostupný klávesnicou."
+    },
+    "focusable-modal-open": {
+      "incomplete": "Overte, či prvky v aktuálnom stave nie sú dostupné klávesom Tab."
+    },
+    "focusable-no-name": {
+      "fail": "Prvok je dostupný klávesom Tab, ale nemá prístupný text.",
+      "incomplete": "Prístupný názov prvku sa nepodarilo overiť."
+    },
+    "focusable-not-tabbable": {
+      "incomplete": "Overte, či prvky dostupné klávesnicou okamžite presúvajú fokus.",
+      "fail": "Obsah dostupný klávesnicou má mať tabindex=\"-1\" alebo sa má odstrániť z DOM."
+    },
+    "frame-focusable-content": {
+      "fail": "Prvok obsahuje vnorené prvky dostupné klávesnicou.",
+      "incomplete": "Vnorené prvky sa nepodarilo overiť."
+    },
+    "has-alt": {
+      "fail": "Prvok nemá atribút alt."
+    },
+    "has-lang": {
+      "fail": {
+        "noXHTML": "Atribút xml:lang nie je platný na HTML stránkach. Použite atribút lang.",
+        "noLang": "Prvok <html> nemá atribút lang."
+      }
+    },
+    "has-visible-text": {
+      "fail": "Prvok nemá text dostupný čítačkám obrazovky.",
+      "incomplete": "Vnorené prvky sa nepodarilo overiť."
+    },
+    "header-present": {
+      "fail": "Stránka nemá nadpis."
+    },
+    "hidden-explicit-label": {
+      "fail": "Formulárový prvok má priradený popis <label>, ktorý je skrytý.",
+      "incomplete": "Viditeľnosť priradeného popisu <label> sa nepodarilo overiť."
+    },
+    "implicit-label": {
+      "fail": "Prvok nie je vnorený v popise <label>.",
+      "incomplete": "Vnorenie formulárového prvku v popise <label> sa nepodarilo overiť."
+    },
+    "important-letter-spacing": {
+      "fail": "V atribúte style nepoužívajte !important pre letter-spacing alebo nastavte aspoň ${data.minValue}em (aktuálne ${data.value}em)."
+    },
+    "important-line-height": {
+      "fail": "V atribúte style nepoužívajte !important pre line-height alebo nastavte aspoň ${data.minValue}em (aktuálne ${data.value}em)."
+    },
+    "important-word-spacing": {
+      "fail": "V atribúte style nepoužívajte !important pre word-spacing alebo nastavte aspoň ${data.minValue}em (aktuálne ${data.value}em)."
+    },
+    "internal-link-present": {
+      "fail": "Chýba platný odkaz na preskočenie opakujúceho sa obsahu."
+    },
+    "invalidrole": {
+      "fail": {
+        "singular": "Použite platné roly ARIA namiesto: ${data.values}",
+        "plural": "Použite platné roly ARIA namiesto: ${data.values}"
+      }
+    },
+    "is-on-screen": {
+      "fail": "Prvok je viditeľný."
+    },
+    "label-content-name-mismatch": {
+      "fail": "Prístupný názov neobsahuje text zobrazený v prvku."
+    },
+    "landmark": {
+      "fail": "Stránka nemá označené orientačné oblasti."
+    },
+    "link-in-text-block": {
+      "fail": {
+        "fgContrast": "Odkaz má nedostatočný kontrast voči okolitému textu ${data.contrastRatio} : 1 (minimum: ${data.requiredContrastRatio} : 1, farba odkazu: ${data.nodeColor}, farba okolitého textu: ${data.parentColor}).",
+        "bgContrast": "Pozadie odkazu má nedostatočný kontrast ${data.contrastRatio} : 1 (minimum: ${data.requiredContrastRatio} : 1, pozadie odkazu: ${data.nodeBackgroundColor}, okolité pozadie: ${data.parentBackgroundColor})."
+      },
+      "incomplete": {
+        "default": "Kontrast textu odkazu sa nepodarilo určiť.",
+        "bgContrast": "Kontrast pozadia odkazu sa nepodarilo určiť.",
+        "bgImage": "Kontrast odkazu sa nepodarilo určiť pre obrázok na pozadí.",
+        "bgGradient": "Kontrast odkazu sa nepodarilo určiť pre farebný prechod na pozadí.",
+        "imgNode": "Kontrast odkazu sa nepodarilo určiť, pretože prvok obsahuje obrázok.",
+        "bgOverlap": "Kontrast odkazu sa nepodarilo určiť pre prekrývanie prvkov."
+      }
+    },
+    "link-in-text-block-style": {
+      "incomplete": {
+        "default": "Overte, či odkaz potrebuje štýl na odlíšenie od okolitého textu.",
+        "pseudoContent": "Overte, či štýl pseudoprvku dostatočne odlišuje odkaz od okolitého textu."
+      },
+      "fail": "Odkaz nemá štýl, napríklad podčiarknutie, ktorý by ho odlišoval od okolitého textu."
+    },
+    "listitem": {
+      "fail": {
+        "default": "Položka zoznamu nemá nadradený prvok <ul> alebo <ol>.",
+        "roleNotValid": "Nadradený prvok položky zoznamu nemá rolu role=\"list\"."
+      }
+    },
+    "meta-refresh": {
+      "fail": "Značka <meta> vynucuje načasované obnovenie stránky za menej ako 20 hodín."
+    },
+    "meta-viewport": {
+      "fail": "Hodnota ${data} v značke <meta> zakazuje priblíženie na mobilných zariadeniach."
+    },
+    "multiple-label": {
+      "incomplete": "Viaceré prvky label nie sú bežne podporované asistenčnými technológiami. Prvý popis musí obsahovať všetky potrebné informácie."
+    },
+    "no-autoplay-audio": {
+      "fail": "Prvok <video> alebo <audio> prehráva zvuk dlhšie, než je povolené, a nemá ovládacie prvky.",
+      "incomplete": "Overte, či <video> alebo <audio> neprehráva zvuk dlhšie, než je povolené, alebo poskytuje ovládacie prvky."
+    },
+    "no-focusable-content": {
+      "fail": {
+        "default": "Prvok obsahuje vnorené prvky dostupné klávesnicou.",
+        "notHidden": "Záporný tabindex vo vnútri interaktívneho prvku nezabráni asistenčným technológiám zamerať prvok, ani s aria-hidden=\"true\"."
+      },
+      "incomplete": "Vnorené prvky sa nepodarilo overiť."
+    },
+    "no-implicit-explicit-label": {
+      "incomplete": "Overte, či <label> nemá byť súčasťou názvu poľa s rolou ARIA ${data}."
+    },
+    "non-empty-alt": {
+      "fail": {
+        "noAttr": "Prvok nemá atribút alt.",
+        "emptyAttr": "Prvok má prázdny atribút alt."
+      }
+    },
+    "non-empty-if-present": {
+      "fail": "Prvok má prázdny atribút value."
+    },
+    "non-empty-placeholder": {
+      "fail": {
+        "noAttr": "Prvok nemá atribút placeholder.",
+        "emptyAttr": "Prvok má prázdny atribút placeholder."
+      }
+    },
+    "non-empty-title": {
+      "fail": {
+        "noAttr": "Prvok nemá atribút title.",
+        "emptyAttr": "Prvok má prázdny atribút title."
+      }
+    },
+    "non-empty-value": {
+      "fail": {
+        "noAttr": "Prvok nemá atribút value.",
+        "emptyAttr": "Prvok má prázdny atribút value."
+      }
+    },
+    "only-dlitems": {
+      "fail": "Zoznam dl obsahuje nepovolené priame vnorené prvky: ${data.values}"
+    },
+    "only-listitems": {
+      "fail": "Zoznam obsahuje nepovolené priame vnorené prvky: ${data.values}"
+    },
+    "p-as-heading": {
+      "fail": "Namiesto štylizovaných prvkov <p> použite prvky nadpisov.",
+      "incomplete": "Nepodarilo sa overiť, či sú prvky <p> štylizované ako nadpisy."
+    },
+    "presentational-role": {
+      "fail": {
+        "default": "Predvolený význam prvku nebol nahradený pomocou role=\"none\" alebo role=\"presentation\".",
+        "globalAria": "Prvok nemá prezentačnú rolu, pretože obsahuje globálny atribút ARIA.",
+        "focusable": "Prvok nemá prezentačnú rolu, pretože môže získať fokus.",
+        "both": "Prvok nemá prezentačnú rolu, pretože obsahuje globálny atribút ARIA a môže získať fokus.",
+        "iframe": "Atribút title na prvku ${data.nodeName} s prezentačnou rolou sa v čítačkách obrazovky správa nejednotne."
+      }
+    },
+    "structured-dlitems": {
+      "fail": "Neprázdny zoznam musí obsahovať aspoň jeden prvok <dt> nasledovaný aspoň jedným prvkom <dd>."
+    },
+    "svg-non-empty-title": {
+      "fail": {
+        "noTitle": "Prvok nemá vnorený prvok title.",
+        "emptyTitle": "Vnorený prvok title je prázdny."
+      },
+      "incomplete": "Vnorený prvok title sa nepodarilo overiť."
+    },
+    "target-offset": {
+      "fail": "Cieľ je príliš blízko susedných prvkov. Bezpečná plocha na kliknutie má priemer ${data.closestOffset}px namiesto aspoň ${data.minOffset}px.",
+      "incomplete": {
+        "default": "Prvok so záporným tabindex je príliš blízko susedných prvkov. Bezpečná plocha na kliknutie má priemer ${data.closestOffset}px namiesto aspoň ${data.minOffset}px. Overte, či je prvok cieľom ovládania.",
+        "nonTabbableNeighbor": "Cieľ je príliš blízko susedných prvkov. Bezpečná plocha na kliknutie má priemer ${data.closestOffset}px namiesto aspoň ${data.minOffset}px. Overte, či je susedný prvok cieľom ovládania.",
+        "tooManyRects": "Veľkosť cieľa sa nepodarilo určiť pre príliš veľa prekrývajúcich sa prvkov."
+      }
+    },
+    "target-size": {
+      "fail": {
+        "default": "Cieľ je príliš malý: ${data.width}px × ${data.height}px, požadované minimum je ${data.minSize}px × ${data.minSize}px.",
+        "partiallyObscured": "Cieľ je čiastočne zakrytý. Najmenšia dostupná plocha má ${data.width}px × ${data.height}px, požadované minimum je ${data.minSize}px × ${data.minSize}px."
+      },
+      "incomplete": {
+        "default": "Prvok so záporným tabindex je príliš malý: ${data.width}px × ${data.height}px, požadované minimum je ${data.minSize}px × ${data.minSize}px. Overte, či je cieľom ovládania.",
+        "contentOverflow": "Veľkosť prvku sa nepodarilo presne určiť pre presahujúci obsah.",
+        "partiallyObscured": "Prvok so záporným tabindex je čiastočne zakrytý. Dostupná plocha má ${data.width}px × ${data.height}px, minimum je ${data.minSize}px × ${data.minSize}px. Overte, či je cieľom ovládania.",
+        "partiallyObscuredNonTabbable": "Cieľ zakrýva susedný prvok so záporným tabindex. Dostupná plocha má ${data.width}px × ${data.height}px, minimum je ${data.minSize}px × ${data.minSize}px. Overte, či je susedný prvok cieľom ovládania.",
+        "tooManyRects": "Veľkosť cieľa sa nepodarilo určiť pre príliš veľa prekrývajúcich sa prvkov."
+      }
+    },
+    "td-has-header": {
+      "fail": "Niektoré neprázdne dátové bunky nemajú hlavičky tabuľky."
+    },
+    "td-headers-attr": {
+      "incomplete": "Atribút headers je prázdny.",
+      "fail": {
+        "cell-header-not-in-table": "Atribút headers musí odkazovať iba na iné hlavičkové bunky v rovnakej tabuľke.",
+        "cell-header-not-th": "Atribút headers musí odkazovať na hlavičkové bunky, nie na dátové bunky.",
+        "header-refs-self": "Prvok s atribútom headers odkazuje sám na seba."
+      }
+    },
+    "th-has-data-cells": {
+      "fail": "Nie všetky hlavičkové bunky odkazujú na dátové bunky.",
+      "incomplete": "Dátové bunky tabuľky chýbajú alebo sú prázdne."
+    },
+    "unique-frame-title": {
+      "fail": "Atribút title prvku nie je jedinečný."
+    },
+    "unsupportedrole": {
+      "fail": "Použitá rola nie je bežne podporovaná čítačkami obrazovky a asistenčnými technológiami: ${data}"
+    },
+    "valid-lang": {
+      "fail": "Hodnota atribútu lang nie je v zozname platných jazykov."
+    },
+    "xml-lang-mismatch": {
+      "fail": "Atribúty lang a xml:lang neuvádzajú rovnaký základný jazyk."
+    }
+  },
+  "failureSummaries": {
+    "any": {
+      "failureMessage": "Opravte aspoň jednu z nasledujúcich možností:{{~it:value}}\n  {{=value.split('\\n').join('\\n  ')}}{{~}}"
+    },
+    "none": {
+      "failureMessage": "Opravte všetky nasledujúce problémy:{{~it:value}}\n  {{=value.split('\\n').join('\\n  ')}}{{~}}"
+    }
+  },
+  "incompleteFallbackMessage": "Príčinu sa nepodarilo automaticky určiť. Overte prvok ručne v náhľade stránky."
+}

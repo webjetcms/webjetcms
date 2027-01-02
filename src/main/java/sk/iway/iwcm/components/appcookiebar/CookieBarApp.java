@@ -16,6 +16,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @WebjetAppStore(
     nameKey = "components.app-cookiebar.title",
     descKey = "components.app-cookiebar.desc",
+    helpLink = "/redactor/apps/app-cookiebar/README",
     itemKey= "cmp_app-cookiebar",
     imagePath = "/components/app-cookiebar/editoricon.png",
     galleryImages = "/components/app-cookiebar/",

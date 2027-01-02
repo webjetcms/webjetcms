@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.Adminlog;
 import sk.iway.iwcm.Constants;
 import sk.iway.iwcm.DBPool;
@@ -53,6 +55,7 @@ class AiPageDeletionTest {
     private final DocDetailsRepository pages = mock(DocDetailsRepository.class);
     private final DocHistoryRepository history = mock(DocHistoryRepository.class);
     private final ApproveService approval = mock(ApproveService.class);
+    private final PageKeywordsService phrases = mock(PageKeywordsService.class);
     private final GroupsDB groups = mock(GroupsDB.class);
     private final ApplicationContext context = mock(ApplicationContext.class);
     private final DocDetails sk = page(42, 10);
@@ -120,6 +123,7 @@ class AiPageDeletionTest {
         var request = new MockHttpServletRequest();
         if (tool) request.setAttribute(AiToolService.TARGET, mock(AiToolRegistry.Entry.class));
         var editor = new EditorService(pages, history, null, null, null, approval, request);
+        ReflectionTestUtils.setField(editor, "pageKeywords", phrases);
         when(context.getBean("editorService", EditorService.class)).thenReturn(editor);
         return editor;
     }
@@ -198,7 +202,9 @@ class AiPageDeletionTest {
         assertTrue(editor.deleteWebpage(en, true));
         verify(pages, times(2)).moveToTrash(eq(false), eq(99), anyInt());
         verify(pages, never()).deleteById(any(Long.class));
+        verifyNoInteractions(phrases);
         assertTrue(newRequest(false).deleteWebpage(en, true));
         verify(pages).deleteById(43L);
+        verify(phrases).removePage(43);
     }
 }

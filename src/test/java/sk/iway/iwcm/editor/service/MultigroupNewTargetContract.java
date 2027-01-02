@@ -22,6 +22,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.*;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
@@ -119,6 +120,7 @@ abstract class MultigroupNewTargetContract {
         Prop prop = mock(Prop.class);
         when(prop.getText(anyString())).thenAnswer(call -> call.getArgument(0));
         editor = spy(new EditorService());
+        ReflectionTestUtils.setField(editor, "pageKeywords", mock(PageKeywordsService.class));
         ReflectionTestUtils.setField(editor, "currentUser", actor);
         ReflectionTestUtils.setField(editor, "docDB", cache);
         ReflectionTestUtils.setField(editor, "groupsDB", groups);

@@ -101,82 +101,32 @@ Scenario('field-select-editable', async({ I, DTE, Document }) => {
 
 });
 
-Scenario('appstore', ({ I, DTE, Document }) => {
+Scenario('appstore', ({ I, DTE, Document, Apps }) => {
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=27032");
     DTE.waitForEditor();
-    I.wait(6);
-
-    I.clickCss("a.cke_button__components");
-
-    I.waitForVisible("div.cke_dialog_body");
-    I.wait(2);
-
+    DTE.waitForCkeditor();
+    I.clickCss("#pills-dt-datatableInit-content-tab");
+    Apps.openAppPicker();
+    I.clickCss('.nav-choice[data-view="all"]');
+    I.waitForVisible("#demo-komponenta");
+    I.waitForVisible("#apps-contact-title");
     Document.screenshot("/custom-apps/appstore/appstore.png");
 
-    I.say("demo komponenta");
-    I.switchTo(".cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent");
-
     I.clickCss("#demo-komponenta");
-    I.wait(3);
-
+    I.waitForVisible(".app:visible .button-back");
     Document.screenshot("/custom-apps/appstore/democomponent-desc.png");
-
-    confLng = I.getConfLng();
-    switch (confLng) {
-        case 'sk':
-            I.click("Vložiť do stránky");
-            break;
-        case 'en':
-            I.click("Add to page");
-            break;
-        case 'cs':
-            I.click("Vložit do stránky");
-            break;
-        default:
-            throw new Error(`Unsupported language code: ${confLng}`);
-    }
-
-    I.wait(6);
-
+    Apps.addAppToPage();
+    DTE.waitForEditor("component-datatable");
     Document.screenshot("/custom-apps/appstore/democomponent-prop.png");
 
-
-    I.say("Kontakty");
     I.switchTo();
     I.amOnPage("/admin/v9/webpages/web-pages-list/?docid=27032");
     DTE.waitForEditor();
-    I.wait(6);
-
-    I.clickCss("a.cke_button__components");
-
-    I.switchTo(".cke_dialog_ui_iframe");
-    I.switchTo("#editorComponent");
-
-    I.waitForElement("#apps-contact-title", 10);
-    I.clickCss("#apps-contact-title");
-    I.wait(3);
-
-    switch (confLng) {
-        case 'sk':
-            I.click("Vložiť do stránky");
-            break;
-        case 'en':
-            I.click("Add to page");
-            break;
-        case 'cs':
-            I.click("Vložit do stránky");
-            break;
-        default:
-            throw new Error(`Unsupported language code: ${confLng}`);
-    }
-
-
-    I.wait(6);
-
+    DTE.waitForCkeditor();
+    Apps.openAppForInsert(null, "#apps-contact-title");
     Document.screenshot("/custom-apps/appstore/contacts-prop.png");
 
-});
+}).tag('@editor-docs');
 
 Scenario('allure', ({ I, Document }) => {
     I.amOnPage("http://docs.webjetcms.sk/allure/chromium/");

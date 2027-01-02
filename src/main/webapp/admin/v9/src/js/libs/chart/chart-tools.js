@@ -445,6 +445,40 @@ export function getDateRangeWithName(name, defaultRangeDaysValue) {
     return daterange;
 }
 
+export function getSearchEngineFilters() {
+    return {
+        searchRootDir: $('#rootDir').val() || '-1',
+        searchWebPage: $('#webPageSelect').val() || '-1',
+        searchEngine: $('#searchEngineSelect').val() || ''
+    };
+}
+
+/** Keep the report selection when opening visits or changing the query and dates in the detail. */
+export function getSearchEngineDetailFilters() {
+    const params = new URLSearchParams(window.location.search);
+    $("#searchQuery").val(params.get("queryName") || "");
+    const defaultSearch = getSearchCriteria() || {};
+    const range = params.get("dayDate");
+    const dates = /^daterange:(\d*)-?(\d*)$/.exec(range);
+    if (dates || range === "") {
+        STAT_DATE_RANGE_INPUTS.forEach((selector, index) => {
+            const timestamp = dates?.[index + 1];
+            const date = timestamp && moment(Number(timestamp));
+            defaultSearch[selector] = date ? date.format(date.hour() || date.minute() ? "L HH:mm" : "L") : "";
+        });
+    }
+
+    function applyFilters(TABLE, e, settings, data) {
+        data.fixed_searchUrl = $("#searchQuery").val();
+        data.fixed_searchDayDate = getDateRange(null);
+        data.fixed_searchRootDir = params.get("searchRootDir") || "-1";
+        data.fixed_searchWebPage = params.get("searchWebPage") || "-1";
+        data.fixed_searchEngine = params.get("searchEngine") || "";
+    }
+
+    return { defaultSearch, applyFilters };
+}
+
 const STAT_FILTER_STORAGE_KEY = "webjet.apps.stat.filter";
 const STAT_DATE_RANGE_STORAGE_KEY = "webjet.apps.stat.filter.dateRange";
 const STAT_DATE_RANGE_INPUTS = [".dt-filter-from-dayDate", ".dt-filter-to-dayDate"];

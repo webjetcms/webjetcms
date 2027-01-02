@@ -223,10 +223,16 @@ public class CloudToolsForCore {
      * @throws IllegalStateException if the folder's domain cannot be resolved on a partitioned installation
      */
     public static int getDomainIdForGroup(int groupId) {
+        Integer domainId = findDomainIdForGroup(groupId);
+        if (domainId == null) throw new IllegalStateException("Cannot determine the domain for folder " + groupId);
+        return domainId;
+    }
+
+    /** A nested host without a domain root has no partition of its own. */
+    public static Integer findDomainIdForGroup(int groupId) {
         if (!InitServlet.isTypeCloud() && !Constants.getBoolean("enableStaticFilesExternalDir")) return 1;
         int domainId = groupId > 0 ? GroupsDB.getDomainId(GroupsDB.getInstance().getDomain(groupId)) : getDomainId();
-        if (domainId < 1) throw new IllegalStateException("Cannot determine the domain for folder " + groupId);
-        return domainId;
+        return domainId < 1 ? null : domainId;
     }
 
     /**

@@ -35,6 +35,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @WebjetAppStore(
     nameKey = "components.htmlbox.title",
     descKey = "components.htmlbox.desc",
+    helpLink = "/redactor/apps/htmlbox/README",
     itemKey = "app-htmlbox",
     imagePath = "/components/htmlbox/editoricon.png",
     componentPath = "/components/htmlbox/showdoc.jsp,/components/htmlbox/editor_component.jsp",

@@ -3829,7 +3829,7 @@ for (const action of [
     {name: 'image', id: 'pb-basic-4.13', command: 'image'},
     {name: 'application', id: 'pb-basic-4.14', command: 'webjetcomponentsDialog'}
 ]) {
-    Scenario('library inserts '+action.name+' through the CKEditor dialog', async ({I, DTE, Document}) => {
+    Scenario('library inserts '+action.name+' through the CKEditor dialog', async ({I, DTE, Document, Apps}) => {
         await openWorkbenchFixture(I, DTE, Document);
         const paragraph = workbenchFixture+' .pb-workbench-copy';
         const imageUrl = '/templates/aceintegration/jet/assets/images/logo-jet.png';
@@ -3883,15 +3883,9 @@ for (const action of [
                 I.pressKey('Tab');
                 I.seeInField('#txtUrl', imageUrl);
             } else {
-                I.switchTo('.cke_dialog_container:visible .cke_dialog_ui_iframe');
-                I.waitForElement('#editorComponent', 10);
-                I.switchTo('#editorComponent');
-                I.waitForVisible('#search', 10);
-                I.fillField('#search', 'Dátum a meniny');
-                I.waitForVisible('#components-app-date-title', 10);
-                I.clickCss('#components-app-date-title');
-                I.waitForVisible('a.buy:visible', 10);
-                I.clickCss('a.buy:visible');
+                Apps.switchToAppDialog();
+                Apps.openAppDetail('#components-app-date-title', 'Dátum a meniny');
+                Apps.addAppToPage();
                 DTE.waitForEditor('component-datatable');
             }
             I.switchTo();

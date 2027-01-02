@@ -21,7 +21,6 @@ import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.stat.ChartType;
 import sk.iway.iwcm.stat.Column;
 import sk.iway.iwcm.stat.FilterHeaderDto;
-import sk.iway.iwcm.stat.StatGraphNewDB;
 import sk.iway.iwcm.stat.StatNewDB;
 import sk.iway.iwcm.stat.jpa.TopDTO;
 import sk.iway.iwcm.system.datatable.Datatable;
@@ -140,7 +139,8 @@ public class TopRestController extends DatatableRestControllerV2<TopDTO, Long> {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
         int permittedRootGroupId = StatService.getReportingRootGroupId(rootGroupId, getUser());
-        Map<String,  Map<Date, Number>> hashTableData = StatGraphNewDB.getTimeData(5, dateRangeArr[0], dateRangeArr[1], permittedRootGroupId, null, "top5", filterBotsOut);
+        Map<String, Map<Date, Number>> hashTableData = StatNewDB.getTopPagesTimeData(
+            5, dateRangeArr[0], dateRangeArr[1], permittedRootGroupId, filterBotsOut);
         return hashtableToLineChartData(hashTableData);
     }
 

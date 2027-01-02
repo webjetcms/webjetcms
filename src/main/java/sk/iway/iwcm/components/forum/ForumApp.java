@@ -29,6 +29,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
         nameKey = "components.forum.title",
         descKey = "components.forum.desc",
+        helpLink = "/redactor/apps/forum/README",
         itemKey = "cmp_forum",
         imagePath = "/components/forum/editoricon.png",
         galleryImages = "/components/forum/",

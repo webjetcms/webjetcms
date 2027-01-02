@@ -16,6 +16,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @WebjetAppStore(
     nameKey = "components.app-facebook_like.title", 
     descKey = "components.app-facebook_like.desc", 
+    helpLink = "/redactor/apps/app-facebook_like/README",
     itemKey = "cmp_app-facebook_like", 
     imagePath = "/components/app-facebook_like/editoricon.png", 
     galleryImages = "/components/app-facebook_like/", 

@@ -106,6 +106,7 @@ const config = {
     },
     module: {
         rules: [
+            { resourceQuery: /review-engine/, loader: path.resolve(__dirname, "src/dev/review-axe-loader.js") },
             //PUG templates are rendered outside module rules by shared dev/prod renderers
             {
                 test: /\.m?js$/,

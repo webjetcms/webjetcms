@@ -28,6 +28,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "components.calendarnews.title",
     descKey = "components.calendarnews.desc",
+    helpLink = "/redactor/apps/news-calendar/README",
     itemKey = "cmp_calendar",
     variant = "news",
     imagePath = "/components/news-calendar/editoricon.png",

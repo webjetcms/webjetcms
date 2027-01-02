@@ -20,7 +20,8 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
         nameKey = "components.map.title",
         descKey = "components.map.desc",
-        //itemKey = "menuWebpages",
+        helpLink = "/redactor/apps/map/README",
+        itemKey = "app-map",
         imagePath = "/components/map/editoricon.png",
         galleryImages = "/components/map/",
         componentPath = "/components/map/map.jsp",

@@ -52,7 +52,6 @@ import sk.iway.iwcm.doc.GroupsDB;
 import sk.iway.iwcm.helpers.BeanDiff;
 import sk.iway.iwcm.helpers.BeanDiffPrinter;
 import sk.iway.iwcm.stat.Column;
-import sk.iway.iwcm.stat.StatGraphNewDB;
 import sk.iway.iwcm.stat.StatNewDB;
 import sk.iway.iwcm.stat.StatWriteBuffer;
 import sk.iway.iwcm.system.jpa.JpaComparator;
@@ -1007,7 +1006,7 @@ public class BannerDB
 					}
 					catch (Exception ex)
 					{
-						Logger.error(StatGraphNewDB.class,"getTimeData: period allready exist: "+cal.getTime().toString());
+						Logger.error(BannerDB.class,"getTimeData: period allready exist: "+cal.getTime().toString());
 						Logger.error(ex);
 					}
 				}
@@ -1128,7 +1127,7 @@ public class BannerDB
 					}
 					catch (Exception ex)
 					{
-						Logger.error(StatGraphNewDB.class,"getTimeData: period allready exist: "+cal.getTime().toString());
+						Logger.error(BannerDB.class,"getTimeData: period allready exist: "+cal.getTime().toString());
 						Logger.error(ex);
 					}
 				}

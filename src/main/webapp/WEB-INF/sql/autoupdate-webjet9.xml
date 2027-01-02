@@ -4745,5 +4745,37 @@
             </object>
         </void>
 
+        <void method="add">
+            <object class="sk.iway.iwcm.system.UpdateDBBean">
+                <void property="author"><string>codex</string></void>
+                <void property="date"><string>27.12.2026</string></void>
+                <void property="desc"><string>seo_keywords - page assignments and tracking</string></void>
+                <void property="mysql"><string>
+                    ALTER TABLE seo_keywords ADD domain_id INT DEFAULT 1 NOT NULL;
+                    ALTER TABLE seo_keywords ADD doc_id INT NULL;
+                    ALTER TABLE seo_keywords ADD track_position TINYINT(1) DEFAULT 1 NOT NULL;
+                    CREATE INDEX ix_seo_keywords_page ON seo_keywords (domain_id, doc_id);
+                </string></void>
+                <void property="mssql"><string>
+                    ALTER TABLE seo_keywords ADD domain_id INT DEFAULT 1 NOT NULL;
+                    ALTER TABLE seo_keywords ADD doc_id INT NULL;
+                    ALTER TABLE seo_keywords ADD track_position BIT DEFAULT 1 NOT NULL;
+                    CREATE INDEX ix_seo_keywords_page ON seo_keywords (domain_id, doc_id);
+                </string></void>
+                <void property="oracle"><string>
+                    ALTER TABLE seo_keywords ADD domain_id INT DEFAULT 1 NOT NULL;
+                    ALTER TABLE seo_keywords ADD doc_id INT NULL;
+                    ALTER TABLE seo_keywords ADD track_position NUMBER(1) DEFAULT 1 NOT NULL;
+                    CREATE INDEX ix_seo_keywords_page ON seo_keywords (domain_id, doc_id);
+                </string></void>
+                <void property="pgsql"><string>
+                    ALTER TABLE seo_keywords ADD domain_id INT DEFAULT 1 NOT NULL;
+                    ALTER TABLE seo_keywords ADD doc_id INT NULL;
+                    ALTER TABLE seo_keywords ADD track_position BOOLEAN DEFAULT TRUE NOT NULL;
+                    CREATE INDEX ix_seo_keywords_page ON seo_keywords (domain_id, doc_id);
+                </string></void>
+            </object>
+        </void>
+
     </object>
 </java>

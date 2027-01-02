@@ -66,6 +66,7 @@ public class ModuleInfo
 	private int menuOrder = 1000;
 	private boolean showInLeftMenu = false;
 	private String leftMenuLink = null;
+	private String helpLink = "";
 
 	private boolean defaultDisabled = false;
 
@@ -308,6 +309,15 @@ public class ModuleInfo
 	{
 		this.leftMenuLink = leftMenuLink;
 	}
+
+	public String getHelpLink() {
+		return helpLink;
+	}
+
+	public void setHelpLink(String helpLink) {
+		this.helpLink = helpLink;
+	}
+
 	/**
 	 * @return Returns the defaultDisabled.
 	 */

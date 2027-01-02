@@ -18,7 +18,7 @@ import sk.iway.iwcm.system.datatable.OptionDto;
 import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 
 @WebjetComponent("sk.iway.iwcm.components.emoticon.EmoticonApp")
-@WebjetAppStore(nameKey = "components.emoticon.title", descKey = "components.emoticon.desc", itemKey="cmp_emoticon", imagePath = "/components/emoticon/editoricon.png", galleryImages = "/components/emoticon/", componentPath = "", customHtml = "/apps/emoticon/admin/editor-component.html")
+@WebjetAppStore(nameKey = "components.emoticon.title", descKey = "components.emoticon.desc", helpLink = "/redactor/apps/emoticon/README", itemKey="cmp_emoticon", imagePath = "/components/emoticon/editoricon.png", galleryImages = "/components/emoticon/", componentPath = "", customHtml = "/apps/emoticon/admin/editor-component.html")
 @Getter
 @Setter
 public class EmoticonApp extends WebjetComponentAbstract {

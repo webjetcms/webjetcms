@@ -171,6 +171,7 @@ public class EditorFacade {
             def.setPlannedMedia(savedCopy.isPublicable());
             def.setPlannedHistoryId(sk.iway.iwcm.doc.PlannedChangesService.getInstance().activeHistory(savedCopy.getDocId()));
         }
+        editorService.loadKeyphrases(savedCopy, def);
 		savedCopy.setEditorFields(def);
 		savedCopy.setHistoryId(historyId);
 

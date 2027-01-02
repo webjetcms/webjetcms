@@ -3,12 +3,16 @@ package sk.iway.iwcm.editor.appstore;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +27,9 @@ import sk.iway.iwcm.FileTools;
 import sk.iway.iwcm.Identity;
 import sk.iway.iwcm.LabelValueDetails;
 import sk.iway.iwcm.Logger;
+import sk.iway.iwcm.PathFilter;
+import sk.iway.iwcm.RequestBean;
+import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
 import sk.iway.iwcm.i18n.Prop;
 import sk.iway.iwcm.io.IwcmFile;
@@ -30,6 +37,7 @@ import sk.iway.iwcm.system.ModuleComparator;
 import sk.iway.iwcm.system.ModuleInfo;
 import sk.iway.iwcm.system.Modules;
 import sk.iway.iwcm.system.annotations.WebjetAppStore;
+import sk.iway.iwcm.system.multidomain.MultiDomainFilter;
 import sk.iway.iwcm.users.UsersDB;
 
 /**
@@ -45,7 +53,82 @@ import sk.iway.iwcm.users.UsersDB;
  */
 public class AppManager
 {
-	private static Cache c = Cache.getInstance();
+	private static final String CATEGORY_PREFIX = "components.appstore.category.";
+	private static final Pattern CATEGORY_APPS_KEY = Pattern.compile(Pattern.quote(CATEGORY_PREFIX) + "([a-z0-9][a-z0-9_-]*)\\.apps");
+
+	/** A category contains only the apps available in the current dialog. */
+	public record Category(String id, String icon, int order, Set<String> appKeys, List<String> featuredAppKeys) {
+		public String label(Prop prop) {
+			String key = CATEGORY_PREFIX + id;
+			String label = prop.getText(key, false, true);
+			return label.isBlank() || label.equals(key) ? id : label;
+		}
+	}
+
+	/** Reads shared category definitions for all editor languages, including installation overrides. */
+	public static List<Category> getCategories(List<AppBean> visibleApps) {
+		List<Prop> languages = new ArrayList<>();
+		languages.add(Prop.getInstance("sk"));
+		String defaultLanguage = Constants.getString("defaultLanguage");
+		if (Tools.isNotEmpty(defaultLanguage) && !"sk".equals(defaultLanguage)) {
+			languages.add(Prop.getInstance(defaultLanguage));
+		}
+		Map<String, String> definitions = new HashMap<>();
+		for (Prop language : languages) definitions.putAll(language.getTextStartingWith(CATEGORY_PREFIX));
+		applyDomainCategoryOverrides(languages, definitions);
+		return resolveCategories(definitions, visibleApps);
+	}
+
+	private static void applyDomainCategoryOverrides(List<Prop> languages, Map<String, String> definitions) {
+		if (!Constants.isConstantsAliasSearch()) return;
+		RequestBean request = SetCharacterEncodingFilter.getCurrentRequestBean();
+		if (request == null || Tools.isEmpty(request.getDomain())) return;
+		String domain = request.getDomain();
+		String alias = MultiDomainFilter.getDomainAlias(domain);
+		String prefix = (Tools.isEmpty(alias) ? domain : alias) + "-";
+		for (Prop language : languages) {
+			language.getTextStartingWith(prefix + CATEGORY_PREFIX).forEach((key, value) -> {
+				if (!key.equals(value)) definitions.put(key.substring(prefix.length()), value);
+			});
+		}
+	}
+
+	static List<Category> resolveCategories(Map<String, String> definitions, List<AppBean> visibleApps) {
+		Set<String> visibleKeys = new HashSet<>();
+		Set<String> ambiguousKeys = new HashSet<>();
+		for (AppBean app : visibleApps) {
+			String key = app.getCategoryItemKey();
+			if (!visibleKeys.add(key)) ambiguousKeys.add(key);
+		}
+		List<Category> categories = new ArrayList<>();
+		Set<String> unassigned = new HashSet<>(visibleKeys);
+		for (Map.Entry<String, String> entry : definitions.entrySet()) {
+			Matcher match = CATEGORY_APPS_KEY.matcher(entry.getKey());
+			if (!match.matches() || "-".equals(entry.getValue().trim())) continue;
+			String id = match.group(1);
+			if ("all".equals(id) || "discover".equals(id) || "other".equals(id)) continue;
+
+			Set<String> members = Arrays.stream(entry.getValue().split(",")).map(String::trim)
+				.filter(key -> !key.isEmpty() && visibleKeys.contains(key)).collect(Collectors.toSet());
+			if (members.isEmpty()) continue;
+
+			String prefix = CATEGORY_PREFIX + id;
+			String icon = definitions.getOrDefault(prefix + ".icon", "apps").trim();
+			if (!icon.matches("[a-z0-9-]+")) icon = "apps";
+			int order = Tools.getIntValue(definitions.get(prefix + ".order"), Integer.MAX_VALUE);
+			categories.add(category(id, icon, order, members, ambiguousKeys, definitions));
+			unassigned.removeAll(members);
+		}
+		categories.sort(Comparator.comparingInt(Category::order).thenComparing(Category::id));
+		if (!unassigned.isEmpty()) categories.add(category("other", "apps", Integer.MAX_VALUE, unassigned, ambiguousKeys, definitions));
+		return categories;
+	}
+
+	private static Category category(String id, String icon, int order, Set<String> members, Set<String> ambiguousKeys, Map<String, String> definitions) {
+		List<String> featured = Arrays.stream(definitions.getOrDefault(CATEGORY_PREFIX + id + ".featured", "").split(","))
+			.map(String::trim).filter(key -> !key.isEmpty() && members.contains(key) && !ambiguousKeys.contains(key)).distinct().limit(2).toList();
+		return new Category(id, icon, order, Set.copyOf(members), featured);
+	}
 
 	private AppManager() {
 		//private konstruktor, kedze vsetky metody su staticke
@@ -106,8 +189,9 @@ public class AppManager
 
 		String lng = Prop.getLngForJavascript(request);
 		String CACHE_KEY = "cloud.AppManager.appsList." + lng;
+		Cache cache = Cache.getInstance();
 		@SuppressWarnings("unchecked")
-		List<AppBean> appsList = (List<AppBean>) c.getObject(CACHE_KEY);
+		List<AppBean> appsList = (List<AppBean>) cache.getObject(CACHE_KEY);
 		if (appsList != null) {
 			appsList = filterUserAppList(appsList, request);
 			return filterOutHidden == false ? appsList : appsList.stream().filter(a -> !a.isHideInAppstore()).collect(Collectors.toList());
@@ -155,6 +239,7 @@ public class AppManager
 					app = new AppBean(lng);
 					app.setItemKey(mi.getItemKey());
 					app.setNameKey(mi.getNameKey());
+					app.setHelpLink(mi.getHelpLink());
 					app.setComponentClickAction(mi.getPath().substring(mi.getPath().lastIndexOf("/") + 1));
 					app.setImagePath(imgPath);
 
@@ -168,6 +253,7 @@ public class AppManager
 						app = new AppBean(lng);
 						app.setItemKey(mi.isUserItem() ? mi.getItemKey() : "");
 						app.setNameKey(lvd.getLabel());
+						app.setHelpLink(mi.getHelpLink());
 						if("cloud".equals(Constants.getInstallName())) app.setComponentClickAction(lvd.getValue().substring(lvd.getValue().lastIndexOf("cloud")+6,lvd.getValue().lastIndexOf('/')));
 						else app.setComponentClickAction(lvd.getValue());
 						app.setImagePath(lvd.getValue2());
@@ -205,13 +291,24 @@ public class AppManager
 
         scanAnnotations(appsList, lng);
 
-		c.setObjectSeconds(CACHE_KEY, appsList, 120 * 60, true);
+		cache.setObjectSeconds(CACHE_KEY, appsList, 120 * 60, true);
 
 		if (filterOutHidden) {
 			appsList = appsList.stream().filter(a -> !a.isHideInAppstore()).collect(Collectors.toList());
 		}
 
 		return filterUserAppList(appsList, request);
+	}
+
+	/** Resolve the actual JSP editor even when an existing include opens it without the catalog. */
+	public static String getJspEditorHelpLink(HttpServletRequest request) {
+		String path = PathFilter.getOrigPath(request);
+		for (AppBean app : getAppsList(request)) {
+			if (Tools.isEmpty(app.getHelpLink())) continue;
+			String editorUrl = app.getEditorUrl("");
+			if (editorUrl.equals(path) || editorUrl.startsWith(path + "?")) return app.getHelpLink();
+		}
+		return "";
 	}
 
 	private static boolean isVariantSame(String variant1, String variant2) {
@@ -265,6 +362,7 @@ public class AppManager
 					app.setComponentClickAction(cl.getCanonicalName());
 					app.setNameKey(appStore.nameKey());
 					app.setDescKey(appStore.descKey());
+					app.setHelpLink(appStore.helpLink());
 					app.setItemKey(itemKey);
 					app.setImagePath(appStore.imagePath());
 					app.setDomainName(appStore.domainName());

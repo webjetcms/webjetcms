@@ -454,19 +454,48 @@ Scenario('Notify', ({ I, DT, DTE }) => {
      I.dontSee("Stránka podlieha schvaľovaniu");
 });
 
-Scenario('Notify edit button', ({ I, DT, DTE }) => {
-     //overi zobrazenie a kliknutie na button Editovať poslednú verziu pri notifikacii o rozpracovanej verzii
-
+function openVersionedPage(I, DT, docId) {
+     if (docId) {
+          I.amOnPage('/admin/v9/webpages/web-pages-list/?docid=' + docId);
+          return;
+     }
      I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0');
      DT.waitForLoader();
-
      I.jstreeNavigate(["English", "News"]);
-
-     //Vyfiltruj si zaznam
      DT.filterContains("title", "Test");
-
-     //Edituj stranku
      I.click("Test");
+}
+
+Scenario('Dismissing the work version warning keeps the editor buttons in place', async ({ I, DT, DTE }) => {
+     const warning = '.toast-warning:has([onclick^="editFromHistory("])';
+     const toggle = '.wj-editor-review-toggle';
+     const size = await I.executeScript(() => [innerWidth, innerHeight]);
+     try {
+          I.resizeWindow(1247, 1098);
+          openVersionedPage(I, DT, process.env.CODECEPT_REVIEW_DOC);
+          DTE.waitForEditor();
+          I.waitForVisible(warning);
+          const position = () => I.executeScript(selector => {
+               const { x, y } = document.querySelector(selector).getBoundingClientRect();
+               return [x, y];
+          }, toggle);
+          const before = await position();
+          I.clickCss(warning + ' .toast-close-button');
+          I.waitForInvisible(warning);
+          I.assertDeepEqual(await position(), before, 'Closing a toast must not shift Review');
+          I.clickCss(toggle);
+          I.waitForVisible('.wj-editor-review .review-close:focus');
+          I.pressKey('Space');
+          I.waitForInvisible('.wj-editor-review');
+          I.seeElement(toggle + ':focus');
+          DTE.cancel();
+     } finally {
+          await I.resizeWindow(...size);
+     }
+});
+
+Scenario('Notify edit button', ({ I, DT, DTE }) => {
+     openVersionedPage(I, DT);
      DTE.waitForEditor();
 
      I.see("Existuje rozpracovaná alebo neschválená verzia tejto stránky");

@@ -8,11 +8,41 @@ Pokud jdete vytvořit novou web stránku, nejprve se musíte nastavit do správn
 
 V kartě „Obsah“ lze upravovat obsahovou část samotné webové stránky. Editace stránek nabízí standardní funkce úpravy obsahu dokumentů podobné funkcím běžně používaných v aplikacích MS Word a Excel. Většina příkazů je přístupná pomocí formátovacích tlačítek z nástrojové lišty editoru. Kontextové funkce jsou přístupné po kliknutí pravým tlačítkem myši nad příslušným objektem stránky. obrázkem, tabulkou, označeným blokem textu a pod.
 
+![Otevřená karta Obsah s panelem nástrojů editoru](tab-content.png)
+
 Dostupné jsou více typů editorů podle nastavení skupiny šablon nebo šablony (pole Typ editoru stránek). Aktuálně jsou podporovány následující typy editorů:
 
 - Standardní - editor typu `WYSIWYG`, tedy vizuální editor ve kterém to co vidíte na obrazovce se také uloží. Práce je podobná práci v MS Word, kdy umíte jednoduše označit text, nastavit tučné písmo, vkládat obrázky atp.
 - HTML editor - při otevření se zobrazí HTML kód stránky. Je určen pro speciální stránky, jejichž kód by byl porouchaný u editoru typu `WYSIWYG`. stránky pro hromadný email, které obsahují celý HTML kód včetně hlavičky a patičky. Kód je v takovém případě typicky dodán z externí agentury a je pouze vložen do stránky bez potřeby jeho změn.
 - Page Builder - režim skládání web stránky z [připravených bloků](../pagebuilder.md), umožňuje jednoduše bloky upravovat, přidávat, přesouvat pořadí atp. Je určen k vytváření komplexních web stránek.
+
+## Kontrola přístupnosti a SEO
+
+Tlačítkem **Kontrola** v záhlaví editoru zkontrolujete aktuální neuložený náhled včetně šablony a vložených aplikací. Kontrola nemění obsah stránky, neukládá ji ani nepublikuje. Pracovní verzi můžete uložit i v případě, že kontrola našla problémy.
+
+Panel se otevře vpravo. Vedle výsledků zůstává stránka viditelná a můžete ji dál upravovat. Po zavření panelu editor opět využije celou šířku.
+
+![Výsledky kontroly vedle upravované stránky](review-panel.png)
+
+- **Přístupnost** používá automatické testy axe-core pro WCAG 2.2 úrovní A a AA. Odhalí například chybějící textové alternativy obrázků, nepojmenované odkazy a tlačítka, formulářová pole bez popisku nebo nedostatečný kontrast. Nejednoznačné výsledky najdete v části **Vyžaduje ověření**. Ani výsledek bez nalezených porušení nepotvrzuje úplný soulad s WCAG. Ručně ověřte ovládání klávesnicí, smysluplnost popisů, pořadí čtení a titulky médií.
+- **SEO** kontroluje titulek, meta popis, nadpisy, kanonickou URL, pokyny pro indexování v meta značkách a HTTP hlavičkách, prázdné odkazy, chybějící cílové kotvy a syntaxi JSON-LD. Zobrazí také náhled výsledku vyhledávání, počet slov, obrázků a odkazů a doporučení pro čitelnost. Pokud zadáte **klíčovou frázi**, ověří se její výskyt v titulku, popisu, hlavním nadpisu a úvodu. Fráze zůstává uložená jen po dobu práce v otevřené administraci. Doporučené délky jsou orientační a neurčují pořadí ve vyhledávači.
+
+U konkrétního prvku panel zobrazí krátkou ukázku HTML. V části **Přístupnost** ji najdete po kliknutí na **Zobrazit podrobnosti**.
+
+Kliknutím na číslo řádku otevřete celý HTML kód náhledu z poslední kontroly. Okno se posune na příslušný řádek a zvýrazní ho. Výraznější barva označí začátek konkrétní značky, abyste rozlišili i více odkazů na jednom řádku. Kód můžete kopírovat. Křížkem nebo klávesou Escape se vrátíte k nálezu.
+
+- **HTML obsahu** označuje řádek v neuloženém obsahu editoru. Tlačítko **Ukázat v obsahu** přejde na prvek a krátce ho zvýrazní. V režimu HTML nejprve přepněte na vizuální editor.
+- **HTML náhledu** označuje řádek ve výsledném HTML celé stránky včetně šablony a aplikací. Pokud například odkaz v nabídce obsahuje `href="#"`, podle textu a třídy odkazu v ukázce ho můžete vyhledat v šabloně. Číslo řádku v souboru šablony se může lišit.
+
+Tlačítko **Upravit** s ikonou tužky otevře příslušnou kartu editoru a přesune kurzor do pole, které můžete upravit. U chybějícího prvku, například pokud stránka nemá žádný nadpis H1, není k dispozici ukázka ani číslo řádku.
+
+V části **Zobrazit podrobnosti** najdete HTML kód dotčeného prvku z náhledu a vysvětlení v jazyce administrace. U problémů s kontrastem se zobrazí naměřený i požadovaný poměr, barvy a velikost písma. HTML kód a hodnoty atributů se nepřekládají.
+
+Po změně obsahu nebo nastavení vás panel upozorní, že výsledky již nejsou aktuální. Klikněte na **Zkontrolovat znovu**. Pokud kontrola selže, panel nezobrazí úspěšný výsledek. Zavřete ho křížkem, opětovným kliknutím na **Kontrola** nebo klávesou Escape, pokud je fokus uvnitř panelu.
+
+Kontrola v prohlížeči vyhodnocuje HTML, které server vygeneroval ze šablony, obsahu stránky a vložených aplikací. Během kontroly se JavaScript stránky nespouští. Obsah doplněný skripty a stavy po interakci, například otevřenou nabídku, ověřte samostatně.
+
+Kontrola se týká pouze aktuální stránky. Neověřuje dostupnost cílů odkazů, soubor `robots.txt`, mapu webu ani výkon stránky. Text stránky se neodesílá externí službě pro SEO ani WCAG.
 
 ## Karta základní
 

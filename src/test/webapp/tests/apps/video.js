@@ -39,8 +39,7 @@ Scenario('testovanie app - Video', async ({ I, Apps, Document, DTE }) => {
         "badge": "1"
     }
 
-    I.switchTo('iframe[src$="webjetcomponet.jsp"]');
-    I.switchTo('#editorComponent');
+    Apps.switchToAppDialog();
 
     I.say("Check images");
         I.seeElement("img[src='/components/video/admin-styles/logo_youtube_color.png']");
@@ -124,8 +123,7 @@ Scenario("YouTube share URL preserves playback start time", async ({ I, Apps, DT
     const videoUrl = "https://youtu.be/q8xs3qDq-G4?si=6uc7EwqSIvciV14s&t=115";
 
     Apps.insertApp('Video', '#components-video-title', null, false);
-    I.switchTo('iframe[src$="webjetcomponet.jsp"]');
-    I.switchTo('#editorComponent');
+    Apps.switchToAppDialog();
     I.clickCss(".image_radio_item > label[for=DTE_Field_field_0]");
     DTE.fillField("file", videoUrl);
 

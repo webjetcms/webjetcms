@@ -9,10 +9,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import sk.iway.iwcm.Constants;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.editor.DocNoteDB;
 import sk.iway.iwcm.editor.EditorDB;
@@ -22,10 +23,10 @@ import sk.iway.iwcm.users.UsersDB;
 
 class DocPublishMultigroupTest extends BaseWebjetTest {
 
-    /** Scheduled publication must skip Trash and its descendants with planned assets enabled or disabled. */
+    /** Publish only copies outside Trash, even if a scheduled move fails to update SEO keywords. */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void publishesOnlyCopiesOutsideTrash(boolean planned) {
+    @CsvSource({"false, false", "true, false", "false, true"})
+    void publishesOnlyCopiesOutsideTrash(boolean planned, boolean seoFailure) {
         var publisher = new DocPublishService();
         var pages = mock(DocDetailsRepository.class);
         var history = mock(DocHistoryRepository.class);
@@ -42,7 +43,7 @@ class DocPublishMultigroupTest extends BaseWebjetTest {
         revision.setPublicable(true);
         revision.setPublishStartDate(new Date(1));
         when(history.findById(123L)).thenReturn(Optional.of(revision));
-        when(pages.findById(42)).thenReturn(page(42, 10));
+        when(pages.findById(42)).thenReturn(page(42, seoFailure ? 20 : 10));
         var published = page(42, 10);
         published.setTitle(revision.getTitle());
         published.setAvailable(true);
@@ -51,6 +52,9 @@ class DocPublishMultigroupTest extends BaseWebjetTest {
         when(cache.getBasicDocDetails(52, false)).thenReturn(page(52, 12));
         when(cache.getBasicDocDetails(53, false)).thenReturn(page(53, 13));
         when(groups.getPath(10)).thenReturn("/Site");
+        when(groups.getPath(20)).thenReturn("/Previous");
+        when(groups.getDomain(20)).thenReturn("old.invalid");
+        when(groups.getDomain(10)).thenReturn("new.invalid");
         when(groups.getPath(11)).thenReturn("/System/Trash");
         when(groups.getPath(12)).thenReturn("/System/Trash/Archive");
         when(groups.getPath(13)).thenReturn("/Site/News");
@@ -64,7 +68,11 @@ class DocPublishMultigroupTest extends BaseWebjetTest {
              var notes = mockStatic(DocNoteDB.class); var mappings = mockStatic(MultigroupMappingDB.class);
              var mirrors = mockStatic(DocMirroringServiceV9.class); var props = mockStatic(Prop.class);
              var users = mockStatic(UsersDB.class); var editor = mockStatic(EditorDB.class);
-             var config = mockStatic(Constants.class, CALLS_REAL_METHODS)) {
+             var config = mockStatic(Constants.class, CALLS_REAL_METHODS); var seo = mockStatic(PageKeywordsService.class)) {
+            seo.when(() -> PageKeywordsService.changedDomain(anyInt(), anyInt())).thenCallRealMethod();
+            var phrases = mock(PageKeywordsService.class);
+            seo.when(PageKeywordsService::getInstance).thenReturn(phrases);
+            doThrow(new IllegalStateException("SEO unavailable")).when(phrases).sync(any(), eq(10), isNull());
             config.when(() -> Constants.getBoolean("webpagesNotifyAutorOnPublish")).thenReturn(false);
             props.when(() -> Prop.getInstance(Constants.getString("defaultLanguage"))).thenReturn(prop);
             access.when(PlannedAccess::enabled).thenReturn(planned);
@@ -86,6 +94,8 @@ class DocPublishMultigroupTest extends BaseWebjetTest {
             });
 
             assertNotNull(publisher.copyDHistory(revision, cache));
+            verify(phrases, seoFailure ? times(1) : never()).sync(any(), eq(10), isNull());
+            verify(history).updatePublicableAndActual(eq(false), eq(true), anyInt(), eq(true), eq(123));
             assertEquals(List.of(53), writes);
             mirrors.verify(() -> DocMirroringServiceV9.getSyncId(51), never());
             mirrors.verify(() -> DocMirroringServiceV9.getSyncId(52), never());

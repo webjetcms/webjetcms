@@ -9,6 +9,8 @@ import sk.iway.iwcm.common.CloudToolsForCore;
 import sk.iway.iwcm.common.FilePathTools;
 import sk.iway.iwcm.common.UserTools;
 import sk.iway.iwcm.components.ai.tools.AiToolService;
+import sk.iway.iwcm.components.seo.SeoManager;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.database.ComplexQuery;
 import sk.iway.iwcm.database.Mapper;
 import sk.iway.iwcm.database.SimpleQuery;
@@ -965,6 +967,35 @@ public class GroupsDB extends DB
 	public boolean setGroup(GroupDetails group, boolean publishEvents, boolean addGroupSchedulerRecord)
 	{
 		return setGroup(group, publishEvents, addGroupSchedulerRecord, false);
+	}
+
+	/**
+	 * Publishes a scheduled or approved folder change and fires the usual folder save events.
+	 * If the old and new effective domains are both non-empty and differ ignoring case,
+	 * this method reloads the folder hierarchy so that SEO keyword assignments reflect
+	 * each page's current domain.
+	 *
+	 * @param group folder details from the scheduled or approved change
+	 * @param recordHistory {@code true} to add a history entry to {@code groups_scheduler}
+	 *                      for scheduled publication, or {@code false} when the approval
+	 *                      workflow updates the existing entry
+	 * @return {@code true} if the folder was saved, {@code false} if the save failed
+	 */
+	public boolean publishGroupChange(GroupDetails group, boolean recordHistory) {
+		String previous = getDomain(group.getGroupId());
+		if (!setGroup(group, true, recordHistory)) return false;
+		String current = getDomain(group.getGroupId());
+		if (Tools.isNotEmpty(previous) && Tools.isNotEmpty(current) && !previous.equalsIgnoreCase(current)) {
+			// A partial rename may also change the lowest root ID of the original domain.
+			GroupsDB.getInstance(true);
+			try {
+				PageKeywordsService.getInstance().renameDomain(previous, current);
+			} catch (RuntimeException ex) {
+				Logger.error(GroupsDB.class, "Failed to update SEO keywords for folder " + group.getGroupId()
+					+ " after domain change from " + previous + " to " + current, ex);
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -2891,6 +2922,7 @@ public class GroupsDB extends DB
 					//vymaz viazane zaznamy mazanych stranok, aby nezostali osirene v DB (rovnako ako to robi DocDB.deleteDoc)
 					//perex_group_doc a multigroup_mapping su viazane na doc_id, preto ich mazeme pred vymazanim samotnych stranok
 					String docsSubselect = "SELECT doc_id FROM documents WHERE group_id IN ("+groups+")";
+					SeoManager.removeGroupKeywords(db_conn, groups.toString());
 
 					//vymaz mapovanie na perex skupiny (perex_group_doc)
 					String sql = "DELETE FROM perex_group_doc WHERE doc_id IN ("+docsSubselect+")";
@@ -3721,6 +3753,7 @@ public class GroupsDB extends DB
 	  	GroupsDB.getInstance(true);
 	  	//toto by asi ani nebolo treba, ale pre istotu pridavam
 	  	DocDB.getInstance(true);
+		PageKeywordsService.getInstance().renameDomain(oldDomain, newDomain);
 
 	  	return true;
 	}

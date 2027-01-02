@@ -1,6 +1,6 @@
 # FontAwesome
 
-WebJET supports inserting icons from the [FontAwesome](https://fontawesome.com) set in the editor by clicking on the ![](editor-toolbar-icon.png ":no-zoom") icon, which will display a window for inserting an icon from the FontAwesome set into the page.
+WebJET supports inserting icons from the [FontAwesome](https://fontawesome.com) set in the editor by clicking on the <button type="button" class="editor-button" disabled aria-label="Insert Font Awesome icon"><i class="ti ti-icons" aria-hidden="true"></i></button> icon, which will display a window for inserting an icon from the FontAwesome set into the page.
 
 ![](editor.png)
 

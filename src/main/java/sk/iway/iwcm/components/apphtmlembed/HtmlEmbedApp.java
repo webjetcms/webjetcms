@@ -21,6 +21,7 @@ import sk.iway.iwcm.tags.support.ResponseUtils;
 @WebjetAppStore(
     nameKey = "components.app-htmlembed.title",
     descKey = "components.app-htmlembed.desc",
+    helpLink = "/redactor/apps/app-htmlembed/README",
     itemKey = "cmp_app-htmlembed",
     imagePath = "/components/app-htmlembed/editoricon.png",
     galleryImages = "/components/app-htmlembed/",

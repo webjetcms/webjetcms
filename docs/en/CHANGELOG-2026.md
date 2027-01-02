@@ -1,5 +1,13 @@
 # List of changes version 2026
 
+## SNAPSHOT
+
+### Page editor
+
+- The page editor’s [accessibility and SEO review](redactor/webpages/editor/README.md#accessibility-and-seo-review) checks the unsaved page preview. Each affected element has an HTML excerpt. Click the line number to open the full preview source with the element highlighted. The panel also offers recommendations and a search result preview whose URL reflects the selected folder and address settings (#58890) (#429).
+- The page editor now uses a consistent design for icons, toolbars, menus and dialogs. Select **… More tools** to see groups that don’t fit on the toolbar (#429).
+- In the [app insertion dialog](redactor/webpages/working-in-editor/README.md#embedding-an-application), you can choose an app by preview or category and open its settings directly from the card. Use translation keys to [configure categories, their members and up to two featured apps per category](custom-apps/appstore/README.md#app-categories) (#429).
+
 ## 2026.53
 
 > WebJET CMS 2026.53 brings [**creation and editing of pages directly in AI Chat**](#creation-of-web-pages-directly-in-ai-Chat). For example, ask your assistant for a working version of a training invitation. You open it from the chat in the editor and after checking, you can schedule its publication with another message.

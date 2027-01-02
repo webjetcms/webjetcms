@@ -12,6 +12,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-disqus.title", 
     descKey = "components.app-disqus.desc", 
+    helpLink = "/redactor/apps/app-disqus/README",
     itemKey = "cmp_app-disqus", 
     imagePath = "/components/app-disqus/editoricon.png", 
     galleryImages = "/components/app-disqus/", 

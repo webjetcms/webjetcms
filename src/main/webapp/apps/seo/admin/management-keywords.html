@@ -6,8 +6,31 @@
 var managementKeywordsDataTable;
 
 window.domReady.add(function () {
-    
+
     let url = "/admin/rest/seo/management-keywords";
+
+    WJ.DataTable.mergeColumns(columns, {
+        name: "webPage",
+        render: function(page, type) {
+            if (!page?.docId) return type === "display" ? WJ.translate("components.seo.keywords.unassigned.js") : "";
+            if (type !== "display") return page.fullPath;
+            const cell = document.createElement("div");
+            cell.className = "text-wrap text-break lh-sm";
+            cell.style.width = "clamp(15rem, 19vw, 24rem)";
+            const link = document.createElement("a");
+            link.href = "/admin/v9/webpages/web-pages-list/?docid=" + encodeURIComponent(page.docId);
+            link.textContent = page.title + " (#" + page.docId + ")";
+            const url = document.createElement("small");
+            url.className = "d-block text-secondary mt-1";
+            url.textContent = page.virtualPath;
+            cell.append(link, url);
+            return cell.outerHTML;
+        }
+    });
+    WJ.DataTable.mergeColumns(columns, {
+        name: "actualPosition",
+        render: (value, type) => type === "display" && !(value > 0) ? "–" : value
+    });
 
     managementKeywordsDataTable = WJ.DataTable({
         url: url,
@@ -17,11 +40,6 @@ window.domReady.add(function () {
         fetchOnEdit: true,
         fetchOnCreate: true
     });
-
-    function removePositionColumn(columns) {
-        columns = columns.filter(column => column["name"] !== 'actualPosition');
-        return columns;
-    }
 
 });
 </script>

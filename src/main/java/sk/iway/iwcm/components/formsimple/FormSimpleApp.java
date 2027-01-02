@@ -47,6 +47,7 @@ import sk.iway.iwcm.users.UsersDB;
 @WebjetAppStore(
     nameKey = "components.formsimple.title",
     descKey = "components.formsimple.desc",
+    helpLink = "/redactor/apps/formsimple/README",
     itemKey = "formsimple",
     imagePath = "ti ti-forms",
     galleryImages = "/components/formsimple/screenshot-1.jpg,/components/formsimple/screenshot-2.jpg,/components/formsimple/screenshot-3.jpg,/components/formsimple/screenshot-4.jpg",

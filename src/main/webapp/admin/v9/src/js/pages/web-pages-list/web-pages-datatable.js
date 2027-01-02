@@ -1,4 +1,5 @@
 import { EditorPreview } from './preview'
+import { EditorReview } from './editor-review';
 import { GroupActions } from './group-actions'
 
 /**
@@ -58,9 +59,9 @@ export class WebPagesDatatable {
             ],
             newPageTitleKey: defaultTitleKey,
             showPageTitleKey: "history.showPage",
-            onClose: function(TABLE, EDITOR, e) {
+            onClose: (TABLE, EDITOR, e) => {
                 try {
-                    var isDirty = EDITOR.field("data").isDirty();
+                    const isDirty = this.review?.isDirty() || EDITOR.field("data").isDirty();
                     //console.log("isDirty=", isDirty);
                     if (isDirty && window.confirm(WJ.translate('editor.confirmExitMessage'))==false) {
                         //do not close dialog
@@ -90,6 +91,8 @@ export class WebPagesDatatable {
             datatable: this.webpagesDatatable
         });
         preview.bindEvents();
+        this.review = new EditorReview(this.webpagesDatatable);
+        this.review.bindEvents();
 
         //we need this as static function to click on toastr notify bubble
         var self = this;

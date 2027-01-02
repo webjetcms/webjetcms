@@ -26,6 +26,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumnEditorAttr;
 @WebjetComponent("sk.iway.iwcm.components.relatedpages.RelatedPagesApp")
 @WebjetAppStore(nameKey = "components.related-pages.title",
                 descKey = "components.related-pages.desc",
+                helpLink = "/redactor/apps/related-pages/README",
                 itemKey = "cmp_related-pages",
                 imagePath = "/components/related-pages/editoricon.png",
                 galleryImages = "/components/related-pages/",

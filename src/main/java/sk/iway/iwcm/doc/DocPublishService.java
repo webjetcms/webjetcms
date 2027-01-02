@@ -14,6 +14,7 @@ import sk.iway.iwcm.RequestBean;
 import sk.iway.iwcm.SendMail;
 import sk.iway.iwcm.SetCharacterEncodingFilter;
 import sk.iway.iwcm.Tools;
+import sk.iway.iwcm.components.seo.rest.PageKeywordsService;
 import sk.iway.iwcm.components.structuremirroring.DocMirroringServiceV9;
 import sk.iway.iwcm.editor.DocNoteBean;
 import sk.iway.iwcm.editor.DocNoteDB;
@@ -130,6 +131,7 @@ public class DocPublishService {
             GroupsDB groupsDB = GroupsDB.getInstance();
             DocDetails currentPage = ddr.findById(docId);
             if (currentPage == null || groupsDB.isInTrash(currentPage.getGroupId())) return null;
+            int originalGroupId = currentPage.getGroupId();
             boolean plannedEnabled = PlannedAccess.enabled();
             if (!plannedEnabled && ddr.isPlannedMediaInitialized(docId)) return null;
             PlannedChangesService planned = plannedEnabled ? PlannedChangesService.getInstance() : null;
@@ -140,7 +142,7 @@ public class DocPublishService {
             UserDetails author = UsersDB.getUser(docHistory.getAuthorId());
             Identity user = author == null ? null : new Identity(author);
             RequestBean publication = new RequestBean();
-            GroupDetails group = groupsDB.getGroup(plannedEnabled ? currentPage.getGroupId() : docHistory.getGroupId());
+            GroupDetails group = groupsDB.getGroup(plannedEnabled ? originalGroupId : docHistory.getGroupId());
             if (group != null) publication.setDomain(group.getDomainName());
             publication.setUser(user);
             publication.setSpringContext(Tools.getSpringContext());
@@ -152,7 +154,7 @@ public class DocPublishService {
             Logger.debug(this, "Publishing from historyId: " + docDetails.getHistoryId() + " docId: " + docId);
             if (planned != null) {
                 docDetails.setVirtualPath(currentPage.getVirtualPath());
-                docDetails.setGroupId(currentPage.getGroupId());
+                docDetails.setGroupId(originalGroupId);
                 planned.preparePublication(docDetails, user);
             }
 
@@ -174,6 +176,16 @@ public class DocPublishService {
                 ddr.saveAndFlush(docDetails);
             } finally {
                 RequestBean.removeAuditValue("publishStatus");
+            }
+
+            // Only a published move changes the measured host. Never restore phrases from a revision.
+            if (PageKeywordsService.changedDomain(originalGroupId, docDetails.getGroupId())) {
+                try {
+                    PageKeywordsService.getInstance().sync(docDetails, docDetails.getGroupId(), null);
+                } catch (RuntimeException ex) {
+                    Logger.error(DocPublishService.class, "Failed to update SEO keywords for page " + docId
+                        + " after move from folder " + originalGroupId + " to " + docDetails.getGroupId(), ex);
+                }
             }
 
             // Replace live media after the page write. The service preserves the planned source

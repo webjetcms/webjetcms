@@ -57,7 +57,7 @@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 			<iwcm:text key="components.forms.file_restrictions.allowed_extensions"/>:
 		</div>
 		<div class="col-xs-6">
-			<input type="text" size="20" value="${restriction.allowedExtensions}" name="attribute_allowedExtensions" placeholder="<iwcm:text key="editor.form.extensions_example"/>"/>
+			<input type="text" size="20" value="<c:out value="${restriction.allowedExtensions}"/>" name="attribute_allowedExtensions" placeholder="<iwcm:text key="editor.form.extensions_example"/>"/>
 		</div>
 	</div>
 	<div class="col-xs-12 form-group">

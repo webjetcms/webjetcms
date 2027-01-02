@@ -19,6 +19,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableTabs;
 @WebjetAppStore(
     nameKey = "editor.form.captcha",
     descKey = "&nbsp;",
+    helpLink = "/redactor/apps/form/README?id=recaptcha",
     imagePath = "ti ti-shield-lock",
     componentPath = "/components/form/captcha.jsp",
     customHtml = "/apps/form/admin/captcha.html",

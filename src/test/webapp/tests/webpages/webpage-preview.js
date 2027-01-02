@@ -70,15 +70,15 @@ Scenario('Uloz cistu stranku', async ({ I, DTE }) => {
 
 
 Scenario('Preview of new page', async ({ I, DTE, DT }) => {
-     I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=0');
+     // The first folder can be a generated test fixture whose template does not render page content.
+     I.amOnPage('/admin/v9/webpages/web-pages-list/?groupid=67');
+     DT.waitForLoader();
 
      I.click(DT.btn.add_button);
      DTE.waitForEditor();
      I.waitForElement("#pills-dt-datatableInit-basic-tab.active");
      I.clickCss("#pills-dt-datatableInit-content-tab");
 
-     I.wait(10);
-     //await
      await fillAndCheckPreview(I, DTE, "asdfghjkl");
 
      I.closeOtherTabs();

@@ -3,7 +3,7 @@
 
 The page editor offers the ability to insert predefined blocks (```HTML``` objects) into a page. For example, a table, text, contact form, etc. You can also insert content from another page into the current page (e.g. a repeating form).
 
-You can view available blocks by clicking the ![](htmlbox_icon.png ":no-zoom") icon in the page editor to open the block categories dialog, or by adding the **Pre-built Blocks** application.
+You can view available blocks by clicking the <button type="button" class="editor-button editor-button--large editor-button--blocks" disabled aria-label="Insert a pre-built block"><i class="ti ti-layout-board-split" aria-hidden="true"></i></button> icon in the page editor to open the block categories dialog, or by adding the **Pre-built Blocks** application.
 
 Types of blocks (HTML objects) that you can insert via **Embedding code type**:
 

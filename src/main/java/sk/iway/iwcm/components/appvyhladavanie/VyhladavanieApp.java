@@ -12,6 +12,7 @@ import sk.iway.iwcm.system.datatable.annotations.DataTableColumn;
 @WebjetAppStore(
     nameKey = "components.app-vyhladavanie.title",
     descKey = "components.app-vyhladavanie.desc",
+    helpLink = "/redactor/apps/app-vyhladavanie/README",
     itemKey = "cmp_app-vyhladavanie",
     imagePath = "/components/app-vyhladavanie/menuicon.png",
     galleryImages = "/components/app-vyhladavanie/",

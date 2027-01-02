@@ -101,7 +101,8 @@ public class CountryRestController extends DatatableRestControllerV2<CountryDTO,
                 @RequestParam("filterBotsOut") boolean filterBotsOut) {
 
         Date[] dateRangeArr = StatService.processDateRangeString(stringRange);
-        HashMap<String,  Map<Date, Number>> hashTableData = new HashMap<>(StatGraphDB.getCountryTimeData(5, dateRangeArr[0], dateRangeArr[1], FilterHeaderDto.groupIdToQuery(rootGroupId), StatGraphDB.FULL_COUNTRY_NAMES, getRequest(), filterBotsOut));
+        HashMap<String, Map<Date, Number>> hashTableData = new HashMap<>(StatGraphDB.getCountryTimeData(
+            5, dateRangeArr[0], dateRangeArr[1], FilterHeaderDto.groupIdToQuery(rootGroupId), getRequest(), filterBotsOut));
         Map<String, List<CountryDTO>> chartData = hashtableToLineChartData(hashTableData);
         return chartData;
     }
