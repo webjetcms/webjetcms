@@ -347,6 +347,22 @@ Lokálne modely vykonávajú požiadavky priamo na aplikačnom serveri WebJET CM
 
 !>**Upozornenie:**: aktuálne je podporovaný beh modelov na architektúrach `Linux x86_64`, `Windows x64` alebo `macOS ARM64`.
 
+Pri používaní lokálnych modelov na Tomcate nastavte veľkosť zásobníka Java vlákna na minimálne **4 MiB** pomocou parametra JVM `-Xss4m`. Zásobník s veľkosťou 1 MiB môže pri inicializácii lokálneho embeddingového modelu cez ONNX Runtime spôsobiť pád celého Tomcatu. Napríklad v konfigurácii Tomcatu, ktorá nastavuje `JAVA_OPTS`, pridajte:
+
+```bash
+JAVA_OPTS="$JAVA_OPTS -Xss4m"
+```
+
+Po zmene reštartujte Tomcat. Účinné nastavenie overte príkazom `jcmd <PID> VM.flags -all`. Hodnota `ThreadStackSize` má byť `4096` (KiB) s označením `{command line}`. Väčší zásobník zvyšuje pamäťové nároky pri väčšom počte vlákien.
+
+Oficiálny build ONNX Runtime môže odosielať telemetrické údaje. Ak nechcete odosielať ani tieto údaje, na Linuxe a macOS nastavte pred spustením Tomcatu premennú prostredia `ORT_DISABLE_TELEMETRY=1`, napríklad v jeho konfigurácii:
+
+```bash
+export ORT_DISABLE_TELEMETRY=1
+```
+
+Nastavenie sa uplatní po reštarte Tomcatu. Hlásenie `Failed to persist telemetry device ID; using an in-memory identifier` znamená, že ONNX Runtime nedokázal uložiť identifikátor telemetrie; samo osebe neznamená, že je telemetria vypnutá. Podrobnosti sú v [dokumentácii ONNX Runtime](https://github.com/microsoft/onnxruntime/blob/v1.29.0/docs/Privacy.md#disabling-telemetry).
+
 Dostupné sú tri samostatné typy poskytovateľov:
 
 - **Lokálny model na generovanie textu** - používa model `utter-project/EuroLLM-1.7B-Instruct` a podporuje iba generovanie textu. Streamovanie odpovede nie je podporované a požiadavky sa neukladajú.

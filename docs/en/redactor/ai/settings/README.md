@@ -347,6 +347,22 @@ Local models execute requests directly on the WebJET CMS application server. The
 
 !>**Note:**: Running models on `Linux x86_64`, `Windows x64` or `macOS ARM64` architectures is currently supported.
 
+When using local models on Tomcat, set the Java thread stack size to at least **4 MiB** using the JVM parameter `-Xss4m`. A stack size of 1 MiB can cause the entire Tomcat to crash when initializing a local embedding model via ONNX Runtime. For example, in a Tomcat configuration that sets `JAVA_OPTS`, add:
+
+```bash
+JAVA_OPTS="$JAVA_OPTS -Xss4m"
+```
+
+Restart Tomcat after the change. Verify the effective setting with the command `jcmd <PID> VM.flags -all`. The value of `ThreadStackSize` should be `4096` (KiB) with the label `{command line}`. A larger stack increases memory requirements with a larger number of threads.
+
+The official ONNX Runtime build can send telemetry data. If you do not want to send this data either, on Linux and macOS, set the `ORT_DISABLE_TELEMETRY=1` environment variable before starting Tomcat, for example in its configuration:
+
+```bash
+export ORT_DISABLE_TELEMETRY=1
+```
+
+The setting will take effect after Tomcat is restarted. The message `Failed to persist telemetry device ID; using an in-memory identifier` means that ONNX Runtime was unable to save the telemetry identifier; it does not in itself mean that telemetry is disabled. For details, see the [ONNX Runtime documentation](https://github.com/microsoft/onnxruntime/blob/v1.29.0/docs/Privacy.md#disabling-telemetry).
+
 There are three separate types of providers available:
 
 - **Local text generation model** - uses the `utter-project/EuroLLM-1.7B-Instruct` model and only supports text generation. Response streaming is not supported and requests are not cached.
